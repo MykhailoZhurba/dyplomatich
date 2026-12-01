@@ -1,0 +1,63 @@
+import type { GameMap, GameState, Order, VictoryMode } from './types'
+import { homeScs } from './map'
+import { resolveMoves, type MoveResult } from './resolve/move'
+import { resolveRetreats, type RetreatChoice } from './resolve/retreat'
+import { paint } from './resolve/paint'
+import { form, type FormInput } from './resolve/form'
+
+export function createGame(map: GameMap, victoryMode: VictoryMode = 'majority'): GameState {
+  const owners: GameState['owners'] = {}
+  for (const p of Object.values(map.provinces)) owners[p.id] = p.type === 'water' ? null : (p.initialOwner ?? null)
+  return {
+    turn: 1,
+    phase: 'move',
+    afterMove: 'paint',
+    units: map.startUnits.map((s, i) => ({ id: `u${i + 1}`, ...s })),
+    owners,
+    scSnapshot: Object.fromEntries(map.powers.map((p) => [p, homeScs(map, p).length])),
+    eliminated: [],
+    retreats: [],
+    nextUnitId: map.startUnits.length + 1,
+    victoryMode,
+    winner: null
+  }
+}
+
+function assertPhase(state: GameState, phase: GameState['phase']): void {
+  if (state.winner) throw new Error('Гру завершено')
+  if (state.phase !== phase) throw new Error(`Зараз фаза ${state.phase}, а не ${phase}`)
+}
+
+/** Після ПОФАРБУВАННЯ або ФОРМУ: новий хід, і наступною буде інша з двох фаз */
+const nextTurn = (s: GameState): GameState => ({
+  ...s,
+  turn: s.turn + 1,
+  phase: 'move',
+  afterMove: s.afterMove === 'paint' ? 'form' : 'paint'
+})
+
+export function applyMovePhase(map: GameMap, state: GameState, orders: Order[]): { state: GameState; result: MoveResult } {
+  assertPhase(state, 'move')
+  const result = resolveMoves(map, state.units, orders)
+  const retreats = result.dislodged.map((d) => ({ unit: d.unit, attackFrom: d.attackFrom }))
+  return {
+    result,
+    state: { ...state, units: result.units, retreats, phase: retreats.length ? 'retreat' : state.afterMove }
+  }
+}
+
+export function applyRetreatPhase(map: GameMap, state: GameState, choices: RetreatChoice[]): GameState {
+  assertPhase(state, 'retreat')
+  const units = resolveRetreats(map, state.units, state.retreats, choices)
+  return { ...state, units, retreats: [], phase: state.afterMove }
+}
+
+export function applyPaintPhase(map: GameMap, state: GameState): GameState {
+  assertPhase(state, 'paint')
+  return nextTurn({ ...state, owners: paint(map, state) })
+}
+
+export function applyFormPhase(map: GameMap, state: GameState, input: FormInput): GameState {
+  assertPhase(state, 'form')
+  return nextTurn(form(map, state, input))
+}
