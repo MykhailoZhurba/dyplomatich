@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
+import { applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
+import { MapView } from './MapView'
+import { OrderPanel } from './OrderPanel'
+import { buildSlots, fleetNodes, formStatus } from './orderDraft'
+import type { MapView as View } from './mapData'
+
+const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
+
+interface Props {
+  map: GameMap
+  view: View
+}
+
+/** Локальна гра на одному ПК (для розробки): усі накази вводить одна людина */
+export function LocalGame({ map, view }: Props) {
+  const [game, setGame] = useState<GameState>(() => createGame(map))
+  const [drafts, setDrafts] = useState<Record<string, Order>>({})
+  const [selected, setSelected] = useState<string | null>(null)
+  const [retreats, setRetreats] = useState<Record<string, string>>({})
+  const [builds, setBuilds] = useState<Record<string, string>>({}) // "владелец:провінція" -> "army" | "fleet" | ""
+  const [disbands, setDisbands] = useState<string[]>([])
+  const [log, setLog] = useState<string[]>([])
+
+  const unitMap = new Map(game.units.map((u) => [u.id, u]))
+  const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
+  const selectedUnit = selected ? unitMap.get(selected) : undefined
+  const orders = Object.values(drafts).filter((o) => {
+    const u = unitMap.get(o.unit)
+    return u && !validateOrder(map, u, o, unitMap)
+  })
+
+  const resolveMove = () => {
+    const { state, result } = applyMovePhase(map, game, orders)
+    const moved = Object.values(result.report).filter((r) => r.moved).length
+    note(`Хід ${game.turn}: рухнулось ${moved}, вибито ${result.dislodged.length}`)
+    setGame(state)
+    setDrafts({})
+    setSelected(null)
+    setRetreats({})
+  }
+  const resolveRetreat = () => {
+    const choices: RetreatChoice[] = Object.entries(retreats).filter(([, to]) => to).map(([unit, to]) => ({ unit, to }))
+    setGame(applyRetreatPhase(map, game, choices))
+    note('Відступ виконано')
+  }
+  const resolvePaint = () => {
+    setGame(applyPaintPhase(map, game))
+    note('Пофарбування виконано')
+  }
+  const resolveForm = () => {
+    const list: Build[] = Object.entries(builds).filter(([, t]) => t).map(([key, type]) => {
+      const [owner, at] = key.split(':') as [string, string]
+      return { owner, type: type as 'army' | 'fleet', at: type === 'fleet' ? (fleetNodes(map, at)[0] ?? at) : at }
+    })
+    const next = applyFormPhase(map, game, { builds: list, disbands })
+    note(next.winner ? `Переміг ${next.winner}` : 'ФОРМ виконано')
+    setGame(next)
+    setBuilds({})
+    setDisbands([])
+  }
+
+  const powers: PowerId[] = map.powers.filter((p) => !game.eliminated.includes(p))
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
+      <div>
+        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={setSelected} />
+      </div>
+      <aside>
+        <h2>Хід {game.turn}: {PHASE_NAMES[game.phase]}</h2>
+        {game.winner && <p><b>Переможець: {game.winner}</b></p>}
+        {!game.winner && game.phase === 'move' && (
+          <>
+            <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>
+            {selectedUnit && (
+              <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]}
+                onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
+            )}
+            <button onClick={resolveMove}>Порахувати хід</button>
+          </>
+        )}
+        {!game.winner && game.phase === 'retreat' && (
+          <>
+            {game.retreats.map((r) => (
+              <label key={r.unit.id} style={{ display: 'block' }}>
+                {r.unit.id} ({r.unit.owner}) відступає:{' '}
+                <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
+                  <option value="">знищити</option>
+                  {retreatOptions(map, game.units, r).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
+                </select>
+              </label>
+            ))}
+            <button onClick={resolveRetreat}>Виконати відступ</button>
+          </>
+        )}
+        {!game.winner && game.phase === 'paint' && <button onClick={resolvePaint}>Пофарбувати</button>}
+        {!game.winner && game.phase === 'form' && (
+          <>
+            {powers.map((p) => {
+              const st = formStatus(game, p)
+              return (
+                <fieldset key={p}>
+                  <legend>{view.powers[p]?.name ?? p}: юнітів {st.units} з {st.limit}</legend>
+                  {st.excess > 0 && (
+                    <div>Прибрати {st.excess}:{' '}
+                      {game.units.filter((u) => u.owner === p).map((u) => (
+                        <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
+                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{u.id} </label>
+                      ))}
+                    </div>
+                  )}
+                  {st.room > 0 && buildSlots(map, game, p).map((slot) => (
+                    <label key={slot} style={{ display: 'block' }}>
+                      Збудувати в {map.provinces[slot]?.name}:{' '}
+                      <select value={builds[`${p}:${slot}`] ?? ''} onChange={(e) => setBuilds({ ...builds, [`${p}:${slot}`]: e.target.value })}>
+                        <option value="">нічого</option>
+                        <option value="army">армію</option>
+                        <option value="fleet">флот</option>
+                      </select>
+                    </label>
+                  ))}
+                </fieldset>
+              )
+            })}
+            <button onClick={resolveForm}>Виконати ФОРМ</button>
+          </>
+        )}
+        <h3>Журнал</h3>
+        <ul>{log.map((l, i) => <li key={i}>{l}</li>)}</ul>
+        <p>{powers.map((p) => `${view.powers[p]?.name ?? p}: ${Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length} ЦС`).join(' · ')}</p>
+      </aside>
+    </div>
+  )
+}
