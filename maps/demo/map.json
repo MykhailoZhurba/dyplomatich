@@ -1,0 +1,237 @@
+{
+  "id": "demo",
+  "powers": [
+    "P",
+    "Q"
+  ],
+  "provinces": [
+    {
+      "id": "c00",
+      "name": "Море 1",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c10",
+      "name": "Море 2",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c20",
+      "name": "Море 3",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c30",
+      "name": "Море 4",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c40",
+      "name": "Море 5",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c01",
+      "name": "Прова c01",
+      "type": "coast",
+      "supplyCenter": true,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c11",
+      "name": "Прова c11",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c21",
+      "name": "Прова c21",
+      "type": "coast",
+      "supplyCenter": true
+    },
+    {
+      "id": "c31",
+      "name": "Прова c31",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c41",
+      "name": "Прова c41",
+      "type": "coast",
+      "supplyCenter": true,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c02",
+      "name": "Прова c02",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c12",
+      "name": "Прова c12",
+      "type": "land",
+      "supplyCenter": true,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c22",
+      "name": "Прова c22",
+      "type": "land",
+      "supplyCenter": false
+    },
+    {
+      "id": "c32",
+      "name": "Прова c32",
+      "type": "land",
+      "supplyCenter": true,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c42",
+      "name": "Прова c42",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    }
+  ],
+  "armyEdges": [
+    [
+      "c01",
+      "c11"
+    ],
+    [
+      "c01",
+      "c02"
+    ],
+    [
+      "c11",
+      "c21"
+    ],
+    [
+      "c11",
+      "c12"
+    ],
+    [
+      "c21",
+      "c31"
+    ],
+    [
+      "c21",
+      "c22"
+    ],
+    [
+      "c31",
+      "c41"
+    ],
+    [
+      "c31",
+      "c32"
+    ],
+    [
+      "c41",
+      "c42"
+    ],
+    [
+      "c02",
+      "c12"
+    ],
+    [
+      "c12",
+      "c22"
+    ],
+    [
+      "c22",
+      "c32"
+    ],
+    [
+      "c32",
+      "c42"
+    ]
+  ],
+  "fleetEdges": [
+    [
+      "c00",
+      "c10"
+    ],
+    [
+      "c00",
+      "c01"
+    ],
+    [
+      "c10",
+      "c20"
+    ],
+    [
+      "c10",
+      "c11"
+    ],
+    [
+      "c20",
+      "c30"
+    ],
+    [
+      "c20",
+      "c21"
+    ],
+    [
+      "c30",
+      "c40"
+    ],
+    [
+      "c30",
+      "c31"
+    ],
+    [
+      "c40",
+      "c41"
+    ],
+    [
+      "c01",
+      "c11"
+    ],
+    [
+      "c11",
+      "c21"
+    ],
+    [
+      "c21",
+      "c31"
+    ],
+    [
+      "c31",
+      "c41"
+    ]
+  ],
+  "startUnits": [
+    {
+      "owner": "P",
+      "type": "army",
+      "at": "c01"
+    },
+    {
+      "owner": "P",
+      "type": "army",
+      "at": "c12"
+    },
+    {
+      "owner": "Q",
+      "type": "army",
+      "at": "c32"
+    },
+    {
+      "owner": "Q",
+      "type": "fleet",
+      "at": "c40"
+    }
+  ]
+}
