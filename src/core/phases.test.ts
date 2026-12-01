@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest'
+import { applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame } from './game'
+import { retreatOptions } from './resolve/retreat'
+import { findWinner } from './resolve/victory'
+import { validateMap } from './map'
+import { testMap, stateWith, at } from './testkit'
+import type { GameState } from './types'
+
+describe('карта', () => {
+  it('тестова карта проходить перевірку', () => {
+    expect(validateMap(testMap)).toEqual([])
+  })
+
+  it('перевірка ловить море з власником і несиметричне сусідство', () => {
+    const bad = { ...testMap, armyAdj: { ...testMap.armyAdj, p1: [...(testMap.armyAdj['p1'] ?? []), 'r1'] } }
+    expect(validateMap(bad).some((e) => e.includes('несиметричне'))).toBe(true)
+  })
+})
+
+describe('старт', () => {
+  it('стартові юніти й власники ЦС', () => {
+    const g = createGame(testMap)
+    expect(g.units).toHaveLength(3)
+    expect(g.owners['p1']).toBe('P')
+    expect(g.owners['p6']).toBeNull()
+    expect(g.owners['sA']).toBeNull()
+    expect(g.scSnapshot).toEqual({ P: 2, Q: 2, R: 1 })
+  })
+
+  it('цикл фаз: ХІД, ПОФАРБУВАННЯ, ХІД, ФОРМ, ХІД, ПОФАРБУВАННЯ', () => {
+    let s = createGame(testMap)
+    const phases: string[] = []
+    for (let i = 0; i < 6; i++) {
+      phases.push(s.phase)
+      if (s.phase === 'move') s = applyMovePhase(testMap, s, []).state
+      else if (s.phase === 'paint') s = applyPaintPhase(testMap, s)
+      else s = applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    }
+    expect(phases).toEqual(['move', 'paint', 'move', 'form', 'move', 'paint'])
+  })
+
+  it('фаза не за порядком кидає помилку', () => {
+    expect(() => applyPaintPhase(testMap, createGame(testMap))).toThrow()
+  })
+})
+
+describe('ПОФАРБУВАННЯ', () => {
+  it('фарбує провінції без ЦС, де стоять юніти, але не ЦС і не море', () => {
+    const s = stateWith(
+      [['a1', 'P', 'army', 'p3'], ['a2', 'P', 'army', 'p6'], ['f1', 'P', 'fleet', 'sA']],
+      { phase: 'paint', afterMove: 'form' }
+    )
+    const n = applyPaintPhase(testMap, s)
+    expect(n.owners['p3']).toBe('P')
+    expect(n.owners['p6']).toBeNull()
+    expect(n.owners['sA']).toBeNull()
+    expect(n.phase).toBe('move')
+  })
+})
+
+describe('відступ', () => {
+  const dislodgedState = (): GameState =>
+    stateWith(
+      [['a1', 'P', 'army', 'p3'], ['a2', 'P', 'army', 'p5'], ['q1', 'Q', 'army', 'p4']],
+      {}
+    )
+
+  const afterAttack = () =>
+    applyMovePhase(testMap, dislodgedState(), [
+      { type: 'move', unit: 'a1', to: 'p4' },
+      { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p4' }
+    ]).state
+
+  it('вибитий юніт не показується серед юнітів, доки не відступить', () => {
+    const s = afterAttack()
+    expect(s.phase).toBe('retreat')
+    expect(s.units.map((u) => u.id).sort()).toEqual(['a1', 'a2'])
+    expect(s.retreats[0]?.attackFrom).toBe('p3')
+  })
+
+  it('не можна відступити туди, звідки прийшла атака, чи на зайняту провінцію', () => {
+    const s = afterAttack()
+    const opts = retreatOptions(testMap, s.units, s.retreats[0]!)
+    expect(opts).toContain('p0')
+    expect(opts).not.toContain('p3')
+    expect(opts).not.toContain('p5')
+  })
+
+  it('гравець обирає, куди відступити', () => {
+    const s = applyRetreatPhase(testMap, afterAttack(), [{ unit: 'q1', to: 'p0' }])
+    expect(at(s, 'q1')).toBe('p0')
+    expect(s.phase).toBe('paint')
+  })
+
+  it('відступ на заборонену провінцію або без вибору знищує юніт', () => {
+    expect(at(applyRetreatPhase(testMap, afterAttack(), [{ unit: 'q1', to: 'p3' }]), 'q1')).toBeUndefined()
+    expect(at(applyRetreatPhase(testMap, afterAttack(), []), 'q1')).toBeUndefined()
+  })
+
+  it('двоє, що відступають в одну провінцію, знищуються обидва', () => {
+    const s = stateWith([['a1', 'P', 'army', 'p1']], {
+      phase: 'retreat',
+      retreats: [
+        { unit: { id: 'q1', owner: 'Q', type: 'army', at: 'p2' }, attackFrom: 'p1' },
+        { unit: { id: 'q2', owner: 'Q', type: 'army', at: 'p4' }, attackFrom: 'p5' }
+      ]
+    })
+    const n = applyRetreatPhase(testMap, s, [{ unit: 'q1', to: 'p0' }, { unit: 'q2', to: 'p0' }])
+    expect(n.units.map((u) => u.id)).toEqual(['a1'])
+  })
+})
+
+describe('ФОРМ', () => {
+  const formState = (units: Parameters<typeof stateWith>[0], patch: Partial<GameState> = {}) =>
+    stateWith(units, { phase: 'form', afterMove: 'form', ...patch })
+
+  it('будує юніти лише на рідних вільних ЦС і не більше ліміту', () => {
+    const s = formState([['a1', 'P', 'army', 'p0']], { scSnapshot: { P: 2, Q: 2, R: 1 } })
+    const n = applyFormPhase(testMap, s, {
+      builds: [
+        { owner: 'P', type: 'army', at: 'p1' },
+        { owner: 'P', type: 'army', at: 'p6' }, // чужий нейтральний ЦС
+        { owner: 'P', type: 'army', at: 'p2' }
+      ],
+      disbands: []
+    })
+    expect(n.units.filter((u) => u.owner === 'P').map((u) => u.at).sort()).toEqual(['p0', 'p1'])
+  })
+
+  it('флот будується лише на прибережному ЦС з доступом до моря', () => {
+    const s = formState([], { scSnapshot: { P: 2, Q: 0, R: 0 } })
+    const n = applyFormPhase(testMap, s, { builds: [{ owner: 'P', type: 'fleet', at: 'p1' }], disbands: [] })
+    expect(n.units.map((u) => u.type)).toEqual(['fleet'])
+  })
+
+  it('ЦС, захоплений у цьому ФОРМІ, дає ліміт лише наступного', () => {
+    const s = formState([['a1', 'P', 'army', 'p6']], { scSnapshot: { P: 2, Q: 2, R: 1 } })
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    expect(n.owners['p6']).toBe('P')
+    expect(n.scSnapshot['P']).toBe(3)
+  })
+
+  it('зайві юніти прибирає власник за своїм вибором', () => {
+    const s = formState(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p0'], ['a3', 'P', 'army', 'p3']],
+      { scSnapshot: { P: 2, Q: 2, R: 1 } }
+    )
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: ['a1'] })
+    expect(n.units.map((u) => u.id).sort()).toEqual(['a2', 'a3'])
+  })
+
+  it('без вибору прибирається найдальший від рідних ЦС', () => {
+    const s = formState(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p0'], ['a3', 'P', 'army', 'p4']],
+      { scSnapshot: { P: 2, Q: 2, R: 1 } }
+    )
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    expect(n.units.map((u) => u.id).sort()).toEqual(['a1', 'a2'])
+  })
+
+  it('держава, що втратила всі рідні ЦС, вибуває: юніти зникають, ЦС стають нейтральними', () => {
+    const s = formState(
+      [['q1', 'Q', 'army', 'p1'], ['q2', 'Q', 'army', 'p2'], ['p', 'P', 'army', 'p0']],
+      { scSnapshot: { P: 2, Q: 2, R: 1 } }
+    )
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    expect(n.eliminated).toEqual(['P'])
+    expect(n.units.map((u) => u.id).sort()).toEqual(['q1', 'q2'])
+    expect(n.owners['p1']).toBe('Q')
+  })
+
+  it('режим «більше половини ЦС» і режим «останній живий»', () => {
+    const owners = { ...createGame(testMap).owners, p1: 'Q', p2: 'Q', p6: 'Q' }
+    const majority = { owners, eliminated: [], victoryMode: 'majority' as const }
+    // усього ЦС: 6 (p1,p2,p4,p5,p6,r1); у Q: p1,p2,p4,p5,p6 = 5 > 3
+    expect(findWinner(testMap, majority)).toBe('Q')
+    expect(findWinner(testMap, { ...majority, owners: createGame(testMap).owners })).toBeNull()
+    expect(findWinner(testMap, { owners, eliminated: ['P', 'R'], victoryMode: 'last' })).toBe('Q')
+    expect(findWinner(testMap, { owners, eliminated: ['P'], victoryMode: 'last' })).toBeNull()
+  })
+})

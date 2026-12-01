@@ -1,0 +1,208 @@
+import type { GameMap, Node, Order, ProvinceId, Unit } from '../types'
+import { neighborProvinces, provOf } from '../map'
+import { isConvoyMove, validateOrder } from '../validate'
+
+type MoveOrder = Extract<Order, { type: 'move' }>
+type SupportMove = Extract<Order, { type: 'supportMove' }>
+type SupportHold = Extract<Order, { type: 'supportHold' }>
+
+export interface Dislodged {
+  unit: Unit
+  attackFrom: ProvinceId
+}
+
+export interface UnitReport {
+  order: Order
+  /** Наказ невалідний, тому виконано Hold */
+  invalid: boolean
+  /** Юніт атакований, тому його наказ збито */
+  cut: boolean
+  /** Для мува: чи юніт змінив місце */
+  moved: boolean
+  dislodged: boolean
+}
+
+export interface MoveResult {
+  units: Unit[]
+  dislodged: Dislodged[]
+  report: Record<string, UnitReport>
+}
+
+interface Attempt {
+  unit: Unit
+  order: MoveOrder
+  convoyed: boolean
+}
+
+/**
+ * Розрахунок фази ХІД (правила в CLAUDE.md, розділ 2.5).
+ * Порядок: збивання наказів атакою, сила сапмувів і сапхолдів, успіх мувів, вибивання.
+ */
+export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): MoveResult {
+  const byId = new Map(units.map((u) => [u.id, u]))
+  const occupant = new Map(units.map((u) => [provOf(u.at), u]))
+  const orders = new Map<string, Order>(units.map((u) => [u.id, { type: 'hold', unit: u.id }]))
+  const invalid = new Set<string>()
+  for (const o of rawOrders) {
+    const u = byId.get(o.unit)
+    if (!u) continue
+    if (validateOrder(map, u, o, byId)) invalid.add(u.id)
+    else {
+      orders.set(u.id, o)
+      invalid.delete(u.id)
+    }
+  }
+  const declared = (id: string): Order => orders.get(id) as Order
+
+  // Конвой існує, якщо є ланцюг незбитих флотів із наказом конвоювати саме цю армію в ту саму провінцію
+  const hasConvoyPath = (army: Unit, to: ProvinceId, cut: Set<string>): boolean => {
+    const fleets = units.filter((f) => {
+      const o = declared(f.id)
+      return o.type === 'convoy' && o.army === army.id && o.to === to && !cut.has(f.id) && !invalid.has(f.id)
+    })
+    const near = (f: Unit, p: ProvinceId) => neighborProvinces(map, f).includes(p)
+    const queue = fleets.filter((f) => near(f, provOf(army.at)))
+    const seen = new Set(queue.map((f) => f.id))
+    while (queue.length) {
+      const f = queue.shift() as Unit
+      if (near(f, to)) return true
+      for (const g of fleets) {
+        if (!seen.has(g.id) && near(f, provOf(g.at))) {
+          seen.add(g.id)
+          queue.push(g)
+        }
+      }
+    }
+    return false
+  }
+
+  const attemptsFor = (cut: Set<string>): Attempt[] => {
+    const res: Attempt[] = []
+    for (const u of units) {
+      const o = declared(u.id)
+      if (o.type !== 'move' || invalid.has(u.id)) continue
+      const convoyed = isConvoyMove(map, u, o)
+      if (convoyed && !hasConvoyPath(u, provOf(o.to), cut)) continue
+      res.push({ unit: u, order: o, convoyed })
+    }
+    return res
+  }
+
+  const isChainFollow = (a: Attempt, occ: Unit): boolean => a.order.follows === occ.id && declared(occ.id).type === 'move'
+
+  const headToHead = (a: Attempt, b: Attempt): boolean =>
+    !a.convoyed && !b.convoyed && provOf(a.order.to) === provOf(b.unit.at) && provOf(b.order.to) === provOf(a.unit.at)
+
+  // Наказ збивається, якщо на провінцію юніта був мув (навіть невдалий), крім ланцюга й зустрічної атаки.
+  // Залежність лише через конвой, тому повторюємо до стабільності.
+  const computeCuts = (attempts: Attempt[]): Set<string> => {
+    const cut = new Set<string>()
+    for (const a of attempts) {
+      const occ = occupant.get(provOf(a.order.to))
+      if (!occ || occ.id === a.unit.id) continue
+      if (isChainFollow(a, occ)) continue
+      const b = attempts.find((x) => x.unit.id === occ.id)
+      if (b && headToHead(a, b)) continue
+      cut.add(occ.id)
+    }
+    return cut
+  }
+  let cut = new Set<string>()
+  for (let i = 0; i < 10; i++) {
+    const next = computeCuts(attemptsFor(cut))
+    if (next.size === cut.size && [...next].every((id) => cut.has(id))) break
+    cut = next
+  }
+
+  // Дійсні мувы: збиті юніти нікуди не йдуть
+  const moves = attemptsFor(cut).filter((a) => !cut.has(a.unit.id))
+  const moveOf = (id: string) => moves.find((m) => m.unit.id === id)
+
+  const supportsFor = (a: Attempt): number => {
+    let n = 1
+    for (const s of units) {
+      const o = declared(s.id)
+      if (o.type !== 'supportMove' || invalid.has(s.id) || cut.has(s.id)) continue
+      const so = o as SupportMove
+      const t = declared(so.target)
+      if (so.target === a.unit.id && t.type === 'move' && so.to === provOf(a.order.to)) n++
+    }
+    return n
+  }
+  const defenceOf = (target: Unit): number => {
+    let n = 1
+    for (const s of units) {
+      const o = declared(s.id)
+      if (o.type !== 'supportHold' || invalid.has(s.id) || cut.has(s.id)) continue
+      const so = o as SupportHold
+      if (so.target === target.id && declared(target.id).type !== 'move') n++
+    }
+    return n
+  }
+
+  const attack = new Map(moves.map((m) => [m.unit.id, supportsFor(m)]))
+  const strength = (m: Attempt) => attack.get(m.unit.id) as number
+
+  const partnerOf = (m: Attempt): Attempt | undefined => {
+    const occ = occupant.get(provOf(m.order.to))
+    const b = occ && moveOf(occ.id)
+    return b && headToHead(m, b) ? b : undefined
+  }
+  // Сила, з якою юніт блокує чужий вхід. Програш зустрічної атаки блокувати не дає.
+  const prevent = (r: Attempt): number => {
+    const p = partnerOf(r)
+    return p && strength(r) < strength(p) ? 0 : strength(r)
+  }
+
+  const memo = new Map<string, boolean>()
+  const resolving = new Set<string>()
+  const succeeds = (m: Attempt): boolean => {
+    const id = m.unit.id
+    if (memo.has(id)) return memo.get(id) as boolean
+    if (resolving.has(id)) return true // коло ланцюга: усі разом рухаються
+    resolving.add(id)
+    let ok = true
+    const target = provOf(m.order.to)
+    for (const r of moves) {
+      if (r !== m && provOf(r.order.to) === target && strength(m) <= prevent(r)) ok = false
+    }
+    const occ = occupant.get(target)
+    if (ok && occ && occ.id !== id) {
+      const om = moveOf(occ.id)
+      const partner = partnerOf(m)
+      if (partner) ok = strength(m) > strength(partner)
+      else if (om) ok = succeeds(om) // ланцюг: заходимо, лише якщо попередній юніт справді пішов
+      else ok = strength(m) > defenceOf(occ)
+    }
+    resolving.delete(id)
+    memo.set(id, ok)
+    return ok
+  }
+
+  const movedTo = new Map<string, Node>()
+  for (const m of moves) if (succeeds(m)) movedTo.set(m.unit.id, m.order.to)
+
+  const dislodged: Dislodged[] = []
+  for (const m of moves) {
+    if (!movedTo.has(m.unit.id)) continue
+    const occ = occupant.get(provOf(m.order.to))
+    if (occ && occ.id !== m.unit.id && !movedTo.has(occ.id)) {
+      dislodged.push({ unit: occ, attackFrom: provOf(m.unit.at) })
+    }
+  }
+  const out = new Set(dislodged.map((d) => d.unit.id))
+  const newUnits = units.filter((u) => !out.has(u.id)).map((u) => (movedTo.has(u.id) ? { ...u, at: movedTo.get(u.id) as Node } : u))
+
+  const report: Record<string, UnitReport> = {}
+  for (const u of units) {
+    report[u.id] = {
+      order: declared(u.id),
+      invalid: invalid.has(u.id),
+      cut: cut.has(u.id),
+      moved: movedTo.has(u.id),
+      dislodged: out.has(u.id)
+    }
+  }
+  return { units: newUnits, dislodged, report }
+}
+
