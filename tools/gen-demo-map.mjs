@@ -15,7 +15,7 @@ const geometry = {}
 const armyEdges = []
 const fleetEdges = []
 const type = (r) => (r === 0 || r === 3 ? 'water' : r === 4 || r === 1 ? 'coast' : 'land')
-const scs = { c01: 'P', c12: 'P', c21: null, c32: 'Q', c41: 'Q' }
+const scs = { c01: 'P', c12: 'P', c21: null, c32: 'Q', c41: 'Q', c24: null, c25: null, c26: null, c05: null, c65: null }
 
 for (const r of ORDER) {
   for (let c = 0; c < COLS; c++) {
@@ -23,7 +23,7 @@ for (const r of ORDER) {
     const y = ORDER.indexOf(r) * SIZE
     const pid = id(c, r)
     const t = type(r)
-    const owner = t === 'water' ? undefined : c <= 1 ? 'P' : c >= 3 ? 'Q' : undefined
+    const owner = t === 'water' || scs[pid] === null ? undefined : c <= 1 ? 'P' : c >= 3 ? 'Q' : undefined
     provinces.push({
       id: pid,
       name: t === 'water' ? `Море ${c + 1 + (r === 3 ? COLS : 0)}` : `Прова ${pid}`,

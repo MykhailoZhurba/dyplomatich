@@ -23,7 +23,7 @@
       "id": "c24",
       "name": "Прова c24",
       "type": "coast",
-      "supplyCenter": false
+      "supplyCenter": true
     },
     {
       "id": "c34",
@@ -237,8 +237,7 @@
       "id": "c05",
       "name": "Прова c05",
       "type": "land",
-      "supplyCenter": false,
-      "initialOwner": "P"
+      "supplyCenter": true
     },
     {
       "id": "c15",
@@ -251,7 +250,7 @@
       "id": "c25",
       "name": "Прова c25",
       "type": "land",
-      "supplyCenter": false
+      "supplyCenter": true
     },
     {
       "id": "c35",
@@ -278,8 +277,7 @@
       "id": "c65",
       "name": "Прова c65",
       "type": "land",
-      "supplyCenter": false,
-      "initialOwner": "Q"
+      "supplyCenter": true
     },
     {
       "id": "c06",
@@ -299,7 +297,7 @@
       "id": "c26",
       "name": "Прова c26",
       "type": "land",
-      "supplyCenter": false
+      "supplyCenter": true
     },
     {
       "id": "c36",
