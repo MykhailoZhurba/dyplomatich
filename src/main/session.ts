@@ -1,0 +1,116 @@
+import { randomBytes } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
+import { buildMap, type Build, type GameMap, type MapDef, type Order, type PowerId, type RetreatChoice } from '../core'
+import mapDef from '../../maps/demo/map.json'
+import type { HostInfo, Result } from '../shared/api'
+import { decodeInvite, encodeInvite, type ClientMsg, type PlayerView } from '../shared/protocol'
+import { GameClient } from './client'
+import { GameHost } from './host'
+import { openPort, type PortResult } from './upnp'
+import { listen, type Listening } from './wsHost'
+
+export const DEFAULT_PORT = 38250
+
+type Emit = (channel: 'net:view' | 'net:error', payload: PlayerView | null | string) => void
+
+const lanIp = (): string => {
+  for (const list of Object.values(networkInterfaces())) {
+    for (const i of list ?? []) if (i.family === 'IPv4' && !i.internal) return i.address
+  }
+  return '127.0.0.1'
+}
+
+/** Одна мережева сесія застосунку: або хост (сервер + свій клієнт), або лише клієнт */
+export class NetSession {
+  private host: GameHost | null = null
+  private srv: Listening | null = null
+  private release: (() => Promise<void>) | undefined
+  private client: GameClient | null = null
+
+  constructor(
+    private emit: Emit,
+    private map: GameMap = buildMap(mapDef as MapDef),
+    private open: (port: number) => Promise<PortResult> = openPort
+  ) {}
+
+  private newClient(): GameClient {
+    return new GameClient({
+      onView: (v) => this.emit('net:view', v),
+      onError: (_code, message) => this.emit('net:error', message),
+      onClose: () => this.emit('net:view', null)
+    })
+  }
+
+  async hostGame(o: { name: string; password?: string; port?: number }): Promise<Result<HostInfo>> {
+    await this.leave()
+    const password = o.password || randomBytes(4).toString('hex')
+    const port = o.port ?? DEFAULT_PORT
+    try {
+      this.host = new GameHost({ map: this.map, password })
+      this.srv = await listen(this.host, port)
+      const up = await this.open(this.srv.port)
+      this.release = up.release
+      const invite = encodeInvite({ host: up.publicIp ?? lanIp(), port: this.srv.port, password })
+      this.client = this.newClient()
+      await this.client.connect({ host: '127.0.0.1', port: this.srv.port, password }, o.name)
+      return {
+        ok: true,
+        invite,
+        upnp: up.ok,
+        advice: up.ok ? undefined : `${up.advice ?? ''} Поки що код працює в локальній мережі (${lanIp()}).`.trim()
+      }
+    } catch (e) {
+      await this.leave()
+      return { ok: false, error: `Не вдалося створити гру: ${(e as Error).message}` }
+    }
+  }
+
+  async join(o: { invite: string; name: string }): Promise<Result> {
+    await this.leave()
+    const invite = decodeInvite(o.invite)
+    if (!invite) return { ok: false, error: 'Некоректний код запрошення. Він починається з DYP1-.' }
+    try {
+      this.client = this.newClient()
+      await this.client.connect(invite, o.name)
+      return { ok: true }
+    } catch (e) {
+      this.client?.close()
+      this.client = null
+      return { ok: false, error: (e as Error).message }
+    }
+  }
+
+  claim(power: PowerId): void {
+    this.client?.claim(power)
+  }
+  /** Лише хост: розпочати гру */
+  start(): void {
+    this.host?.start()
+  }
+  /** Лише хост: порахувати поточну фазу, не чекаючи інших */
+  force(): void {
+    this.host?.forceResolve()
+  }
+  orders(orders: Order[], betray: PowerId[]): void {
+    this.client?.submitOrders(orders, betray)
+  }
+  retreats(choices: RetreatChoice[]): void {
+    this.client?.submitRetreats(choices)
+  }
+  form(builds: Build[], disbands: string[]): void {
+    this.client?.submitForm(builds, disbands)
+  }
+  ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
+    this.client?.ally(action, other)
+  }
+
+  async leave(): Promise<void> {
+    this.client?.close()
+    this.client = null
+    await this.release?.().catch(() => undefined)
+    this.release = undefined
+    await this.srv?.close()
+    this.srv = null
+    this.host = null
+  }
+}

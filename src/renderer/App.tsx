@@ -1,21 +1,39 @@
 import { useState } from 'react'
 import { LocalGame } from './LocalGame'
+import { NetApp } from './NetApp'
 import { demoMap, demoView } from './mapData'
 
+type Mode = 'menu' | 'local' | 'host' | 'join'
+
 export function App() {
+  const [mode, setMode] = useState<Mode>('menu')
   // Нова сесія = новий key: React скидає весь стан гри (хід, накази, союзи, журнал).
   const [session, setSession] = useState(0)
   const restart = () => {
     if (window.confirm('Почати гру заново? Поточна партія буде втрачена.')) setSession((s) => s + 1)
   }
+  const hasNet = typeof window !== 'undefined' && !!window.net
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="brand">DYPLOMATICH <small>локальна партія</small></h1>
+        <h1 className="brand">DIPLOMATYCH <small>{{ menu: 'головне меню', local: 'локальна партія', host: 'хост', join: 'гравець' }[mode]}</small></h1>
         <div className="spacer" />
-        <button className="ghost danger" onClick={restart}>↺ Почати заново</button>
+        {mode === 'local' && <button className="ghost danger" onClick={restart}>↺ Почати заново</button>}
+        {mode === 'local' && <button className="ghost" onClick={() => setMode('menu')}>Меню</button>}
       </header>
-      <LocalGame key={session} map={demoMap} view={demoView} />
+      {mode === 'menu' && (
+        <div className="menu">
+          <section className="card form-card">
+            <h2>Почати</h2>
+            <button className="primary" disabled={!hasNet} onClick={() => setMode('host')}>Створити гру по мережі</button>
+            <button disabled={!hasNet} onClick={() => setMode('join')}>Приєднатися за кодом</button>
+            <button className="ghost" onClick={() => setMode('local')}>Локальна партія на одному ПК</button>
+            {!hasNet && <p className="hint">Мережева гра працює лише в застосунку (Electron), не в браузері.</p>}
+          </section>
+        </div>
+      )}
+      {mode === 'local' && <LocalGame key={session} map={demoMap} view={demoView} />}
+      {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}
     </div>
   )
 }

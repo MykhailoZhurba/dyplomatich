@@ -114,3 +114,16 @@ button.small { padding: 4px 10px; font-size: 12px; }
 
 .target { transition: fill-opacity 0.12s; }
 .target:hover { fill-opacity: 0.5; }
+
+.menu { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 48px 18px; overflow-y: auto; }
+.form-card { width: min(520px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.form-card label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.form-card input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
+.invite { padding: 6px 10px; border-radius: 8px; background: var(--panel-2); word-break: break-all; user-select: all; flex: 1; }
+.error { color: #e07a6a; }
+.hint { color: var(--muted); }
+.powers { display: flex; flex-wrap: wrap; gap: 8px; }
+.power { display: inline-flex; align-items: center; gap: 8px; border-width: 2px; border-style: solid; }
+.power.mine { background: rgba(214, 178, 94, 0.2); }
+.power .dot { width: 12px; height: 12px; border-radius: 50%; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: #7a2f27; color: #fff; cursor: pointer; z-index: 10; }

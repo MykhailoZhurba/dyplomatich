@@ -1,0 +1,57 @@
+import { useState } from 'react'
+import type { HostInfo } from '../shared/api'
+
+interface Props {
+  mode: 'host' | 'join'
+  onBack: () => void
+  onHosted: (info: HostInfo) => void
+  onJoined: () => void
+}
+
+/** Екран створення гри чи приєднання за кодом запрошення */
+export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
+  const [name, setName] = useState(() => localStorage.getItem('player-name') ?? '')
+  const [invite, setInvite] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const go = async () => {
+    const net = window.net
+    if (!net) return setError('Мережа недоступна в цьому режимі. Запустіть застосунок через Electron.')
+    if (!name.trim()) return setError('Вкажіть ім’я')
+    localStorage.setItem('player-name', name.trim())
+    setBusy(true)
+    setError('')
+    if (mode === 'host') {
+      const r = await net.host({ name: name.trim(), password: password || undefined })
+      setBusy(false)
+      if (r.ok) onHosted(r)
+      else setError(r.error)
+    } else {
+      const r = await net.join({ invite: invite.trim(), name: name.trim() })
+      setBusy(false)
+      if (r.ok) onJoined()
+      else setError(r.error)
+    }
+  }
+
+  return (
+    <div className="menu">
+      <section className="card form-card">
+        <h2>{mode === 'host' ? 'Створити гру' : 'Приєднатися до гри'}</h2>
+        <label>Ваше ім’я<input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>
+        {mode === 'host' ? (
+          <label>Пароль гри (необов’язково, інакше буде створений сам)<input value={password} maxLength={64} onChange={(e) => setPassword(e.target.value)} /></label>
+        ) : (
+          <label>Код запрошення від хоста<input value={invite} placeholder="DYP1-…" onChange={(e) => setInvite(e.target.value)} /></label>
+        )}
+        {error && <p className="error">{error}</p>}
+        <div className="row">
+          <button className="primary" disabled={busy} onClick={go}>{busy ? 'Зачекайте…' : mode === 'host' ? 'Створити' : 'Приєднатися'}</button>
+          <button className="ghost" disabled={busy} onClick={onBack}>Назад</button>
+        </div>
+      </section>
+    </div>
+  )
+}
