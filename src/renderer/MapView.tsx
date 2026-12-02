@@ -13,6 +13,9 @@ interface Props {
   orders?: Order[]
   selected?: string | null
   onSelectUnit?: (id: string) => void
+  /** Куди може піти вибраний юніт: ці провінції підсвічуються й клікаються */
+  targets?: string[]
+  onPickTarget?: (node: string) => void
 }
 
 const ARROW_COLORS = { move: '#d22', relocate: '#e8832a', supportMove: '#e6c200', supportHold: '#2a2', convoy: '#27c' } as const
@@ -30,7 +33,7 @@ const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget }: Props) {
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
@@ -131,6 +134,15 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit 
         return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
       })}
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
+
+      {/* Куди можна піти: клік ставить наказ */}
+      {[...new Map(targets.map((t) => [provOf(t), t])).values()].map((t) => {
+        const g = view.geometry[provOf(t)]
+        return g ? (
+          <path key={t} className="target" d={g.path} fill="#f0d488" fillOpacity={0.28} stroke="#f0d488" strokeWidth={3} strokeDasharray="8 5"
+            style={{ cursor: 'pointer' }} onClick={() => onPickTarget?.(t)} />
+        ) : null
+      })}
 
       {/* Підписи та ЦС */}
       {provinces.map((p) => {

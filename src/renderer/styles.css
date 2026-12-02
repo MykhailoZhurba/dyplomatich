@@ -111,3 +111,6 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .log li { padding: 5px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
 .log li:first-child { color: var(--text); }
 .empty { color: var(--muted); font-style: italic; }
+
+.target { transition: fill-opacity 0.12s; }
+.target:hover { fill-opacity: 0.5; }
