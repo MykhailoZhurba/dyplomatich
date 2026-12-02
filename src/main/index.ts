@@ -3,8 +3,13 @@ import { join } from 'node:path'
 
 function createWindow(): void {
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: 1440,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 640,
+    backgroundColor: '#12161d',
+    autoHideMenuBar: true,
+    title: 'Dyplomatich',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
