@@ -61,6 +61,18 @@ export interface PendingRetreat {
 
 export type VictoryMode = 'majority' | 'last'
 
+/** Союз двох держав (завжди взаємний). `a` < `b` за алфавітом. Таємний, доки одна зі сторін не оголосила його */
+export interface Alliance {
+  a: PowerId
+  b: PowerId
+  announced: boolean
+}
+
+export interface AllianceProposal {
+  from: PowerId
+  to: PowerId
+}
+
 export interface GameState {
   turn: number
   phase: Phase
@@ -72,6 +84,8 @@ export interface GameState {
   scSnapshot: Record<PowerId, number>
   eliminated: PowerId[]
   retreats: PendingRetreat[]
+  alliances: Alliance[]
+  proposals: AllianceProposal[]
   nextUnitId: number
   victoryMode: VictoryMode
   winner: PowerId | null

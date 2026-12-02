@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { acceptAlliance, announceAlliance, areAllied, breakAlliance, declineAlliance, proposeAlliance, visibleAlliances } from './alliance'
+import { applyFormPhase, applyMovePhase } from './game'
+import { stateWith, testMap, at } from './testkit'
+import type { GameState, Order } from './types'
+
+const allied = (s: GameState, x: string, y: string) => acceptAlliance(proposeAlliance(s, x, y), y, x)
+
+describe('союзи', () => {
+  const s0 = stateWith([])
+
+  it('один пропонує, інший приймає, і союз взаємний', () => {
+    const s1 = proposeAlliance(s0, 'P', 'Q')
+    expect(areAllied(s1, 'P', 'Q')).toBe(false)
+    const s2 = acceptAlliance(s1, 'Q', 'P')
+    expect(areAllied(s2, 'P', 'Q')).toBe(true)
+    expect(areAllied(s2, 'Q', 'P')).toBe(true)
+    expect(s2.proposals).toEqual([])
+  })
+
+  it('прийняти неіснуючу пропозицію не можна, а відхилення її прибирає', () => {
+    expect(() => acceptAlliance(s0, 'Q', 'P')).toThrow()
+    expect(declineAlliance(proposeAlliance(s0, 'P', 'Q'), 'Q', 'P').proposals).toEqual([])
+  })
+
+  it('не можна запропонувати союз собі чи тому, з ким уже союз', () => {
+    expect(() => proposeAlliance(s0, 'P', 'P')).toThrow()
+    expect(() => proposeAlliance(allied(s0, 'P', 'Q'), 'Q', 'P')).toThrow()
+  })
+
+  it('можна мати кількох союзників', () => {
+    const s = allied(allied(s0, 'P', 'Q'), 'P', 'R')
+    expect(areAllied(s, 'P', 'Q') && areAllied(s, 'P', 'R')).toBe(true)
+  })
+
+  it('розірвати може будь-яка сторона в будь-який момент', () => {
+    expect(areAllied(breakAlliance(allied(s0, 'P', 'Q'), 'Q', 'P'), 'P', 'Q')).toBe(false)
+  })
+
+  it('союз таємний, доки одна зі сторін його не оголосить', () => {
+    const s = allied(s0, 'P', 'Q')
+    expect(visibleAlliances(s, 'R')).toEqual([])
+    expect(visibleAlliances(s, 'P')).toHaveLength(1)
+    expect(visibleAlliances(s, 'admin')).toHaveLength(1)
+    expect(visibleAlliances(announceAlliance(s, 'Q', 'P'), 'R')).toHaveLength(1)
+  })
+
+  it('вибула держава втрачає союзи й пропозиції', () => {
+    const base = allied(stateWith([['q1', 'Q', 'army', 'p1'], ['q2', 'Q', 'army', 'p2'], ['p', 'P', 'army', 'p0']], { phase: 'form', afterMove: 'form' }), 'P', 'Q')
+    const s = proposeAlliance(base, 'P', 'R')
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    expect(n.eliminated).toEqual(['P'])
+    expect(n.alliances).toEqual([])
+    expect(n.proposals).toEqual([])
+  })
+})
+
+describe('ланцюг і союзи', () => {
+  const rel = (unit: string, to: string): Order => ({ type: 'relocate', unit, to })
+  const units = [['a1', 'P', 'army', 'p1'], ['a2', 'Q', 'army', 'p2']] as Parameters<typeof stateWith>[0]
+  const orders = [rel('a1', 'p2'), rel('a2', 'p3')]
+
+  it('між чужими юнітами без союзу переміщення стає атакою і ланцюга немає', () => {
+    const { state } = applyMovePhase(testMap, stateWith(units), orders)
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
+  })
+
+  it('між союзниками це ланцюг', () => {
+    const { state } = applyMovePhase(testMap, allied(stateWith(units), 'P', 'Q'), orders)
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
+  })
+
+  it('після розриву союзу ланцюг знову не працює', () => {
+    const { state } = applyMovePhase(testMap, breakAlliance(allied(stateWith(units), 'P', 'Q'), 'P', 'Q'), orders)
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
+  })
+
+  it('своя держава завжди друг для ланцюга', () => {
+    const own = stateWith([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2']])
+    const { state } = applyMovePhase(testMap, own, orders)
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
+  })
+
+  it('союзника можна вибити', () => {
+    const s = allied(stateWith([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0']]), 'P', 'Q')
+    const { result } = applyMovePhase(testMap, s, [
+      { type: 'move', unit: 'a1', to: 'p0' },
+      { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }
+    ])
+    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
+  })
+})

@@ -1,6 +1,7 @@
 import type { GameMap, GameState, Order, VictoryMode } from './types'
 import { homeScs } from './map'
 import { resolveMoves, type MoveResult } from './resolve/move'
+import { areFriends } from './alliance'
 import { resolveRetreats, type RetreatChoice, type Rng } from './resolve/retreat'
 import { paint } from './resolve/paint'
 import { form, type FormInput } from './resolve/form'
@@ -17,6 +18,8 @@ export function createGame(map: GameMap, victoryMode: VictoryMode = 'majority'):
     scSnapshot: Object.fromEntries(map.powers.map((p) => [p, homeScs(map, p).length])),
     eliminated: [],
     retreats: [],
+    alliances: [],
+    proposals: [],
     nextUnitId: map.startUnits.length + 1,
     victoryMode,
     winner: null
@@ -38,7 +41,7 @@ const nextTurn = (s: GameState): GameState => ({
 
 export function applyMovePhase(map: GameMap, state: GameState, orders: Order[]): { state: GameState; result: MoveResult } {
   assertPhase(state, 'move')
-  const result = resolveMoves(map, state.units, orders)
+  const result = resolveMoves(map, state.units, orders, (a, b) => areFriends(state, a, b))
   const retreats = result.dislodged.map((d) => ({ unit: d.unit, attackFrom: d.attackFrom }))
   return {
     result,

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
+import { acceptAlliance, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
 import { buildSlots, fleetNodes, formStatus } from './orderDraft'
@@ -60,6 +60,17 @@ export function LocalGame({ map, view }: Props) {
     setBuilds({})
     setDisbands([])
   }
+
+  const act = (f: () => GameState, text: string) => {
+    try {
+      setGame(f())
+      note(text)
+    } catch (e) {
+      note(`Помилка: ${(e as Error).message}`)
+    }
+  }
+  const pname = (p: string) => view.powers[p]?.name ?? p
+  const [offer, setOffer] = useState<{ from: string; to: string }>({ from: map.powers[0] ?? '', to: map.powers[1] ?? '' })
 
   const powers: PowerId[] = map.powers.filter((p) => !game.eliminated.includes(p))
   return (
@@ -126,6 +137,30 @@ export function LocalGame({ map, view }: Props) {
             <button onClick={resolveForm}>Виконати ФОРМ</button>
           </>
         )}
+        <h3>Союзи</h3>
+        <div>
+          <select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
+            {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
+          </select>{' пропонує союз '}
+          <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
+            {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
+          </select>{' '}
+          <button onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), `${pname(offer.from)} пропонує союз ${pname(offer.to)}`)}>Запропонувати</button>
+        </div>
+        {game.proposals.map((p) => (
+          <div key={`${p.from}-${p.to}`}>
+            {pname(p.from)} → {pname(p.to)}{' '}
+            <button onClick={() => act(() => acceptAlliance(game, p.to, p.from), 'Союз укладено')}>Прийняти</button>{' '}
+            <button onClick={() => act(() => declineAlliance(game, p.to, p.from), 'Пропозицію відхилено')}>Відхилити</button>
+          </div>
+        ))}
+        {game.alliances.map((s) => (
+          <div key={`${s.a}-${s.b}`}>
+            {pname(s.a)} ⇄ {pname(s.b)} {s.announced ? '(оголошений)' : '(таємний)'}{' '}
+            {!s.announced && <button onClick={() => act(() => announceAlliance(game, s.a, s.b), 'Союз оголошено')}>Оголосити</button>}{' '}
+            <button onClick={() => act(() => breakAlliance(game, s.a, s.b), 'Союз розірвано')}>Розірвати</button>
+          </div>
+        ))}
         <h3>Журнал</h3>
         <ul>{log.map((l, i) => <li key={i}>{l}</li>)}</ul>
         <p>{powers.map((p) => `${view.powers[p]?.name ?? p}: ${Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length} ЦС`).join(' · ')}</p>

@@ -75,7 +75,10 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
     }
   }
 
+  const alliances = state.alliances.filter((x) => !eliminated.includes(x.a) && !eliminated.includes(x.b))
+  const proposals = state.proposals.filter((x) => !eliminated.includes(x.from) && !eliminated.includes(x.to))
+
   const scSnapshot = Object.fromEntries(map.powers.map((p) => [p, scCount(map, owners, p)]))
-  const next = { ...state, units, owners, eliminated, scSnapshot, nextUnitId }
+  const next = { ...state, units, owners, eliminated, scSnapshot, nextUnitId, alliances, proposals }
   return { ...next, winner: findWinner(map, next) }
 }

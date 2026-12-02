@@ -38,7 +38,12 @@ interface Attempt {
  * Розрахунок фази ХІД (правила в CLAUDE.md, розділ 2.5).
  * Порядок: збивання наказів атакою, сила сапмувів і сапхолдів, успіх мувів, вибивання.
  */
-export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): MoveResult {
+export function resolveMoves(
+  map: GameMap,
+  units: Unit[],
+  rawOrders: Order[],
+  friends: (a: string, b: string) => boolean = (a, b) => a === b
+): MoveResult {
   const byId = new Map(units.map((u) => [u.id, u]))
   const occupant = new Map(units.map((u) => [provOf(u.at), u]))
   const orders = new Map<string, Order>(units.map((u) => [u.id, { type: 'hold', unit: u.id }]))
@@ -88,10 +93,10 @@ export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): M
     return res
   }
 
-  // Переміщення в провінцію юніта, що сам іде (мув чи переміщення), є ланцюгом, а не атакою
+  // Переміщення в провінцію юніта, що сам іде (мув чи переміщення), є ланцюгом, а не атакою, але лише між своїми й союзниками
   const isChainFollow = (a: Attempt, occ: Unit): boolean => {
     const t = declared(occ.id).type
-    return a.order.type === 'relocate' && (t === 'move' || t === 'relocate') && !invalid.has(occ.id)
+    return a.order.type === 'relocate' && (t === 'move' || t === 'relocate') && !invalid.has(occ.id) && friends(a.unit.owner, occ.owner)
   }
 
   const headToHead = (a: Attempt, b: Attempt): boolean =>
