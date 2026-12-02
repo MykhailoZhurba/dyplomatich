@@ -6,6 +6,70 @@
   ],
   "provinces": [
     {
+      "id": "c04",
+      "name": "Прова c04",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c14",
+      "name": "Прова c14",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c24",
+      "name": "Прова c24",
+      "type": "coast",
+      "supplyCenter": false
+    },
+    {
+      "id": "c34",
+      "name": "Прова c34",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c44",
+      "name": "Прова c44",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c03",
+      "name": "Море 6",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c13",
+      "name": "Море 7",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c23",
+      "name": "Море 8",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c33",
+      "name": "Море 9",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c43",
+      "name": "Море 10",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
       "id": "c00",
       "name": "Море 1",
       "type": "water",
@@ -106,6 +170,22 @@
   ],
   "armyEdges": [
     [
+      "c04",
+      "c14"
+    ],
+    [
+      "c14",
+      "c24"
+    ],
+    [
+      "c24",
+      "c34"
+    ],
+    [
+      "c34",
+      "c44"
+    ],
+    [
       "c01",
       "c11"
     ],
@@ -159,6 +239,78 @@
     ]
   ],
   "fleetEdges": [
+    [
+      "c04",
+      "c14"
+    ],
+    [
+      "c04",
+      "c03"
+    ],
+    [
+      "c14",
+      "c24"
+    ],
+    [
+      "c14",
+      "c13"
+    ],
+    [
+      "c24",
+      "c34"
+    ],
+    [
+      "c24",
+      "c23"
+    ],
+    [
+      "c34",
+      "c44"
+    ],
+    [
+      "c34",
+      "c33"
+    ],
+    [
+      "c44",
+      "c43"
+    ],
+    [
+      "c03",
+      "c13"
+    ],
+    [
+      "c03",
+      "c00"
+    ],
+    [
+      "c13",
+      "c23"
+    ],
+    [
+      "c13",
+      "c10"
+    ],
+    [
+      "c23",
+      "c33"
+    ],
+    [
+      "c23",
+      "c20"
+    ],
+    [
+      "c33",
+      "c43"
+    ],
+    [
+      "c33",
+      "c30"
+    ],
+    [
+      "c43",
+      "c40"
+    ],
     [
       "c00",
       "c10"
