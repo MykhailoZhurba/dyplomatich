@@ -1,5 +1,54 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
+import { NetSession } from './session'
+import { parseClientMsg } from '../shared/protocol'
+
+let session: NetSession | null = null
+
+/** IPC: аргументи від renderer не довіряємо, форму перевіряє той самий парсер, що й на хості */
+function registerIpc(win: BrowserWindow): void {
+  const emit = (channel: string, payload: unknown) => {
+    if (!win.isDestroyed()) win.webContents.send(channel, payload)
+  }
+  session = new NetSession(emit)
+  const s = session
+  const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
+  ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown }) => {
+    const name = str(o?.name, 32)
+    const port = typeof o?.port === 'number' && Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : undefined
+    if (!name) return { ok: false, error: 'Вкажіть ім’я' }
+    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port })
+  })
+  ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown }) => {
+    const invite = str(o?.invite, 600)
+    const name = str(o?.name, 32)
+    if (!invite || !name) return { ok: false, error: 'Вкажіть ім’я та код запрошення' }
+    return s.join({ invite, name })
+  })
+  ipcMain.on('net:claim', (_e, power: unknown) => {
+    const m = parseClientMsg({ t: 'claim', power })
+    if (m?.t === 'claim') s.claim(m.power)
+  })
+  ipcMain.on('net:start', () => s.start())
+  ipcMain.on('net:force', () => s.force())
+  ipcMain.on('net:orders', (_e, orders: unknown, betray: unknown) => {
+    const m = parseClientMsg({ t: 'orders', orders, betray })
+    if (m?.t === 'orders') s.orders(m.orders, m.betray ?? [])
+  })
+  ipcMain.on('net:retreats', (_e, choices: unknown) => {
+    const m = parseClientMsg({ t: 'retreats', choices })
+    if (m?.t === 'retreats') s.retreats(m.choices)
+  })
+  ipcMain.on('net:form', (_e, builds: unknown, disbands: unknown) => {
+    const m = parseClientMsg({ t: 'form', builds, disbands })
+    if (m?.t === 'form') s.form(m.builds, m.disbands)
+  })
+  ipcMain.on('net:ally', (_e, action: unknown, other: unknown) => {
+    const m = parseClientMsg({ t: 'ally', action, other })
+    if (m?.t === 'ally') s.ally(m.action, m.other)
+  })
+  ipcMain.on('net:leave', () => void s.leave())
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -17,9 +66,12 @@ function createWindow(): void {
       sandbox: true
     }
   })
+  registerIpc(win)
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
 app.whenReady().then(createWindow)
-app.on('window-all-closed', () => app.quit())
+app.on('window-all-closed', () => {
+  void session?.leave().finally(() => app.quit())
+})

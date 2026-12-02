@@ -1,2 +1,28 @@
-// Міст IPC між main і renderer. Поки порожній (див. M4).
-export {}
+import { contextBridge, ipcRenderer } from 'electron'
+import type { NetApi } from '../shared/api'
+
+// Єдиний міст між renderer і main: лише перелічені виклики, без прямого доступу до Node
+const net: NetApi = {
+  host: (o) => ipcRenderer.invoke('net:host', o),
+  join: (o) => ipcRenderer.invoke('net:join', o),
+  claim: (power) => ipcRenderer.send('net:claim', power),
+  start: () => ipcRenderer.send('net:start'),
+  force: () => ipcRenderer.send('net:force'),
+  orders: (orders, betray) => ipcRenderer.send('net:orders', orders, betray),
+  retreats: (choices) => ipcRenderer.send('net:retreats', choices),
+  form: (builds, disbands) => ipcRenderer.send('net:form', builds, disbands),
+  ally: (action, other) => ipcRenderer.send('net:ally', action, other),
+  leave: () => ipcRenderer.send('net:leave'),
+  onView: (cb) => {
+    const h = (_: unknown, v: Parameters<typeof cb>[0]) => cb(v)
+    ipcRenderer.on('net:view', h)
+    return () => ipcRenderer.removeListener('net:view', h)
+  },
+  onError: (cb) => {
+    const h = (_: unknown, m: string) => cb(m)
+    ipcRenderer.on('net:error', h)
+    return () => ipcRenderer.removeListener('net:error', h)
+  }
+}
+
+contextBridge.exposeInMainWorld('net', net)

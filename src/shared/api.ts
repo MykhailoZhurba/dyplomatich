@@ -1,0 +1,36 @@
+import type { Build, Order, PowerId, RetreatChoice } from '../core'
+import type { ClientMsg, PlayerView } from './protocol'
+
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
+
+export interface HostInfo {
+  /** Код запрошення, який хост надсилає друзям */
+  invite: string
+  /** Чи вдалося відкрити порт через UPnP */
+  upnp: boolean
+  /** Порада хосту, якщо порт відкрити не вдалося */
+  advice?: string
+}
+
+/** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
+export interface NetApi {
+  host(o: { name: string; password?: string; port?: number }): Promise<Result<HostInfo>>
+  join(o: { invite: string; name: string }): Promise<Result>
+  claim(power: PowerId): void
+  start(): void
+  force(): void
+  orders(orders: Order[], betray: PowerId[]): void
+  retreats(choices: RetreatChoice[]): void
+  form(builds: Build[], disbands: string[]): void
+  ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void
+  leave(): void
+  /** Підписка на вигляд гри; null означає, що з'єднання закрито */
+  onView(cb: (v: PlayerView | null) => void): () => void
+  onError(cb: (message: string) => void): () => void
+}
+
+declare global {
+  interface Window {
+    net?: NetApi
+  }
+}
