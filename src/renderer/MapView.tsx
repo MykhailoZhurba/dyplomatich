@@ -15,7 +15,7 @@ interface Props {
   onSelectUnit?: (id: string) => void
 }
 
-const ARROW_COLORS = { move: '#d22', supportMove: '#e6c200', supportHold: '#2a2', convoy: '#27c' } as const
+const ARROW_COLORS = { move: '#d22', relocate: '#e8832a', supportMove: '#e6c200', supportHold: '#2a2', convoy: '#27c' } as const
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
 export function MapView({ map, view, state, orders = [], selected, onSelectUnit }: Props) {
@@ -34,7 +34,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit 
   const lines = orders.flatMap((o) => {
     if (o.type === 'hold') return []
     const from = unitPos(o.unit)
-    const to = o.type === 'move' || o.type === 'supportMove' ? provPos(o.to) : unitPos(o.type === 'convoy' ? o.army : o.target)
+    const to = o.type === 'move' || o.type === 'relocate' || o.type === 'supportMove' ? provPos(o.to) : unitPos(o.type === 'convoy' ? o.army : o.target)
     return from && to ? [{ key: `${o.type}-${o.unit}`, from, to, color: ARROW_COLORS[o.type] }] : []
   })
   return (

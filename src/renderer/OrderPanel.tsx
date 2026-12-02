@@ -1,5 +1,5 @@
 import type { GameMap, Order, Unit } from '../core'
-import { provOf } from '../core'
+import { neighborNodes, provOf } from '../core'
 import { convoyDestinations, moveOptions, supportTargets } from './orderDraft'
 
 interface Props {
@@ -20,6 +20,7 @@ export function OrderPanel({ map, units, unit, order, onChange }: Props) {
   const set = (t: Order['type']) => {
     if (t === 'hold') onChange({ type: 'hold', unit: unit.id })
     else if (t === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit)) })
+    else if (t === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(neighborNodes(map, unit)) })
     else if (t === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: first(others.map((u) => u.id)), to: first(supportTargets(map, unit)) })
     else if (t === 'supportHold') onChange({ type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) })
     else onChange({ type: 'convoy', unit: unit.id, army: first(others.filter((u) => u.type === 'army').map((u) => u.id)), to: first(convoyDestinations(map)) })
@@ -33,15 +34,15 @@ export function OrderPanel({ map, units, unit, order, onChange }: Props) {
   return (
     <fieldset>
       <legend>{label(unit)}</legend>
-      <label>Наказ: {pick(type, ['hold', 'move', 'supportMove', 'supportHold', 'convoy'] as Order['type'][],
-        (t) => ({ hold: 'Стоїть', move: 'Мув', supportMove: 'Сапмув', supportHold: 'Сапхолд', convoy: 'Конвой' })[t], set)}</label>
+      <label>Наказ: {pick(type, ['hold', 'move', 'relocate', 'supportMove', 'supportHold', 'convoy'] as Order['type'][],
+        (t) => ({ hold: 'Стоїть', move: 'Мув', relocate: 'Переміщення', supportMove: 'Сапмув', supportHold: 'Сапхолд', convoy: 'Конвой' })[t], set)}</label>
       {order?.type === 'move' && (
         <>
           <label> Куди: {pick(order.to, moveOptions(map, unit), name, (to) => onChange({ ...order, to }))}</label>
-          <label> <input type="checkbox" checked={order.follows !== undefined}
-            onChange={(e) => onChange({ ...order, follows: e.target.checked ? first(others.map((u) => u.id)) : undefined })} /> ланцюг, слідом за </label>
-          {order.follows !== undefined && pick(order.follows, others.map((u) => u.id), (id) => label(others.find((u) => u.id === id) as Unit), (follows) => onChange({ ...order, follows }))}
         </>
+      )}
+      {order?.type === 'relocate' && (
+        <label> Куди: {pick(order.to, neighborNodes(map, unit), name, (to) => onChange({ ...order, to }))}</label>
       )}
       {order?.type === 'supportMove' && (
         <>

@@ -2,7 +2,7 @@ import type { GameMap, Node, Order, ProvinceId, Unit } from '../types'
 import { neighborProvinces, provOf } from '../map'
 import { isConvoyMove, validateOrder } from '../validate'
 
-type MoveOrder = Extract<Order, { type: 'move' }>
+type MoveOrder = Extract<Order, { type: 'move' | 'relocate' }>
 type SupportMove = Extract<Order, { type: 'supportMove' }>
 type SupportHold = Extract<Order, { type: 'supportHold' }>
 
@@ -80,7 +80,7 @@ export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): M
     const res: Attempt[] = []
     for (const u of units) {
       const o = declared(u.id)
-      if (o.type !== 'move' || invalid.has(u.id)) continue
+      if ((o.type !== 'move' && o.type !== 'relocate') || invalid.has(u.id)) continue
       const convoyed = isConvoyMove(map, u, o)
       if (convoyed && !hasConvoyPath(u, provOf(o.to), cut)) continue
       res.push({ unit: u, order: o, convoyed })
@@ -88,7 +88,11 @@ export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): M
     return res
   }
 
-  const isChainFollow = (a: Attempt, occ: Unit): boolean => a.order.follows === occ.id && declared(occ.id).type === 'move'
+  // Переміщення в провінцію юніта, що сам іде (мув чи переміщення), є ланцюгом, а не атакою
+  const isChainFollow = (a: Attempt, occ: Unit): boolean => {
+    const t = declared(occ.id).type
+    return a.order.type === 'relocate' && (t === 'move' || t === 'relocate') && !invalid.has(occ.id)
+  }
 
   const headToHead = (a: Attempt, b: Attempt): boolean =>
     !a.convoyed && !b.convoyed && provOf(a.order.to) === provOf(b.unit.at) && provOf(b.order.to) === provOf(a.unit.at)
@@ -125,7 +129,7 @@ export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): M
       if (o.type !== 'supportMove' || invalid.has(s.id) || cut.has(s.id)) continue
       const so = o as SupportMove
       const t = declared(so.target)
-      if (so.target === a.unit.id && t.type === 'move' && so.to === provOf(a.order.to)) n++
+      if (so.target === a.unit.id && (t.type === 'move' || t.type === 'relocate') && so.to === provOf(a.order.to)) n++
     }
     return n
   }
@@ -135,7 +139,7 @@ export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): M
       const o = declared(s.id)
       if (o.type !== 'supportHold' || invalid.has(s.id) || cut.has(s.id)) continue
       const so = o as SupportHold
-      if (so.target === target.id && declared(target.id).type !== 'move') n++
+      if (so.target === target.id && declared(target.id).type !== 'move' && declared(target.id).type !== 'relocate') n++
     }
     return n
   }
@@ -171,7 +175,7 @@ export function resolveMoves(map: GameMap, units: Unit[], rawOrders: Order[]): M
       const om = moveOf(occ.id)
       const partner = partnerOf(m)
       if (partner) ok = strength(m) > strength(partner)
-      else if (om) ok = succeeds(om) // ланцюг: заходимо, лише якщо попередній юніт справді пішов
+      else if (om) ok = succeeds(om) // ланцюг: заходимо, лише якщо юніт попереду справді пішов, інакше все позаду анулюється
       else ok = strength(m) > defenceOf(occ)
     }
     resolving.delete(id)

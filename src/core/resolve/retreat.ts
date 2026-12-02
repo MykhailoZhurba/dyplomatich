@@ -12,21 +12,32 @@ export function retreatOptions(map: GameMap, units: Unit[], r: PendingRetreat): 
   return neighborNodes(map, r.unit).filter((n) => provOf(n) !== r.attackFrom && !busy.has(provOf(n)))
 }
 
+export type Rng = () => number
+
 /**
- * Відступ. Якщо вибору немає, він неправильний або двоє йдуть в одну провінцію, юніти знищуються.
+ * Відступ. Немає вибору чи він неправильний: юніт знищується.
+ * Двоє в одній провінції: якщо обидва однієї держави, знищується один (випадковий), якщо різних, то обидва.
  */
-export function resolveRetreats(map: GameMap, units: Unit[], retreats: PendingRetreat[], choices: RetreatChoice[]): Unit[] {
-  const picked = new Map<string, Node>()
+export function resolveRetreats(
+  map: GameMap,
+  units: Unit[],
+  retreats: PendingRetreat[],
+  choices: RetreatChoice[],
+  rng: Rng = Math.random
+): Unit[] {
+  const groups = new Map<string, Unit[]>()
   for (const r of retreats) {
     const c = choices.find((x) => x.unit === r.unit.id)
-    if (c && retreatOptions(map, units, r).includes(c.to)) picked.set(r.unit.id, c.to)
+    if (!c || !retreatOptions(map, units, r).includes(c.to)) continue
+    const list = groups.get(provOf(c.to)) ?? []
+    list.push({ ...r.unit, at: c.to })
+    groups.set(provOf(c.to), list)
   }
-  const count = new Map<string, number>()
-  for (const to of picked.values()) count.set(provOf(to), (count.get(provOf(to)) ?? 0) + 1)
   const placed: Unit[] = []
-  for (const r of retreats) {
-    const to = picked.get(r.unit.id)
-    if (to && count.get(provOf(to)) === 1) placed.push({ ...r.unit, at: to })
+  for (const list of groups.values()) {
+    const sameOwner = list.every((u) => u.owner === list[0]?.owner)
+    if (list.length === 1) placed.push(list[0] as Unit)
+    else if (sameOwner) placed.push(list[Math.floor(rng() * list.length)] as Unit)
   }
   return [...units, ...placed]
 }

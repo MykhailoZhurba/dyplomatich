@@ -1,7 +1,7 @@
 import type { GameMap, GameState, Order, VictoryMode } from './types'
 import { homeScs } from './map'
 import { resolveMoves, type MoveResult } from './resolve/move'
-import { resolveRetreats, type RetreatChoice } from './resolve/retreat'
+import { resolveRetreats, type RetreatChoice, type Rng } from './resolve/retreat'
 import { paint } from './resolve/paint'
 import { form, type FormInput } from './resolve/form'
 
@@ -46,9 +46,9 @@ export function applyMovePhase(map: GameMap, state: GameState, orders: Order[]):
   }
 }
 
-export function applyRetreatPhase(map: GameMap, state: GameState, choices: RetreatChoice[]): GameState {
+export function applyRetreatPhase(map: GameMap, state: GameState, choices: RetreatChoice[], rng?: Rng): GameState {
   assertPhase(state, 'retreat')
-  const units = resolveRetreats(map, state.units, state.retreats, choices)
+  const units = resolveRetreats(map, state.units, state.retreats, choices, rng)
   return { ...state, units, retreats: [], phase: state.afterMove }
 }
 
@@ -57,7 +57,7 @@ export function applyPaintPhase(map: GameMap, state: GameState): GameState {
   return nextTurn({ ...state, owners: paint(map, state) })
 }
 
-export function applyFormPhase(map: GameMap, state: GameState, input: FormInput): GameState {
+export function applyFormPhase(map: GameMap, state: GameState, input: FormInput, rng?: Rng): GameState {
   assertPhase(state, 'form')
-  return nextTurn(form(map, state, input))
+  return nextTurn(form(map, state, input, rng))
 }
