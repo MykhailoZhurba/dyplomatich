@@ -41,8 +41,13 @@ export interface Unit {
 
 export type Order =
   | { type: 'hold'; unit: string }
-  /** `follows`: ланцюг, тобто юніт заходить у провінцію юніта, який з неї йде. `convoy`: примусово через конвой */
-  | { type: 'move'; unit: string; to: Node; follows?: string; convoy?: boolean }
+  /** Мув (атака). `convoy`: примусово через конвой */
+  | { type: 'move'; unit: string; to: Node; convoy?: boolean }
+  /**
+   * Переміщення: рух без атаки. Якщо в цільовій провінції стоїть юніт, що сам йде (мув чи переміщення),
+   * це ланцюг. Якщо там юніт, який стоїть, переміщення автоматично стає атакою.
+   */
+  | { type: 'relocate'; unit: string; to: Node }
   | { type: 'supportMove'; unit: string; target: string; to: ProvinceId }
   | { type: 'supportHold'; unit: string; target: string }
   | { type: 'convoy'; unit: string; army: string; to: ProvinceId }
@@ -56,6 +61,18 @@ export interface PendingRetreat {
 
 export type VictoryMode = 'majority' | 'last'
 
+/** Союз двох держав (завжди взаємний). `a` < `b` за алфавітом. Таємний, доки одна зі сторін не оголосила його */
+export interface Alliance {
+  a: PowerId
+  b: PowerId
+  announced: boolean
+}
+
+export interface AllianceProposal {
+  from: PowerId
+  to: PowerId
+}
+
 export interface GameState {
   turn: number
   phase: Phase
@@ -67,6 +84,8 @@ export interface GameState {
   scSnapshot: Record<PowerId, number>
   eliminated: PowerId[]
   retreats: PendingRetreat[]
+  alliances: Alliance[]
+  proposals: AllianceProposal[]
   nextUnitId: number
   victoryMode: VictoryMode
   winner: PowerId | null

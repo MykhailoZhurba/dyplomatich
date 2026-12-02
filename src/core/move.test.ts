@@ -4,7 +4,7 @@ import { testMap, stateWith, at, type U } from './testkit'
 import type { Order } from './types'
 
 const run = (units: U[], orders: Order[]) => applyMovePhase(testMap, stateWith(units), orders)
-const mv = (unit: string, to: string, extra: object = {}): Order => ({ type: 'move', unit, to, ...extra })
+const mv = (unit: string, to: string): Order => ({ type: 'move', unit, to })
 
 describe('мув', () => {
   it('юніт заходить у порожню провінцію', () => {
@@ -151,41 +151,84 @@ describe('зустрічна атака', () => {
   })
 })
 
-describe('ланцюг', () => {
+describe('переміщення і ланцюг', () => {
+  const rel = (unit: string, to: string): Order => ({ type: 'relocate', unit, to })
   const line: U[] = [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2']]
 
-  it('юніт іде слідом за тим, що звільняє провінцію', () => {
-    const { state } = run(line, [mv('a1', 'p2', { follows: 'a2' }), mv('a2', 'p3')])
+  it('переміщення в порожню провінцію це звичайний рух', () => {
+    expect(at(run([['a1', 'P', 'army', 'p1']], [rel('a1', 'p0')]).state, 'a1')).toBe('p0')
+  })
+
+  it('переміщення лише в сусідню провінцію', () => {
+    const { result } = run([['a1', 'P', 'army', 'p1']], [rel('a1', 'p4')])
+    expect(result.report['a1']?.invalid).toBe(true)
+  })
+
+  it('юніти йдуть ланцюгом, коли кожен переміщується в провінцію попереднього', () => {
+    const { state } = run(line, [rel('a1', 'p2'), rel('a2', 'p3')])
     expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
   })
 
-  it('без оголошеного ланцюга хід за юнітом, що йде, не проходить', () => {
-    const { state } = run(line, [mv('a1', 'p2'), mv('a2', 'p3')])
+  it('мув у провінцію юніта, що йде, є атакою: його наказ збито і ніхто не рухається', () => {
+    const { state, result } = run(line, [mv('a1', 'p2'), mv('a2', 'p3')])
+    expect(result.report['a2']?.cut).toBe(true)
     expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
   })
 
-  it('атака на юніт у ланцюзі зупиняє його і всіх наступних', () => {
-    const { state } = run(
-      [...line, ['q1', 'Q', 'army', 'p0']],
-      [mv('a1', 'p2', { follows: 'a2' }), mv('a2', 'p3'), mv('q1', 'p2')]
+  it('перший юніт ланцюга може бути мувом, який бере провінцію', () => {
+    const { state, result } = run(
+      [...line, ['a3', 'P', 'army', 'p0'], ['q1', 'Q', 'army', 'p3']],
+      [rel('a1', 'p2'), mv('a2', 'p3'), { type: 'supportMove', unit: 'a3', target: 'a2', to: 'p3' }]
     )
-    expect([at(state, 'a1'), at(state, 'a2'), at(state, 'q1')]).toEqual(['p1', 'p2', 'p0'])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
+    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
   })
 
-  it('перший юніт ланцюга не пройшов, тож наступні теж стоять', () => {
+  it('перший юніт не взяв провінцію: усі переміщення ланцюга анулюються', () => {
     const { state } = run(
       [...line, ['q1', 'Q', 'army', 'p4']],
-      [mv('a1', 'p2', { follows: 'a2' }), mv('a2', 'p3'), mv('q1', 'p3')]
+      [rel('a1', 'p2'), rel('a2', 'p3'), mv('q1', 'p3')] // q1 і a2 рівні в p3
     )
     expect([at(state, 'a1'), at(state, 'a2'), at(state, 'q1')]).toEqual(['p1', 'p2', 'p4'])
   })
 
-  it('замкнений ланцюг з трьох юнітів рухається', () => {
+  it('переміщення в провінцію юніта, що стоїть, автоматично стає атакою', () => {
+    const { state, result } = run(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0']],
+      [rel('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }]
+    )
+    expect(at(state, 'a1')).toBe('p0')
+    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
+  })
+
+  it('слабке переміщення в юніт, що стоїть, не проходить', () => {
+    const { state } = run([['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p0']], [rel('a1', 'p0')])
+    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p0'])
+  })
+
+  it('атака на юніт усередині ланцюга: попереду йдуть далі, атакований стоїть, позаду зупиняються', () => {
+    const { state, result } = run(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['a3', 'P', 'army', 'p3'], ['q1', 'Q', 'army', 'p0']],
+      [rel('a1', 'p2'), rel('a2', 'p3'), rel('a3', 'p4'), mv('q1', 'p2')]
+    )
+    expect(result.report['a2']?.cut).toBe(true)
+    expect([at(state, 'a1'), at(state, 'a2'), at(state, 'a3'), at(state, 'q1')]).toEqual(['p1', 'p2', 'p4', 'p0'])
+  })
+
+  it('замкнене коло переміщень рухається', () => {
     const { state } = run(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['a3', 'P', 'army', 'p0']],
-      [mv('a1', 'p2', { follows: 'a2' }), mv('a2', 'p0', { follows: 'a3' }), mv('a3', 'p1', { follows: 'a1' })]
+      [rel('a1', 'p2'), rel('a2', 'p0'), rel('a3', 'p1')]
     )
     expect([at(state, 'a1'), at(state, 'a2'), at(state, 'a3')]).toEqual(['p2', 'p0', 'p1'])
+  })
+
+  it('кіл з мувів без переміщень не рухається: кожного атакують', () => {
+    const { state } = run(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['a3', 'P', 'army', 'p0']],
+      [mv('a1', 'p2'), mv('a2', 'p0'), mv('a3', 'p1')]
+    )
+    expect([at(state, 'a1'), at(state, 'a2'), at(state, 'a3')]).toEqual(['p1', 'p2', 'p0'])
   })
 })
 

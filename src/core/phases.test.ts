@@ -97,15 +97,24 @@ describe('відступ', () => {
     expect(at(applyRetreatPhase(testMap, afterAttack(), []), 'q1')).toBeUndefined()
   })
 
-  it('двоє, що відступають в одну провінцію, знищуються обидва', () => {
-    const s = stateWith([['a1', 'P', 'army', 'p1']], {
+  const twoRetreats = (ownerB: 'P' | 'Q'): GameState =>
+    stateWith([['a1', 'R', 'army', 'p1']], {
       phase: 'retreat',
       retreats: [
         { unit: { id: 'q1', owner: 'Q', type: 'army', at: 'p2' }, attackFrom: 'p1' },
-        { unit: { id: 'q2', owner: 'Q', type: 'army', at: 'p4' }, attackFrom: 'p5' }
+        { unit: { id: 'q2', owner: ownerB, type: 'army', at: 'p4' }, attackFrom: 'p5' }
       ]
     })
-    const n = applyRetreatPhase(testMap, s, [{ unit: 'q1', to: 'p0' }, { unit: 'q2', to: 'p0' }])
+  const both = [{ unit: 'q1', to: 'p0' }, { unit: 'q2', to: 'p0' }]
+
+  it('двоє однієї держави в одну провінцію: знищується один', () => {
+    const n = applyRetreatPhase(testMap, twoRetreats('Q'), both, () => 0)
+    expect(n.units.map((u) => u.id)).toEqual(['a1', 'q1'])
+    expect(applyRetreatPhase(testMap, twoRetreats('Q'), both, () => 0.99).units.map((u) => u.id)).toEqual(['a1', 'q2'])
+  })
+
+  it('двоє різних держав в одну провінцію: знищуються обидва', () => {
+    const n = applyRetreatPhase(testMap, twoRetreats('P'), both)
     expect(n.units.map((u) => u.id)).toEqual(['a1'])
   })
 })
@@ -149,13 +158,25 @@ describe('ФОРМ', () => {
     expect(n.units.map((u) => u.id).sort()).toEqual(['a2', 'a3'])
   })
 
-  it('без вибору прибирається найдальший від рідних ЦС', () => {
+  it('без вибору власника прибирається випадковий юніт', () => {
     const s = formState(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p0'], ['a3', 'P', 'army', 'p4']],
       { scSnapshot: { P: 2, Q: 2, R: 1 } }
     )
-    const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
-    expect(n.units.map((u) => u.id).sort()).toEqual(['a1', 'a2'])
+    const removed = (rng: () => number) =>
+      ['a1', 'a2', 'a3'].filter((id) => !applyFormPhase(testMap, s, { builds: [], disbands: [] }, rng).units.some((u) => u.id === id))
+    expect(removed(() => 0)).toHaveLength(1)
+    expect(new Set([removed(() => 0)[0], removed(() => 0.99)[0], removed(() => 0.5)[0]]).size).toBeGreaterThan(1)
+  })
+
+  it('власник вибрав не всіх: решту добирає випадок', () => {
+    const s = formState(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p0'], ['a3', 'P', 'army', 'p4'], ['a4', 'P', 'army', 'p3']],
+      { scSnapshot: { P: 2, Q: 2, R: 1 } }
+    )
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: ['a1'] }, () => 0)
+    expect(n.units.map((u) => u.id)).not.toContain('a1')
+    expect(n.units).toHaveLength(2)
   })
 
   it('держава, що втратила всі рідні ЦС, вибуває: юніти зникають, ЦС стають нейтральними', () => {

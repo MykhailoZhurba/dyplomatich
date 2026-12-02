@@ -1,5 +1,6 @@
-import type { GameMap, GameState, Node, PowerId, Unit, UnitType } from '../types'
-import { homeScs, neighborNodes, provOf } from '../map'
+import type { GameMap, GameState, Node, PowerId, UnitType } from '../types'
+import { homeScs, provOf } from '../map'
+import type { Rng } from './retreat'
 import { findWinner, scCount } from './victory'
 
 export interface Build {
@@ -14,27 +15,6 @@ export interface FormInput {
   disbands: string[]
 }
 
-/** Відстань (кроків) від юніта до найближчого рідного ЦС держави, для автоматичного вибору, кого прибрати */
-function distanceToHome(map: GameMap, u: Unit): number {
-  const homes = new Set(homeScs(map, u.owner).map((p) => p.id))
-  if (homes.has(provOf(u.at))) return 0
-  const seen = new Set([u.at])
-  let frontier: Node[] = [u.at]
-  for (let d = 1; frontier.length; d++) {
-    const next: Node[] = []
-    for (const n of frontier) {
-      for (const m of neighborNodes(map, { ...u, at: n })) {
-        if (seen.has(m)) continue
-        if (homes.has(provOf(m))) return d
-        seen.add(m)
-        next.push(m)
-      }
-    }
-    frontier = next
-  }
-  return Infinity
-}
-
 const canStand = (map: GameMap, type: UnitType, at: Node): boolean => {
   const p = map.provinces[provOf(at)]
   if (!p || p.type === 'water') return false
@@ -43,10 +23,10 @@ const canStand = (map: GameMap, type: UnitType, at: Node): boolean => {
 
 /**
  * ФОРМ (CLAUDE.md, розділ 2.3). Ліміт юнітів дорівнює кількості ЦС на кінець попереднього ФОРМУ.
- * 1) прибрати зайві (вибір власника, інакше найдальші від дому), або збудувати нові на рідних ЦС;
+ * 1) прибрати зайві (вибір власника, інакше випадково), або збудувати нові на рідних ЦС;
  * 2) захопити ЦС, де стоять юніти; 3) вибування; 4) знімок ЦС і перевірка перемоги.
  */
-export function form(map: GameMap, state: GameState, input: FormInput): GameState {
+export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng = Math.random): GameState {
   let units = [...state.units]
   let nextUnitId = state.nextUnitId
 
@@ -57,10 +37,13 @@ export function form(map: GameMap, state: GameState, input: FormInput): GameStat
     if (mine.length > limit) {
       const excess = mine.length - limit
       const chosen = input.disbands.filter((id) => mine.some((u) => u.id === id))
-      const rest = mine
-        .filter((u) => !chosen.includes(u.id))
-        .sort((a, b) => distanceToHome(map, b) - distanceToHome(map, a) || a.id.localeCompare(b.id))
-      const remove = new Set([...chosen, ...rest.map((u) => u.id)].slice(0, excess))
+      // Власник не вибрав достатньо юнітів: решту прибираємо повністю випадково
+      const rest = mine.filter((u) => !chosen.includes(u.id)).map((u) => u.id)
+      for (let i = rest.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1))
+        ;[rest[i], rest[j]] = [rest[j] as string, rest[i] as string]
+      }
+      const remove = new Set([...chosen, ...rest].slice(0, excess))
       units = units.filter((u) => !remove.has(u.id))
     } else {
       let room = limit - mine.length
@@ -92,7 +75,10 @@ export function form(map: GameMap, state: GameState, input: FormInput): GameStat
     }
   }
 
+  const alliances = state.alliances.filter((x) => !eliminated.includes(x.a) && !eliminated.includes(x.b))
+  const proposals = state.proposals.filter((x) => !eliminated.includes(x.from) && !eliminated.includes(x.to))
+
   const scSnapshot = Object.fromEntries(map.powers.map((p) => [p, scCount(map, owners, p)]))
-  const next = { ...state, units, owners, eliminated, scSnapshot, nextUnitId }
+  const next = { ...state, units, owners, eliminated, scSnapshot, nextUnitId, alliances, proposals }
   return { ...next, winner: findWinner(map, next) }
 }

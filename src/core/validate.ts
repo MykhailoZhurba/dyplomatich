@@ -2,8 +2,8 @@ import type { GameMap, Order, Unit } from './types'
 import { neighborProvinces, provOf } from './map'
 
 /** Чи йде армія через конвой: не сусідня ціль або явний прапорець */
-export function isConvoyMove(map: GameMap, unit: Unit, order: Extract<Order, { type: 'move' }>): boolean {
-  if (unit.type !== 'army') return false
+export function isConvoyMove(map: GameMap, unit: Unit, order: Extract<Order, { type: 'move' | 'relocate' }>): boolean {
+  if (unit.type !== 'army' || order.type !== 'move') return false
   return order.convoy === true || !(map.armyAdj[unit.at] ?? []).includes(provOf(order.to))
 }
 
@@ -15,17 +15,19 @@ export function validateOrder(map: GameMap, unit: Unit, order: Order, units: Map
   switch (order.type) {
     case 'hold':
       return null
-    case 'move': {
+    case 'move':
+    case 'relocate': {
       const toProv = map.provinces[provOf(order.to)]
       if (!toProv) return 'Немає такої провінції'
       if (provOf(order.to) === provOf(unit.at)) return 'Юніт уже в цій провінції'
-      if (order.follows !== undefined && !units.has(order.follows)) return 'Ланцюг за неіснуючим юнітом'
       if (unit.type === 'fleet') {
         return (map.fleetAdj[unit.at] ?? []).includes(order.to) ? null : 'Флот не може піти туди'
       }
       if (order.to !== toProv.id) return 'Армія ходить у провінцію, а не на берег'
       if (toProv.type === 'water') return 'Армія не може йти в море'
-      if (!isConvoyMove(map, unit, order)) return null
+      if (!isConvoyMove(map, unit, order)) {
+        return order.type === 'relocate' && !(map.armyAdj[unit.at] ?? []).includes(toProv.id) ? 'Переміщення лише в сусідню провінцію' : null
+      }
       const from = map.provinces[provOf(unit.at)]
       return from?.type === 'coast' && toProv.type === 'coast' ? null : 'Конвой лише між прибережними провінціями'
     }
