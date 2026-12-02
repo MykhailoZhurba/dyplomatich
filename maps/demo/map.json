@@ -40,32 +40,58 @@
       "initialOwner": "Q"
     },
     {
+      "id": "c54",
+      "name": "Прова c54",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c64",
+      "name": "Прова c64",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
       "id": "c03",
-      "name": "Море 6",
-      "type": "water",
-      "supplyCenter": false
-    },
-    {
-      "id": "c13",
-      "name": "Море 7",
-      "type": "water",
-      "supplyCenter": false
-    },
-    {
-      "id": "c23",
       "name": "Море 8",
       "type": "water",
       "supplyCenter": false
     },
     {
-      "id": "c33",
+      "id": "c13",
       "name": "Море 9",
       "type": "water",
       "supplyCenter": false
     },
     {
-      "id": "c43",
+      "id": "c23",
       "name": "Море 10",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c33",
+      "name": "Море 11",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c43",
+      "name": "Море 12",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c53",
+      "name": "Море 13",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c63",
+      "name": "Море 14",
       "type": "water",
       "supplyCenter": false
     },
@@ -96,6 +122,18 @@
     {
       "id": "c40",
       "name": "Море 5",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c50",
+      "name": "Море 6",
+      "type": "water",
+      "supplyCenter": false
+    },
+    {
+      "id": "c60",
+      "name": "Море 7",
       "type": "water",
       "supplyCenter": false
     },
@@ -134,6 +172,20 @@
       "initialOwner": "Q"
     },
     {
+      "id": "c51",
+      "name": "Прова c51",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c61",
+      "name": "Прова c61",
+      "type": "coast",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
       "id": "c02",
       "name": "Прова c02",
       "type": "land",
@@ -166,6 +218,116 @@
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
+    },
+    {
+      "id": "c52",
+      "name": "Прова c52",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c62",
+      "name": "Прова c62",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c05",
+      "name": "Прова c05",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c15",
+      "name": "Прова c15",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c25",
+      "name": "Прова c25",
+      "type": "land",
+      "supplyCenter": false
+    },
+    {
+      "id": "c35",
+      "name": "Прова c35",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c45",
+      "name": "Прова c45",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c55",
+      "name": "Прова c55",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c65",
+      "name": "Прова c65",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c06",
+      "name": "Прова c06",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c16",
+      "name": "Прова c16",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "P"
+    },
+    {
+      "id": "c26",
+      "name": "Прова c26",
+      "type": "land",
+      "supplyCenter": false
+    },
+    {
+      "id": "c36",
+      "name": "Прова c36",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c46",
+      "name": "Прова c46",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c56",
+      "name": "Прова c56",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
+    },
+    {
+      "id": "c66",
+      "name": "Прова c66",
+      "type": "land",
+      "supplyCenter": false,
+      "initialOwner": "Q"
     }
   ],
   "armyEdges": [
@@ -184,6 +346,14 @@
     [
       "c34",
       "c44"
+    ],
+    [
+      "c44",
+      "c54"
+    ],
+    [
+      "c54",
+      "c64"
     ],
     [
       "c01",
@@ -219,23 +389,151 @@
     ],
     [
       "c41",
+      "c51"
+    ],
+    [
+      "c41",
       "c42"
+    ],
+    [
+      "c51",
+      "c61"
+    ],
+    [
+      "c51",
+      "c52"
+    ],
+    [
+      "c61",
+      "c62"
     ],
     [
       "c02",
       "c12"
     ],
     [
+      "c02",
+      "c05"
+    ],
+    [
       "c12",
       "c22"
+    ],
+    [
+      "c12",
+      "c15"
     ],
     [
       "c22",
       "c32"
     ],
     [
+      "c22",
+      "c25"
+    ],
+    [
       "c32",
       "c42"
+    ],
+    [
+      "c32",
+      "c35"
+    ],
+    [
+      "c42",
+      "c52"
+    ],
+    [
+      "c42",
+      "c45"
+    ],
+    [
+      "c52",
+      "c62"
+    ],
+    [
+      "c52",
+      "c55"
+    ],
+    [
+      "c62",
+      "c65"
+    ],
+    [
+      "c05",
+      "c15"
+    ],
+    [
+      "c05",
+      "c06"
+    ],
+    [
+      "c15",
+      "c25"
+    ],
+    [
+      "c15",
+      "c16"
+    ],
+    [
+      "c25",
+      "c35"
+    ],
+    [
+      "c25",
+      "c26"
+    ],
+    [
+      "c35",
+      "c45"
+    ],
+    [
+      "c35",
+      "c36"
+    ],
+    [
+      "c45",
+      "c55"
+    ],
+    [
+      "c45",
+      "c46"
+    ],
+    [
+      "c55",
+      "c65"
+    ],
+    [
+      "c55",
+      "c56"
+    ],
+    [
+      "c65",
+      "c66"
+    ],
+    [
+      "c06",
+      "c16"
+    ],
+    [
+      "c16",
+      "c26"
+    ],
+    [
+      "c26",
+      "c36"
+    ],
+    [
+      "c36",
+      "c46"
+    ],
+    [
+      "c46",
+      "c56"
+    ],
+    [
+      "c56",
+      "c66"
     ]
   ],
   "fleetEdges": [
@@ -273,7 +571,23 @@
     ],
     [
       "c44",
+      "c54"
+    ],
+    [
+      "c44",
       "c43"
+    ],
+    [
+      "c54",
+      "c64"
+    ],
+    [
+      "c54",
+      "c53"
+    ],
+    [
+      "c64",
+      "c63"
     ],
     [
       "c03",
@@ -309,7 +623,23 @@
     ],
     [
       "c43",
+      "c53"
+    ],
+    [
+      "c43",
       "c40"
+    ],
+    [
+      "c53",
+      "c63"
+    ],
+    [
+      "c53",
+      "c50"
+    ],
+    [
+      "c63",
+      "c60"
     ],
     [
       "c00",
@@ -345,7 +675,23 @@
     ],
     [
       "c40",
+      "c50"
+    ],
+    [
+      "c40",
       "c41"
+    ],
+    [
+      "c50",
+      "c60"
+    ],
+    [
+      "c50",
+      "c51"
+    ],
+    [
+      "c60",
+      "c61"
     ],
     [
       "c01",
@@ -362,6 +708,14 @@
     [
       "c31",
       "c41"
+    ],
+    [
+      "c41",
+      "c51"
+    ],
+    [
+      "c51",
+      "c61"
     ]
   ],
   "startUnits": [

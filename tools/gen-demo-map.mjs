@@ -1,11 +1,12 @@
-// Генерує демонстраційну карту maps/demo/map.json (сітка 5x5). Запуск: node tools/gen-demo-map.mjs
+// Генерує демонстраційну карту maps/demo/map.json (сітка 7x7). Запуск: node tools/gen-demo-map.mjs
 import { writeFileSync } from 'node:fs'
 import { URL } from 'node:url'
 
-const COLS = 5
+const COLS = 7
 // Номери рядків лишаються старими (0 море, 1 узбережжя, 2 суходіл), нові 3 (море) і 4 (узбережжя) малюємо зверху.
 // Зверху вниз: 4, 3, 0, 1, 2.
-const ORDER = [4, 3, 0, 1, 2]
+// Ряди 5 і 6 (суходіл) додано знизу.
+const ORDER = [4, 3, 0, 1, 2, 5, 6]
 const ROWS = ORDER.length
 const SIZE = 140
 const id = (c, r) => `c${c}${r}`
