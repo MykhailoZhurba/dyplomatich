@@ -11,7 +11,7 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="brand">DYPLOMATICH <small>локальна партія</small></h1>
+        <h1 className="brand">DIPLOMATYCH <small>локальна партія</small></h1>
         <div className="spacer" />
         <button className="ghost danger" onClick={restart}>↺ Почати заново</button>
       </header>

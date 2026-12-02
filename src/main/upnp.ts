@@ -12,7 +12,7 @@ export interface PortResult {
 export async function openPort(port: number): Promise<PortResult> {
   const client = new Client({ cacheGateway: true, timeout: 5000 })
   try {
-    await client.createMapping({ public: port, private: port, protocol: 'TCP', description: 'Dyplomatich', ttl: 3600 })
+    await client.createMapping({ public: port, private: port, protocol: 'TCP', description: 'Diplomatych', ttl: 3600 })
     const publicIp = await client.getPublicIp()
     return {
       ok: true,
