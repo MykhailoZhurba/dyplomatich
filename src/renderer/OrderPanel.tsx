@@ -36,7 +36,8 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts }: Props)
   return (
     <fieldset>
       <legend>{label(unit)}</legend>
-      <label>Наказ: {pick(type, ['hold', 'move', 'relocate', 'supportMove', 'supportHold', 'convoy'] as Order['type'][],
+      <label>Наказ: {pick(type, // Конвой вручну не потрібен: флоти отримують його автоматично, коли армія йде морем
+        (type === 'convoy' ? ['hold', 'move', 'relocate', 'supportMove', 'supportHold', 'convoy'] : ['hold', 'move', 'relocate', 'supportMove', 'supportHold']) as Order['type'][],
         (t) => ({ hold: 'Стоїть', move: 'Мув', relocate: 'Переміщення', supportMove: 'Сапмув', supportHold: 'Сапхолд', convoy: 'Конвой' })[t], set)}</label>
       {order?.type === 'move' && (
         <>

@@ -111,3 +111,9 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .log li { padding: 5px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
 .log li:first-child { color: var(--text); }
 .empty { color: var(--muted); font-style: italic; }
+
+/* Куди може піти вибраний юніт */
+.target { fill: rgba(240, 212, 136, 0.28); stroke: #f0d488; stroke-width: 3; cursor: pointer; animation: target-in 0.2s ease-out; }
+.target:hover { fill: rgba(240, 212, 136, 0.5); }
+@keyframes target-in { from { opacity: 0; } to { opacity: 1; } }
+.hint { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--gold); background: rgba(214, 178, 94, 0.08); color: var(--text); font-size: 13px; }

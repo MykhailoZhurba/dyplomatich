@@ -3,7 +3,7 @@ import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '.
 import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { fleetNodes, withConvoys } from './orderDraft'
+import { fleetNodes, moveOptions, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
@@ -33,6 +33,18 @@ export function LocalGame({ map, view }: Props) {
   })
   // Накази Конвой для флотів на шляху армії додаються автоматично
   const orders = withConvoys(map, game.units, validOrders)
+  // Флот, який зараз везе армію (наказ Конвой додано автоматично)
+  const carrying = (fleetId: string) => orders.find((o) => o.type === 'convoy' && o.unit === fleetId)
+
+  // Куди може піти вибраний юніт: провінції підсвічуються на карті, клік ставить Мув
+  const moveNodes = game.phase === 'move' && !game.winners.length && selectedUnit ? moveOptions(map, selectedUnit, game.units, drafts) : []
+  const targets = [...new Set(moveNodes.map(provOf))]
+  const pickProvince = (prov: string) => {
+    if (!selectedUnit) return
+    const to = moveNodes.find((n) => provOf(n) === prov)
+    if (!to) return
+    setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })
+  }
 
   const resolveMove = () => {
     const pairs = betrayals.map((k) => k.split('|') as [string, string])
@@ -85,7 +97,8 @@ export function LocalGame({ map, view }: Props) {
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={setSelected} />
+        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected}
+          onSelectUnit={(id) => setSelected(id === selected ? null : id)} targets={targets} onPickProvince={pickProvince} />
       </div>
       <aside className="sidebar">
         <section className="card">
@@ -119,7 +132,12 @@ export function LocalGame({ map, view }: Props) {
             {selectedUnit
               ? <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>}
+              : <p>Клікніть юніта на карті. Підсвічені провінції показують, куди він може піти: клік по такій провінції дає наказ «Мув». Без наказу юніт стоїть.</p>}
+            {selectedUnit && (() => {
+              const c = carrying(selectedUnit.id)
+              return c?.type === 'convoy' ? <p className="hint">Цей флот везе армію {c.army} у {map.provinces[c.to]?.name ?? c.to} (конвой автоматично).</p> : null
+            })()}
+            {selectedUnit && targets.length > 0 && <p className="hint">Клікніть підсвічену провінцію на карті, щоб піти туди.</p>}
             <button className="primary" onClick={resolveMove}>Порахувати хід</button>
           </section>
         )}
