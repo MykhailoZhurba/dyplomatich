@@ -3,7 +3,7 @@ import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '.
 import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { fleetNodes } from './orderDraft'
+import { fleetNodes, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
@@ -41,10 +41,12 @@ export function LocalGame({ map, view }: Props) {
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
   const selectedUnit = selected ? unitMap.get(selected) : undefined
-  const orders = Object.values(drafts).filter((o) => {
+  const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
     return u && !validateOrder(map, u, o, unitMap)
   })
+  // Накази Конвой для флотів на шляху армії додаються автоматично
+  const orders = withConvoys(map, game.units, validOrders)
 
   const resolveMove = () => {
     const pairs = betrayals.map((k) => k.split('|') as [string, string])
@@ -110,7 +112,7 @@ export function LocalGame({ map, view }: Props) {
           <>
             <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>
             {selectedUnit && (
-              <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]}
+              <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                 onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
             )}
             <button onClick={resolveMove}>Порахувати хід</button>

@@ -1,13 +1,63 @@
-import type { GameMap, Node, ProvinceId, Unit } from '../core'
-import { neighborNodes, neighborProvinces, provOf } from '../core'
+import type { GameMap, Node, Order, ProvinceId, Unit } from '../core'
+import { isConvoyMove, neighborNodes, neighborProvinces, provOf } from '../core'
 
-/** Куди може піти юніт: сусідні вузли, а для прибережної армії ще й будь-яка інша прибережна провінція (через конвой) */
-export function moveOptions(map: GameMap, unit: Unit): Node[] {
+/**
+ * Ланцюг своїх вільних флотів, яким армія може перепливти з `from` до `to` (найкоротший).
+ * Вільний флот: без наказу чи з наказом Hold у чернетці.
+ */
+export function convoyChain(map: GameMap, army: Unit, to: ProvinceId, units: Unit[], drafts: Record<string, Order> = {}): Unit[] | null {
+  const fleets = units.filter((u) => u.type === 'fleet' && u.owner === army.owner && (drafts[u.id]?.type ?? 'hold') === 'hold')
+  const near = (f: Unit, p: ProvinceId) => neighborProvinces(map, f).includes(p)
+  const prev = new Map<string, Unit | null>()
+  const queue = fleets.filter((f) => near(f, provOf(army.at)))
+  for (const f of queue) prev.set(f.id, null)
+  while (queue.length) {
+    const f = queue.shift() as Unit
+    if (near(f, to)) {
+      const chain: Unit[] = []
+      for (let c: Unit | null | undefined = f; c; c = prev.get(c.id)) chain.unshift(c)
+      return chain
+    }
+    for (const g of fleets) {
+      if (!prev.has(g.id) && near(f, provOf(g.at))) {
+        prev.set(g.id, f)
+        queue.push(g)
+      }
+    }
+  }
+  return null
+}
+
+/** Куди може піти юніт: сусідні вузли, а прибережна армія ще й туди, куди її довезе ланцюг власних вільних флотів */
+export function moveOptions(map: GameMap, unit: Unit, units: Unit[] = [], drafts: Record<string, Order> = {}): Node[] {
   const options = new Set(neighborNodes(map, unit))
   if (unit.type === 'army' && map.provinces[provOf(unit.at)]?.type === 'coast') {
-    for (const p of Object.values(map.provinces)) if (p.type === 'coast' && p.id !== provOf(unit.at)) options.add(p.id)
+    for (const p of Object.values(map.provinces)) {
+      if (p.type === 'coast' && p.id !== provOf(unit.at) && convoyChain(map, unit, p.id, units, drafts)) options.add(p.id)
+    }
   }
   return [...options]
+}
+
+/**
+ * Додає накази Конвой для вільних флотів на шляху кожної армії, що йде морем.
+ * Гравцю не треба віддавати їх вручну.
+ */
+export function withConvoys(map: GameMap, units: Unit[], orders: Order[]): Order[] {
+  const drafts = Object.fromEntries(orders.map((o) => [o.unit, o]))
+  const out = [...orders]
+  const used = new Set<string>()
+  for (const o of orders) {
+    const army = units.find((u) => u.id === o.unit)
+    if (!army || o.type !== 'move' || !isConvoyMove(map, army, o)) continue
+    const free = Object.fromEntries(Object.entries(drafts).filter(([id]) => !used.has(id)))
+    const chain = convoyChain(map, army, provOf(o.to), units.filter((u) => !used.has(u.id)), free)
+    for (const f of chain ?? []) {
+      used.add(f.id)
+      out.push({ type: 'convoy', unit: f.id, army: army.id, to: provOf(o.to) })
+    }
+  }
+  return out
 }
 
 /** Куди можна спрямувати підтримку: провінції, з якими межує підтримуючий юніт */
