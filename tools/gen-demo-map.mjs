@@ -1,28 +1,31 @@
-// Генерує демонстраційну карту maps/demo/map.json (сітка 5x3). Запуск: node tools/gen-demo-map.mjs
+// Генерує демонстраційну карту maps/demo/map.json (сітка 5x5). Запуск: node tools/gen-demo-map.mjs
 import { writeFileSync } from 'node:fs'
 import { URL } from 'node:url'
 
 const COLS = 5
-const ROWS = 3
+// Номери рядків лишаються старими (0 море, 1 узбережжя, 2 суходіл), нові 3 (море) і 4 (узбережжя) малюємо зверху.
+// Зверху вниз: 4, 3, 0, 1, 2.
+const ORDER = [4, 3, 0, 1, 2]
+const ROWS = ORDER.length
 const SIZE = 140
 const id = (c, r) => `c${c}${r}`
 const provinces = []
 const geometry = {}
 const armyEdges = []
 const fleetEdges = []
-const type = (r) => (r === 0 ? 'water' : r === 1 ? 'coast' : 'land')
+const type = (r) => (r === 0 || r === 3 ? 'water' : r === 4 || r === 1 ? 'coast' : 'land')
 const scs = { c01: 'P', c12: 'P', c21: null, c32: 'Q', c41: 'Q' }
 
-for (let r = 0; r < ROWS; r++) {
+for (const r of ORDER) {
   for (let c = 0; c < COLS; c++) {
     const x = c * SIZE
-    const y = r * SIZE
+    const y = ORDER.indexOf(r) * SIZE
     const pid = id(c, r)
     const t = type(r)
     const owner = t === 'water' ? undefined : c <= 1 ? 'P' : c >= 3 ? 'Q' : undefined
     provinces.push({
       id: pid,
-      name: t === 'water' ? `Море ${c + 1}` : `Прова ${pid}`,
+      name: t === 'water' ? `Море ${c + 1 + (r === 3 ? COLS : 0)}` : `Прова ${pid}`,
       type: t,
       supplyCenter: pid in scs,
       ...(owner ? { initialOwner: owner } : {})
@@ -39,10 +42,12 @@ for (let r = 0; r < ROWS; r++) {
       else armyEdges.push([pid, n])
       if (t === 'coast') fleetEdges.push([pid, n])
     }
-    if (r + 1 < ROWS) {
-      const n = id(c, r + 1)
-      if (t === 'water') fleetEdges.push([pid, n])
-      else armyEdges.push([pid, n])
+    const below = ORDER[ORDER.indexOf(r) + 1]
+    if (below !== undefined) {
+      const n = id(c, below)
+      const b = type(below)
+      if (t !== 'water' && b !== 'water') armyEdges.push([pid, n])
+      if ((t === 'water' && b !== 'land') || (b === 'water' && t !== 'land')) fleetEdges.push([pid, n])
     }
   }
 }
