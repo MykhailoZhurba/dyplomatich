@@ -91,35 +91,35 @@ export function LocalGame({ map, view }: Props) {
 
   const powers: PowerId[] = map.powers.filter((p) => !game.eliminated.includes(p))
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
-      <div>
+    <div className="game">
+      <div className="map-card">
         <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={setSelected} />
       </div>
-      <aside>
-        <h2>Хід {game.turn}: {PHASE_NAMES[game.phase]}</h2>
+      <aside className="side">
+        <h2>Хід {game.turn} <span className="pill">{PHASE_NAMES[game.phase]}</span></h2>
         {confirmRestart ? (
-          <p>
-            Почати партію спочатку? Весь поточний прогрес буде втрачено.{' '}
-            <button onClick={restart}>Так, спочатку</button> <button onClick={() => setConfirmRestart(false)}>Скасувати</button>
-          </p>
+          <div className="row">
+            <span>Почати партію спочатку? Прогрес буде втрачено.</span>
+            <button onClick={restart}>Так, спочатку</button> <button className="ghost" onClick={() => setConfirmRestart(false)}>Скасувати</button>
+          </div>
         ) : (
-          <p><button onClick={() => setConfirmRestart(true)}>Почати спочатку</button></p>
+          <div className="row"><button className="ghost" onClick={() => setConfirmRestart(true)}>↺ Почати спочатку</button></div>
         )}
-        {game.winners.length > 0 && <p><b>Переможці: {game.winners.map((w) => view.powers[w]?.name ?? w).join(', ')}</b></p>}
+        {game.winners.length > 0 && <p className="winner"><b>Переможці: {game.winners.map((w) => view.powers[w]?.name ?? w).join(', ')}</b></p>}
         {!game.winners.length && game.phase === 'move' && (
           <>
-            <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>
+            <p className="hint">Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>
             {selectedUnit && (
               <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]}
                 onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
             )}
-            <button onClick={resolveMove}>Порахувати хід</button>
+            <button className="primary" onClick={resolveMove}>Порахувати хід</button>
           </>
         )}
         {!game.winners.length && game.phase === 'retreat' && (
           <>
             {game.retreats.map((r) => (
-              <label key={r.unit.id} style={{ display: 'block' }}>
+              <label key={r.unit.id} className="row">
                 {r.unit.id} ({r.unit.owner}) відступає:{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
                   <option value="">знищити</option>
@@ -127,10 +127,10 @@ export function LocalGame({ map, view }: Props) {
                 </select>
               </label>
             ))}
-            <button onClick={resolveRetreat}>Виконати відступ</button>
+            <button className="primary" onClick={resolveRetreat}>Виконати відступ</button>
           </>
         )}
-        {!game.winners.length && game.phase === 'paint' && <button onClick={resolvePaint}>Пофарбувати</button>}
+        {!game.winners.length && game.phase === 'paint' && <button className="primary" onClick={resolvePaint}>Пофарбувати</button>}
         {!game.winners.length && game.phase === 'form' && (
           <>
             {powers.map((p) => {
@@ -147,7 +147,7 @@ export function LocalGame({ map, view }: Props) {
                     </div>
                   )}
                   {st.room > 0 && buildSlots(map, game, p).map((slot) => (
-                    <label key={slot} style={{ display: 'block' }}>
+                    <label key={slot}>
                       Збудувати в {map.provinces[slot]?.name}:{' '}
                       <select value={builds[`${p}:${slot}`] ?? ''} onChange={(e) => setBuilds({ ...builds, [`${p}:${slot}`]: e.target.value })}>
                         <option value="">нічого</option>
@@ -159,11 +159,11 @@ export function LocalGame({ map, view }: Props) {
                 </fieldset>
               )
             })}
-            <button onClick={resolveForm}>Виконати ФОРМ</button>
+            <button className="primary" onClick={resolveForm}>Виконати ФОРМ</button>
           </>
         )}
         <h3>Союзи</h3>
-        <div>
+        <div className="row">
           <select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
             {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
           </select>{' пропонує союз '}
@@ -173,14 +173,14 @@ export function LocalGame({ map, view }: Props) {
           <button onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), `${pname(offer.from)} пропонує союз ${pname(offer.to)}`)}>Запропонувати</button>
         </div>
         {game.proposals.map((p) => (
-          <div key={`${p.from}-${p.to}`}>
+          <div key={`${p.from}-${p.to}`} className="row">
             {pname(p.from)} → {pname(p.to)}{' '}
             <button onClick={() => act(() => acceptAlliance(game, p.to, p.from), 'Союз укладено')}>Прийняти</button>{' '}
             <button onClick={() => act(() => declineAlliance(game, p.to, p.from), 'Пропозицію відхилено')}>Відхилити</button>
           </div>
         ))}
         {game.alliances.map((s) => (
-          <div key={`${s.a}-${s.b}`}>
+          <div key={`${s.a}-${s.b}`} className="row">
             {pname(s.a)} ⇄ {pname(s.b)} {s.announced ? '(оголошений)' : '(таємний)'}{' '}
             {!s.announced && <button onClick={() => act(() => announceAlliance(game, s.a, s.b), 'Союз оголошено')}>Оголосити</button>}{' '}
             <button onClick={() => act(() => breakAlliance(game, s.a, s.b), 'Союз розірвано')}>Розірвати зараз</button>{' '}
@@ -190,7 +190,7 @@ export function LocalGame({ map, view }: Props) {
         ))}
         <h3>Журнал</h3>
         <ul>{log.map((l, i) => <li key={i}>{l}</li>)}</ul>
-        <p>{powers.map((p) => `${view.powers[p]?.name ?? p}: ${Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length} ЦС`).join(' · ')}</p>
+        <p className="hint">{powers.map((p) => `${view.powers[p]?.name ?? p}: ${Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length} ЦС`).join(' · ')}</p>
       </aside>
     </div>
   )

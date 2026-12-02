@@ -3,8 +3,10 @@ import { demoMap, demoView } from './mapData'
 
 export function App() {
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: 16 }}>
-      <h1>Dyplomatich</h1>
+    <main className="app">
+      <header className="app-header">
+        <h1><span className="logo">◆</span> Dyplomatich</h1>
+      </header>
       <LocalGame map={demoMap} view={demoView} />
     </main>
   )
