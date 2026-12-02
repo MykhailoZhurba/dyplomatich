@@ -1,8 +1,8 @@
 {
-  "name": "dyplomatich",
+  "name": "diplomatych",
   "version": "0.1.0",
   "private": true,
-  "description": "Dyplomatich: мережева покрокова стратегія",
+  "description": "Diplomatych: мережева покрокова стратегія",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
