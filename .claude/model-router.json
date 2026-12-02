@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "apply_mode": "warn",
+  "allow_fable_autoswitch": false,
+  "subagent_enforcement": "on",
+  "classifier": { "cli_fallback": true },
+  "thresholds": { "effort_warn_distance": 2 }
+}
