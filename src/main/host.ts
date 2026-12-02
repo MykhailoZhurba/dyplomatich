@@ -10,7 +10,12 @@ import { PROTOCOL_VERSION, parseClientMsg, type ClientMsg, type ErrorCode, type 
 export interface Conn {
   send(msg: HostMsg): void
   close?(): void
+  /** Адреса клієнта, для обмеження підбору пароля */
+  ip?: string
 }
+
+const MAX_FAILS = 10
+const FAIL_WINDOW_MS = 60_000
 
 interface Player {
   id: string
@@ -50,6 +55,7 @@ export class GameHost {
   started = false
   private players = new Map<string, Player>()
   private byConn = new Map<Conn, string>()
+  private fails = new Map<string, number[]>()
   private sub: Submissions = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
   private log: string[] = []
   lastResult: MoveResult | null = null
@@ -86,8 +92,13 @@ export class GameHost {
   }
 
   private join(conn: Conn, msg: Extract<ClientMsg, { t: 'join' }>): void {
+    if (this.byConn.has(conn)) return this.fail(conn, 'not_allowed', 'Ви вже приєднані')
+    if (this.throttled(conn)) return this.fail(conn, 'bad_password', 'Забагато невдалих спроб, зачекайте хвилину')
     if (msg.v !== PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
-    if (!same(msg.password, this.opts.password)) return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
+    if (!same(msg.password, this.opts.password)) {
+      if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), Date.now()])
+      return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
+    }
     let p = msg.token ? [...this.players.values()].find((x) => same(x.token, msg.token as string)) : undefined
     if (p) {
       p.conn?.close?.()
@@ -101,6 +112,18 @@ export class GameHost {
     this.byConn.set(conn, p.id)
     conn.send({ t: 'welcome', playerId: p.id, token: p.token })
     this.broadcast()
+  }
+
+  private throttled(conn: Conn): boolean {
+    if (!conn.ip) return false
+    const recent = (this.fails.get(conn.ip) ?? []).filter((t) => Date.now() - t < FAIL_WINDOW_MS)
+    this.fails.set(conn.ip, recent)
+    return recent.length >= MAX_FAILS
+  }
+
+  /** Чи вже приєднаний цей канал (для таймауту в мережевому шарі) */
+  hasJoined(conn: Conn): boolean {
+    return this.byConn.has(conn)
   }
 
   private dispatch(p: Player, msg: Exclude<ClientMsg, { t: 'join' }>): void {
@@ -140,6 +163,7 @@ export class GameHost {
         if (!p.power) throw new Error('У вас немає держави')
         const me = p.power
         const other = msg.other
+        if (!this.opts.map.powers.includes(other)) throw new Error('Такої держави немає')
         if (msg.action === 'propose') this.state = proposeAlliance(s, me, other)
         else if (msg.action === 'accept') this.state = acceptAlliance(s, me, other)
         else if (msg.action === 'decline') this.state = declineAlliance(s, me, other)

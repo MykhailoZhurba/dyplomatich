@@ -3,6 +3,7 @@ import { MAX_MESSAGE_BYTES } from '../shared/protocol'
 import type { Conn, GameHost } from './host'
 
 const JOIN_TIMEOUT_MS = 10_000
+const MAX_CONNECTIONS = 64
 
 export interface Listening {
   port: number
@@ -14,12 +15,12 @@ export function listen(host: GameHost, port: number, bind = '0.0.0.0'): Promise<
   return new Promise((resolve, reject) => {
     const wss = new WebSocketServer({ port, host: bind, maxPayload: MAX_MESSAGE_BYTES })
     wss.once('error', reject)
-    wss.on('connection', (ws: WebSocket) => {
-      const conn: Conn = { send: (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), close: () => ws.close() }
+    wss.on('connection', (ws: WebSocket, req) => {
+      if (wss.clients.size > MAX_CONNECTIONS) return void ws.terminate()
+      const conn: Conn = { send: (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), close: () => ws.close(), ip: req.socket.remoteAddress }
       // Хто не приєднався за кілька секунд, відключається
       const timer = setTimeout(() => ws.close(), JOIN_TIMEOUT_MS)
       ws.on('message', (data) => {
-        clearTimeout(timer)
         let raw: unknown = null
         try {
           raw = JSON.parse(data.toString())
@@ -27,6 +28,8 @@ export function listen(host: GameHost, port: number, bind = '0.0.0.0'): Promise<
           // некоректний JSON обробить host.handle як bad_message
         }
         host.handle(conn, raw)
+        // Таймаут знімається лише після вдалого приєднання
+        if (host.hasJoined(conn)) clearTimeout(timer)
       })
       ws.on('close', () => {
         clearTimeout(timer)

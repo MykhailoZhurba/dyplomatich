@@ -4,6 +4,7 @@ import { testMap } from '../core/testkit'
 import { GameHost, type Conn } from './host'
 
 class FakeConn implements Conn {
+  ip?: string
   msgs: HostMsg[] = []
   send(m: HostMsg): void {
     this.msgs.push(m)
@@ -191,5 +192,33 @@ describe('код запрошення', () => {
     expect(decodeInvite('abc')).toBeNull()
     expect(decodeInvite('DYP1-!!!')).toBeNull()
     expect(decodeInvite(encodeInvite({ host: 'h', port: 70000, password: '' }))).toBeNull()
+  })
+})
+
+describe('захист хоста', () => {
+  it('повторний join з того самого каналу відхиляється', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const c = join(host, 'a')
+    host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name: 'b', password: 'pw' })
+    expect(c.lastError?.code).toBe('not_allowed')
+    expect(host.hasJoined(c)).toBe(true)
+  })
+
+  it('підбір пароля з однієї адреси блокується', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const c = new FakeConn()
+    c.ip = '1.2.3.4'
+    for (let i = 0; i < 10; i++) host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name: 'x', password: 'bad' + i })
+    host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name: 'x', password: 'pw' })
+    expect(c.lastError?.message).toContain('Забагато')
+    expect(host.hasJoined(c)).toBe(false)
+  })
+
+  it('союз із неіснуючою державою не створює пропозицій', () => {
+    const { host, p } = setup()
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Nobody' })
+    expect(p.lastError?.code).toBe('not_allowed')
+    expect(host.state.proposals).toEqual([])
   })
 })
