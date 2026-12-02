@@ -13,12 +13,35 @@ export const DEFAULT_PORT = 38250
 
 type Emit = (channel: 'net:view' | 'net:error', payload: PlayerView | null | string) => void
 
-const lanIp = (): string => {
-  for (const list of Object.values(networkInterfaces())) {
-    for (const i of list ?? []) if (i.family === 'IPv4' && !i.internal) return i.address
-  }
-  return '127.0.0.1'
+interface Iface {
+  family: string | number
+  internal: boolean
+  address: string
 }
+
+const VPN_NAME = /vpn|radmin|nord|wireguard|tap|tun|zerotier|hamachi|virtual|vmware|vbox|hyper-v|vethernet|wsl|docker|loopback/i
+
+/** Ранг адреси: домашні мережі 192.168.x найкращі, далі 10.x, далі 172.16–31.x; інше (VPN, 26.x тощо) не береться */
+const rank = (a: string): number => {
+  if (a.startsWith('192.168.')) return 0
+  if (a.startsWith('10.')) return 1
+  const m = /^172\.(\d+)\./.exec(a)
+  return m && Number(m[1]) >= 16 && Number(m[1]) <= 31 ? 2 : 9
+}
+
+/** Адреса цього ПК у локальній мережі: пропускає VPN-адаптери й нелокальні діапазони */
+export function pickLanIp(ifaces: Record<string, Iface[] | undefined>): string {
+  const all = Object.entries(ifaces).flatMap(([name, list]) =>
+    (list ?? []).filter((i) => (i.family === 'IPv4' || i.family === 4) && !i.internal).map((i) => ({ name, address: i.address }))
+  )
+  const best = all
+    .filter((x) => !VPN_NAME.test(x.name))
+    .sort((a, b) => rank(a.address) - rank(b.address))
+    .find((x) => rank(x.address) < 9)
+  return best?.address ?? all.find((x) => rank(x.address) < 9)?.address ?? '127.0.0.1'
+}
+
+const lanIp = (): string => pickLanIp(networkInterfaces())
 
 /** Одна мережева сесія застосунку: або хост (сервер + свій клієнт), або лише клієнт */
 export class NetSession {

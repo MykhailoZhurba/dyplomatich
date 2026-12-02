@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PlayerView } from '../shared/protocol'
 import { decodeInvite } from '../shared/protocol'
-import { NetSession } from './session'
+import { NetSession, pickLanIp } from './session'
 
 const until = async (cond: () => boolean, ms = 3000) => {
   const t = Date.now()
@@ -59,5 +59,20 @@ describe('мережева сесія застосунку (хост + кліє�
     const g = make()
     const j = await g.s.join({ invite: 'абракадабра', name: 'Х' })
     expect(j).toEqual({ ok: false, error: expect.stringContaining('DYP1-') })
+  })
+})
+
+describe('адреса в локальній мережі', () => {
+  const nic = (address: string) => [{ family: 'IPv4', internal: false, address }]
+
+  it('віддає перевагу домашній мережі й пропускає VPN-адаптери', () => {
+    expect(
+      pickLanIp({ 'Radmin VPN': nic('26.55.152.173'), NordLynx: nic('10.5.0.2'), 'Wi-Fi': nic('192.168.8.66'), Loopback: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }] })
+    ).toBe('192.168.8.66')
+  })
+
+  it('без домашньої мережі бере 10.x чи 172.16–31.x, а не публічні й VPN-діапазони', () => {
+    expect(pickLanIp({ Ethernet: nic('172.20.1.5'), Other: nic('26.1.1.1') })).toBe('172.20.1.5')
+    expect(pickLanIp({ Ethernet: nic('26.1.1.1') })).toBe('127.0.0.1')
   })
 })
