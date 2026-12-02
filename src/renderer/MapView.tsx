@@ -2,8 +2,8 @@ import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
 import type { MapView as View } from './mapData'
 
-const NEUTRAL = '#e8dcb8'
-const WATER = '#a9c4de'
+const NEUTRAL = '#e9dcb4'
+const INK = '#4a3b26'
 
 interface Props {
   map: GameMap
@@ -16,21 +16,31 @@ interface Props {
 }
 
 const ARROW_COLORS = { move: '#d22', relocate: '#e8832a', supportMove: '#e6c200', supportHold: '#2a2', convoy: '#27c' } as const
+const TOKEN_R = 21
+
+/** Зірка ЦС з центром у (0,0) */
+const STAR = (() => {
+  const pts: string[] = []
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 4.2 : 10
+    const a = (Math.PI / 5) * i - Math.PI / 2
+    pts.push(`${(Math.cos(a) * r).toFixed(2)},${(Math.sin(a) * r).toFixed(2)}`)
+  }
+  return pts.join(' ')
+})()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
 export function MapView({ map, view, state, orders = [], selected, onSelectUnit }: Props) {
-  const colorOf = (id: string): string => {
-    const p = map.provinces[id]
-    if (p?.type === 'water') return WATER
+  const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
-    return (owner && view.powers[owner]?.color) || NEUTRAL
+    return owner ? view.powers[owner]?.color : undefined
   }
   // Кілька юнітів в одній провінції (союзники) зсуваємо вбік
   const placeOf = (u: (typeof state.units)[number]): [number, number] | null => {
     const g = view.geometry[provOf(u.at)]
     if (!g) return null
     const mates = state.units.filter((x) => provOf(x.at) === provOf(u.at))
-    const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 30
+    const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 40
     return [g.unit[0] + dx, g.unit[1]]
   }
   const unitPos = (id: string): [number, number] | null => {
@@ -42,44 +52,141 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit 
     if (o.type === 'hold') return []
     const from = unitPos(o.unit)
     const to = o.type === 'move' || o.type === 'relocate' || o.type === 'supportMove' ? provPos(o.to) : unitPos(o.type === 'convoy' ? o.army : o.target)
-    return from && to ? [{ key: `${o.type}-${o.unit}`, from, to, color: ARROW_COLORS[o.type] }] : []
+    if (!from || !to) return []
+    // Обрізаємо лінію, щоб вона не залазила під жетони
+    const dx = to[0] - from[0]
+    const dy = to[1] - from[1]
+    const len = Math.hypot(dx, dy) || 1
+    const pad = TOKEN_R + 4
+    const a: [number, number] = [from[0] + (dx / len) * pad, from[1] + (dy / len) * pad]
+    const b: [number, number] = [to[0] - (dx / len) * pad, to[1] - (dy / len) * pad]
+    return [{ key: `${o.type}-${o.unit}`, type: o.type, from: a, to: b, color: ARROW_COLORS[o.type] }]
   })
+  const provinces = Object.values(map.provinces)
   return (
-    <svg viewBox={`0 0 ${view.width} ${view.height}`} width="100%" role="img" aria-label="Карта">
-      {Object.values(map.provinces).map((p) => {
-        const g = view.geometry[p.id]
-        if (!g) return null
-        return (
-          <g key={p.id}>
-            <path d={g.path} fill={colorOf(p.id)} stroke="#333" strokeWidth={2} />
-            <text x={g.label[0]} y={g.label[1]} textAnchor="middle" fontSize={13} fill="#222">
-              {p.name}
-            </text>
-            {p.supplyCenter && <circle cx={g.sc[0]} cy={g.sc[1]} r={7} fill="#fff" stroke="#222" strokeWidth={2} />}
-          </g>
-        )
-      })}
+    <svg viewBox={`0 0 ${view.width} ${view.height}`} role="img" aria-label="Карта" style={{ fontFamily: 'Georgia, Cambria, serif' }}>
       <defs>
+        <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#8fb4d4" />
+          <stop offset="1" stopColor="#6f98bf" />
+        </linearGradient>
+        <pattern id="waves" width="36" height="18" patternUnits="userSpaceOnUse">
+          <path d="M0 12 Q9 6 18 12 T36 12" fill="none" stroke="#ffffff" strokeOpacity="0.22" strokeWidth="1.2" />
+        </pattern>
+        <pattern id="paper" width="6" height="6" patternUnits="userSpaceOnUse">
+          <circle cx="1" cy="1" r="0.6" fill="#7a6440" fillOpacity="0.12" />
+          <circle cx="4" cy="4" r="0.5" fill="#7a6440" fillOpacity="0.08" />
+        </pattern>
+        <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.75">
+          <stop offset="0.6" stopColor="#000" stopOpacity="0" />
+          <stop offset="1" stopColor="#3a2a10" stopOpacity="0.35" />
+        </radialGradient>
+        <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+          <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#000" floodOpacity="0.45" />
+        </filter>
+        <filter id="coast" x="-10%" y="-10%" width="120%" height="120%">
+          <feMorphology operator="dilate" radius="3" in="SourceAlpha" result="d" />
+          <feFlood floodColor="#ffffff" floodOpacity="0.35" />
+          <feComposite in2="d" operator="in" />
+          <feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+        <radialGradient id="tokenShine" cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.45" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+        </radialGradient>
         {Object.entries(ARROW_COLORS).map(([k, c]) => (
-          <marker key={k} id={`arrow-${k}`} markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-            <path d="M0 0L8 4L0 8Z" fill={c} />
+          <marker key={k} id={`arrow-${k}`} markerWidth="5" markerHeight="5" refX="3.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
+            <path d="M0 0L5 2.5L0 5Z" fill={c} />
           </marker>
         ))}
       </defs>
+
+      {/* Море */}
+      <rect width={view.width} height={view.height} fill="url(#sea)" />
+      <rect width={view.width} height={view.height} fill="url(#waves)" />
+
+      {/* Суходіл: спершу світла смуга прибою, далі заливка */}
+      <g filter="url(#coast)">
+        {provinces.filter((p) => p.type !== 'water').map((p) => {
+          const g = view.geometry[p.id]
+          return g ? <path key={p.id} d={g.path} fill={NEUTRAL} /> : null
+        })}
+      </g>
+      {provinces.filter((p) => p.type !== 'water').map((p) => {
+        const g = view.geometry[p.id]
+        if (!g) return null
+        const c = ownerColor(p.id)
+        return (
+          <g key={p.id}>
+            <path d={g.path} fill={NEUTRAL} />
+            {c && <path d={g.path} fill={c} fillOpacity={0.78} />}
+            <path d={g.path} fill="url(#paper)" />
+            <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />
+          </g>
+        )
+      })}
+      {/* Межі морських зон */}
+      {provinces.filter((p) => p.type === 'water').map((p) => {
+        const g = view.geometry[p.id]
+        return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
+      })}
+      <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
+
+      {/* Підписи та ЦС */}
+      {provinces.map((p) => {
+        const g = view.geometry[p.id]
+        if (!g) return null
+        const sea = p.type === 'water'
+        const owned = !!ownerColor(p.id)
+        return (
+          <g key={p.id} pointerEvents="none">
+            <text x={g.label[0]} y={g.label[1] + 2} textAnchor="middle" fontSize={sea ? 15 : 15} fontStyle={sea ? 'italic' : 'normal'}
+              letterSpacing={sea ? 2 : 0.5} fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.85 : 0.95}
+              style={owned ? { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.35)', strokeWidth: 3 } : undefined}>
+              {sea ? p.name.toUpperCase() : p.name}
+            </text>
+            {p.supplyCenter && (
+              <g transform={`translate(${g.sc[0]} ${g.sc[1]})`} filter="url(#shadow)">
+                <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
+                <polygon points={STAR} fill={ownerColor(p.id) ?? '#b9a57a'} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
+              </g>
+            )}
+          </g>
+        )
+      })}
+
+      {/* Стрілки наказів */}
       {lines.map((l) => (
-        <line key={l.key} x1={l.from[0]} y1={l.from[1]} x2={l.to[0]} y2={l.to[1]} stroke={l.color} strokeWidth={4}
-          markerEnd={`url(#arrow-${l.key.split('-')[0]})`} />
+        <g key={l.key}>
+          <line x1={l.from[0]} y1={l.from[1]} x2={l.to[0]} y2={l.to[1]} stroke="#1a1a1a" strokeOpacity={0.35} strokeWidth={8} strokeLinecap="round" />
+          <line x1={l.from[0]} y1={l.from[1]} x2={l.to[0]} y2={l.to[1]} stroke={l.color} strokeWidth={5} strokeLinecap="round"
+            strokeDasharray={l.type === 'supportMove' || l.type === 'supportHold' || l.type === 'convoy' ? '10 7' : undefined}
+            markerEnd={l.type === 'supportHold' ? undefined : `url(#arrow-${l.type})`} />
+        </g>
       ))}
+
+      {/* Юніти */}
       {state.units.map((u) => {
         const pos = placeOf(u)
         if (!pos) return null
+        const color = view.powers[u.owner]?.color ?? '#888'
+        const isSel = selected === u.id
         return (
-          <g key={u.id} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id} style={{ cursor: 'pointer' }}
+          <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
             onClick={() => onSelectUnit?.(u.id)}>
-            <circle r={18} fill={view.powers[u.owner]?.color ?? '#888'} stroke={selected === u.id ? '#fff' : '#111'} strokeWidth={selected === u.id ? 5 : 3} />
-            <text textAnchor="middle" dy="0.35em" fontSize={16} fontWeight="bold" fill="#fff">
-              {u.type === 'army' ? 'A' : 'Ф'}
-            </text>
+            {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
+            <g className="token" filter="url(#shadow)">
+              {u.type === 'army'
+                ? <circle r={TOKEN_R} fill={color} stroke="#f7efd8" strokeWidth={3} />
+                : <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={6} transform="rotate(45)" fill={color} stroke="#f7efd8" strokeWidth={3} />}
+              {u.type === 'army'
+                ? <circle r={TOKEN_R} fill="url(#tokenShine)" />
+                : <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={6} transform="rotate(45)" fill="url(#tokenShine)" />}
+              <text textAnchor="middle" dy="0.36em" fontSize={19} fontWeight="bold" fill="#fff"
+                style={{ paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.35)', strokeWidth: 2 }}>
+                {u.type === 'army' ? 'А' : 'Ф'}
+              </text>
+            </g>
           </g>
         )
       })}
