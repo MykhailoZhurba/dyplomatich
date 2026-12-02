@@ -43,6 +43,18 @@ export function pickLanIp(ifaces: Record<string, Iface[] | undefined>): string {
 
 const lanIp = (): string => pickLanIp(networkInterfaces())
 
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
+
+/** Публічна адреса через зовнішній сервіс (нічого про гру чи гравця не передаємо). Недоступний сервіс дає undefined. */
+export async function fetchPublicIp(url = 'https://api.ipify.org'): Promise<string | undefined> {
+  try {
+    const text = (await (await fetch(url, { signal: AbortSignal.timeout(3000) })).text()).trim()
+    return IPV4.test(text) ? text : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Одна мережева сесія застосунку: або хост (сервер + свій клієнт), або лише клієнт */
 export class NetSession {
   private host: GameHost | null = null
@@ -53,7 +65,8 @@ export class NetSession {
   constructor(
     private emit: Emit,
     private map: GameMap = buildMap(mapDef as MapDef),
-    private open: (port: number) => Promise<PortResult> = openPort
+    private open: (port: number) => Promise<PortResult> = openPort,
+    private lookupIp: () => Promise<string | undefined> = fetchPublicIp
   ) {}
 
   private newClient(): GameClient {
@@ -73,14 +86,19 @@ export class NetSession {
       this.srv = await listen(this.host, port)
       const up = await this.open(this.srv.port)
       this.release = up.release
-      const invite = encodeInvite({ host: up.publicIp ?? lanIp(), port: this.srv.port, password })
+      const found = up.publicIp ?? (await this.lookupIp())
+      const invite = encodeInvite({ host: found ?? lanIp(), port: this.srv.port, password })
       this.client = this.newClient()
       await this.client.connect({ host: '127.0.0.1', port: this.srv.port, password }, o.name)
       return {
         ok: true,
         invite,
         upnp: up.ok,
-        advice: up.ok ? undefined : `${up.advice ?? ''} Поки що код працює в локальній мережі (${lanIp()}).`.trim()
+        advice: up.ok
+          ? undefined
+          : found
+            ? `Порт не відкрито автоматично. У коді вказано вашу публічну адресу ${found}, тож відкрийте на роутері проброс порту TCP ${this.srv.port} на цей ПК і дозвольте програму в брандмауері Windows.`
+            : `${up.advice ?? ''} Публічну адресу визначити не вдалося, тож код працює лише в локальній мережі (${lanIp()}).`.trim()
       }
     } catch (e) {
       await this.leave()

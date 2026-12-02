@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PlayerView } from '../shared/protocol'
 import { decodeInvite } from '../shared/protocol'
-import { NetSession, pickLanIp } from './session'
+import { NetSession, pickLanIp, fetchPublicIp } from './session'
 
 const until = async (cond: () => boolean, ms = 3000) => {
   const t = Date.now()
@@ -74,5 +74,29 @@ describe('адреса в локальній мережі', () => {
   it('без домашньої мережі бере 10.x чи 172.16–31.x, а не публічні й VPN-діапазони', () => {
     expect(pickLanIp({ Ethernet: nic('172.20.1.5'), Other: nic('26.1.1.1') })).toBe('172.20.1.5')
     expect(pickLanIp({ Ethernet: nic('26.1.1.1') })).toBe('127.0.0.1')
+  })
+})
+
+describe('публічна адреса, коли UPnP не вдався', () => {
+  const failed = async () => ({ ok: false as const, advice: 'немає UPnP' })
+
+  it('кладе знайдену публічну адресу в код запрошення', async () => {
+    const s = new NetSession(() => undefined, undefined, failed, async () => '203.0.113.7')
+    const r = await s.hostGame({ name: 'Хост', port: 0 })
+    await s.leave()
+    expect(r.ok && decodeInvite(r.invite)?.host).toBe('203.0.113.7')
+    expect(r.ok && r.upnp).toBe(false)
+    expect(r.ok && r.advice).toContain('203.0.113.7')
+  })
+
+  it('без публічної адреси лишає локальну і пояснює це', async () => {
+    const s = new NetSession(() => undefined, undefined, failed, async () => undefined)
+    const r = await s.hostGame({ name: 'Хост', port: 0 })
+    await s.leave()
+    expect(r.ok && r.advice).toContain('локальній мережі')
+  })
+
+  it('fetchPublicIp повертає undefined, коли сервіс недоступний', async () => {
+    expect(await fetchPublicIp('http://127.0.0.1:1')).toBeUndefined()
   })
 })
