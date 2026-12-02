@@ -24,6 +24,20 @@ export function LocalGame({ map, view }: Props) {
   const [log, setLog] = useState<string[]>([])
   const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
 
+  const [confirmRestart, setConfirmRestart] = useState(false)
+
+  const restart = () => {
+    setGame(createGame(map))
+    setDrafts({})
+    setSelected(null)
+    setRetreats({})
+    setBuilds({})
+    setDisbands([])
+    setLog([])
+    setBetrayals([])
+    setConfirmRestart(false)
+  }
+
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
   const selectedUnit = selected ? unitMap.get(selected) : undefined
@@ -83,6 +97,14 @@ export function LocalGame({ map, view }: Props) {
       </div>
       <aside>
         <h2>Хід {game.turn}: {PHASE_NAMES[game.phase]}</h2>
+        {confirmRestart ? (
+          <p>
+            Почати партію спочатку? Весь поточний прогрес буде втрачено.{' '}
+            <button onClick={restart}>Так, спочатку</button> <button onClick={() => setConfirmRestart(false)}>Скасувати</button>
+          </p>
+        ) : (
+          <p><button onClick={() => setConfirmRestart(true)}>Почати спочатку</button></p>
+        )}
         {game.winners.length > 0 && <p><b>Переможці: {game.winners.map((w) => view.powers[w]?.name ?? w).join(', ')}</b></p>}
         {!game.winners.length && game.phase === 'move' && (
           <>
