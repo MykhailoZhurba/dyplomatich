@@ -58,7 +58,7 @@ function createWindow(): void {
     minHeight: 640,
     backgroundColor: '#12161d',
     autoHideMenuBar: true,
-    title: 'Dyplomatich',
+    title: 'Diplomatych',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
