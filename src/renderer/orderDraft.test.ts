@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createGame } from '../core'
 import { buildSlots, formStatus } from '../core'
-import { convoyDestinations, fleetNodes, moveOptions, supportTargets } from './orderDraft'
+import { applyMovePhase } from '../core'
+import { convoyChain, convoyDestinations, fleetNodes, moveOptions, supportTargets, withConvoys } from './orderDraft'
 import { demoMap } from './mapData'
 
 describe('чернетка наказів', () => {
@@ -9,14 +10,13 @@ describe('чернетка наказів', () => {
   const unit = (id: string) => state.units.find((u) => u.id === id)!
 
   it('армія на узбережжі може іти в сусідів і конвоєм в інші прибережні провінції', () => {
-    const opts = moveOptions(demoMap, unit('u1')) // армія P у c01
+    const opts = moveOptions(demoMap, unit('u1'), state.units) // армія P у c01
     expect(opts).toContain('c11')
-    expect(opts).toContain('c41') // конвоєм
     expect(opts).not.toContain('c00') // море
   })
 
   it('флот ходить лише в сусідні вузли', () => {
-    expect(moveOptions(demoMap, unit('u4')).sort()).toEqual(['c30', 'c41', 'c43', 'c50'])
+    expect(moveOptions(demoMap, unit('u4'), state.units).sort()).toEqual(['c30', 'c41', 'c43', 'c50'])
   })
 
   it('цілі підтримки це сусіди юніта', () => {
@@ -40,5 +40,38 @@ describe('чернетка наказів', () => {
     const s = { ...state, units: state.units.filter((u) => u.id !== 'u1'), scSnapshot: { P: 2, Q: 2 } }
     expect(buildSlots(demoMap, s, 'P')).toEqual(['c01'])
     expect(formStatus(s, 'P').room).toBe(1)
+  })
+
+  describe('автоматичний конвой', () => {
+    // Армія Q у c41 (узбережжя). Два моря: c40 межує з c41, c43 межує з c40 і з північним берегом c44
+    const army = { id: 'a', owner: 'Q', type: 'army' as const, at: 'c41' }
+    const fleet = { id: 'f', owner: 'Q', type: 'fleet' as const, at: 'c40' }
+    const fleet2 = { id: 'g', owner: 'Q', type: 'fleet' as const, at: 'c43' }
+    const units = [army, fleet, fleet2]
+
+    it('без флотів на шляху далекі прибережні провінції не пропонуються', () => {
+      const opts = moveOptions(demoMap, army, [army])
+      expect(opts).not.toContain('c44')
+      expect(opts).toContain('c51')
+    })
+
+    it('з флотом у морі між берегами ціль з’являється, і Конвой додається сам', () => {
+      expect(moveOptions(demoMap, army, units)).toContain('c44')
+      const orders = withConvoys(demoMap, units, [{ type: 'move', unit: 'a', to: 'c44' }])
+      expect(orders).toContainEqual({ type: 'convoy', unit: 'f', army: 'a', to: 'c44' })
+      expect(orders).toContainEqual({ type: 'convoy', unit: 'g', army: 'a', to: 'c44' })
+    })
+
+    it('зайнятий іншим наказом флот не бере участі', () => {
+      const busy = { g: { type: 'move' as const, unit: 'g', to: 'c42' } }
+      expect(convoyChain(demoMap, army, 'c44', units, busy)).toBeNull()
+    })
+
+    it('армія справді перепливає з авто-конвоєм', () => {
+      const s = { ...state, units }
+      const orders = withConvoys(demoMap, units, [{ type: 'move', unit: 'a', to: 'c44' }])
+      const { state: next } = applyMovePhase(demoMap, s, orders)
+      expect(next.units.find((u) => u.id === 'a')?.at).toBe('c44')
+    })
   })
 })

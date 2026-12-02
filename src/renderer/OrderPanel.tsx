@@ -1,6 +1,6 @@
 import type { GameMap, Order, Unit } from '../core'
 import { neighborNodes, provOf } from '../core'
-import { convoyDestinations, moveOptions, supportTargets } from './orderDraft'
+import { convoyChain, convoyDestinations, moveOptions, supportTargets } from './orderDraft'
 
 interface Props {
   map: GameMap
@@ -8,18 +8,20 @@ interface Props {
   unit: Unit
   order: Order | undefined
   onChange: (order: Order) => void
+  /** Усі чернетки наказів: зайняті флоти не беруть участі в авто-конвої */
+  drafts?: Record<string, Order>
 }
 
 const label = (u: Unit) => `${u.type === 'army' ? 'А' : 'Ф'} ${u.id} (${u.owner}, ${u.at})`
 
 /** Панель наказу вибраного юніта */
-export function OrderPanel({ map, units, unit, order, onChange }: Props) {
+export function OrderPanel({ map, units, unit, order, onChange, drafts }: Props) {
   const others = units.filter((u) => u.id !== unit.id)
   const type = order?.type ?? 'hold'
   const first = (xs: string[]) => xs[0] ?? ''
   const set = (t: Order['type']) => {
     if (t === 'hold') onChange({ type: 'hold', unit: unit.id })
-    else if (t === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit)) })
+    else if (t === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit, units, drafts)) })
     else if (t === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(neighborNodes(map, unit)) })
     else if (t === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: first(others.map((u) => u.id)), to: first(supportTargets(map, unit)) })
     else if (t === 'supportHold') onChange({ type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) })
@@ -38,7 +40,10 @@ export function OrderPanel({ map, units, unit, order, onChange }: Props) {
         (t) => ({ hold: 'Стоїть', move: 'Мув', relocate: 'Переміщення', supportMove: 'Сапмув', supportHold: 'Сапхолд', convoy: 'Конвой' })[t], set)}</label>
       {order?.type === 'move' && (
         <>
-          <label> Куди: {pick(order.to, moveOptions(map, unit), name, (to) => onChange({ ...order, to }))}</label>
+          <label> Куди: {pick(order.to, moveOptions(map, unit, units, drafts), name, (to) => onChange({ ...order, to }))}</label>
+          {unit.type === 'army' && !(map.armyAdj[unit.at] ?? []).includes(provOf(order.to)) && (
+            <p className="hint">Конвой автоматично: {convoyChain(map, unit, provOf(order.to), units, drafts)?.map((f) => f.id).join(' → ') ?? 'шляху немає'}</p>
+          )}
         </>
       )}
       {order?.type === 'relocate' && (
