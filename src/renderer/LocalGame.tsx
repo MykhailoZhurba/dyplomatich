@@ -3,7 +3,7 @@ import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '.
 import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { fleetNodes, withConvoys } from './orderDraft'
+import { fleetNodes, moveOptions, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
@@ -31,6 +31,12 @@ export function LocalGame({ map, view }: Props) {
     const u = unitMap.get(o.unit)
     return u && !validateOrder(map, u, o, unitMap)
   })
+  // Куди може піти вибраний юніт: підсвічується на карті, клік ставить Мув
+  const showTargets = game.phase === 'move' && !game.winners.length && selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
+  const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, game.units, drafts) : []
+  const pickTarget = (to: string) => {
+    if (selectedUnit) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })
+  }
   // Накази Конвой для флотів на шляху армії додаються автоматично
   const orders = withConvoys(map, game.units, validOrders)
 
@@ -85,7 +91,7 @@ export function LocalGame({ map, view }: Props) {
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={setSelected} />
+        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={setSelected} targets={targets} onPickTarget={pickTarget} />
       </div>
       <aside className="sidebar">
         <section className="card">
@@ -119,7 +125,7 @@ export function LocalGame({ map, view }: Props) {
             {selectedUnit
               ? <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>}
+              : <p>Клікніть юніта на карті: підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув (конвой для армії додається сам). Без наказу юніт стоїть.</p>}
             <button className="primary" onClick={resolveMove}>Порахувати хід</button>
           </section>
         )}
