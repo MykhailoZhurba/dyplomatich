@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { acceptAlliance, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
+import { acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { buildSlots, fleetNodes, formStatus } from './orderDraft'
+import { fleetNodes } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const

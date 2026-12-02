@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createGame } from '../core'
-import { buildSlots, convoyDestinations, fleetNodes, formStatus, moveOptions, supportTargets } from './orderDraft'
+import { buildSlots, formStatus } from '../core'
+import { convoyDestinations, fleetNodes, moveOptions, supportTargets } from './orderDraft'
 import { demoMap } from './mapData'
 
 describe('чернетка наказів', () => {
