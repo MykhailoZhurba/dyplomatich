@@ -25,10 +25,17 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit 
     const owner = state.owners[id]
     return (owner && view.powers[owner]?.color) || NEUTRAL
   }
+  // Кілька юнітів в одній провінції (союзники) зсуваємо вбік
+  const placeOf = (u: (typeof state.units)[number]): [number, number] | null => {
+    const g = view.geometry[provOf(u.at)]
+    if (!g) return null
+    const mates = state.units.filter((x) => provOf(x.at) === provOf(u.at))
+    const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 30
+    return [g.unit[0] + dx, g.unit[1]]
+  }
   const unitPos = (id: string): [number, number] | null => {
     const u = state.units.find((x) => x.id === id)
-    const g = u && view.geometry[provOf(u.at)]
-    return g ? g.unit : null
+    return u ? placeOf(u) : null
   }
   const provPos = (id: string): [number, number] | null => view.geometry[provOf(id)]?.unit ?? null
   const lines = orders.flatMap((o) => {
@@ -64,10 +71,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit 
           markerEnd={`url(#arrow-${l.key.split('-')[0]})`} />
       ))}
       {state.units.map((u) => {
-        const g = view.geometry[provOf(u.at)]
-        if (!g) return null
+        const pos = placeOf(u)
+        if (!pos) return null
         return (
-          <g key={u.id} transform={`translate(${g.unit[0]} ${g.unit[1]})`} data-unit={u.id} style={{ cursor: 'pointer' }}
+          <g key={u.id} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id} style={{ cursor: 'pointer' }}
             onClick={() => onSelectUnit?.(u.id)}>
             <circle r={18} fill={view.powers[u.owner]?.color ?? '#888'} stroke={selected === u.id ? '#fff' : '#111'} strokeWidth={selected === u.id ? 5 : 3} />
             <text textAnchor="middle" dy="0.35em" fontSize={16} fontWeight="bold" fill="#fff">

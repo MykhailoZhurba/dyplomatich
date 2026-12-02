@@ -1,7 +1,7 @@
 import type { GameMap, GameState, Order, VictoryMode } from './types'
 import { homeScs } from './map'
 import { resolveMoves, type MoveResult } from './resolve/move'
-import { areFriends } from './alliance'
+import { areFriends, breakAlliance } from './alliance'
 import { resolveRetreats, type RetreatChoice, type Rng } from './resolve/retreat'
 import { paint } from './resolve/paint'
 import { form, type FormInput } from './resolve/form'
@@ -22,12 +22,12 @@ export function createGame(map: GameMap, victoryMode: VictoryMode = 'majority'):
     proposals: [],
     nextUnitId: map.startUnits.length + 1,
     victoryMode,
-    winner: null
+    winners: []
   }
 }
 
 function assertPhase(state: GameState, phase: GameState['phase']): void {
-  if (state.winner) throw new Error('Гру завершено')
+  if (state.winners.length) throw new Error('Гру завершено')
   if (state.phase !== phase) throw new Error(`Зараз фаза ${state.phase}, а не ${phase}`)
 }
 
@@ -39,8 +39,18 @@ const nextTurn = (s: GameState): GameState => ({
   afterMove: s.afterMove === 'paint' ? 'form' : 'paint'
 })
 
-export function applyMovePhase(map: GameMap, state: GameState, orders: Order[]): { state: GameState; result: MoveResult } {
-  assertPhase(state, 'move')
+/**
+ * `betrayals`: пари держав, що розривають союз саме в цей хід. Усі зради діють одночасно з наказами,
+ * ще до розрахунку, тож ланцюг із колишнім союзником перетворюється на атаку, і союзник не встигає зреагувати.
+ */
+export function applyMovePhase(
+  map: GameMap,
+  base: GameState,
+  orders: Order[],
+  betrayals: [string, string][] = []
+): { state: GameState; result: MoveResult } {
+  assertPhase(base, 'move')
+  const state = betrayals.reduce((s, [a, b]) => breakAlliance(s, a, b), base)
   const result = resolveMoves(map, state.units, orders, (a, b) => areFriends(state, a, b))
   const retreats = result.dislodged.map((d) => ({ unit: d.unit, attackFrom: d.attackFrom }))
   return {
@@ -51,7 +61,7 @@ export function applyMovePhase(map: GameMap, state: GameState, orders: Order[]):
 
 export function applyRetreatPhase(map: GameMap, state: GameState, choices: RetreatChoice[], rng?: Rng): GameState {
   assertPhase(state, 'retreat')
-  const units = resolveRetreats(map, state.units, state.retreats, choices, rng)
+  const units = resolveRetreats(map, state.units, state.retreats, choices, rng, (a, b) => areFriends(state, a, b))
   return { ...state, units, retreats: [], phase: state.afterMove }
 }
 

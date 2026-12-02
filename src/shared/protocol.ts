@@ -1,0 +1,154 @@
+import type { Build, GameState, Order, PowerId, RetreatChoice } from '../core'
+
+/** Версія протоколу: хост відхиляє клієнтів з іншою */
+export const PROTOCOL_VERSION = 1
+export const MAX_ORDERS = 200
+export const MAX_MESSAGE_BYTES = 64 * 1024
+
+export type ClientMsg =
+  | { t: 'join'; v: number; name: string; password: string; token?: string }
+  | { t: 'claim'; power: PowerId }
+  /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
+  | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
+  | { t: 'retreats'; choices: RetreatChoice[] }
+  | { t: 'form'; builds: Build[]; disbands: string[] }
+  | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
+
+export type ErrorCode = 'bad_message' | 'bad_password' | 'bad_version' | 'not_joined' | 'wrong_phase' | 'not_allowed' | 'full'
+
+export interface PlayerInfo {
+  id: string
+  name: string
+  power: PowerId | null
+  connected: boolean
+}
+
+/** Що бачить гравець: чужих наказів і чужих таємних союзів тут немає */
+export interface PlayerView {
+  you: string
+  yourPower: PowerId | null
+  players: PlayerInfo[]
+  started: boolean
+  state: GameState
+  /** Держави, які вже здали накази поточної фази (самі накази не передаються) */
+  submitted: PowerId[]
+  myOrders: Order[]
+  /** З ким ви вирішили розірвати союз у цей хід */
+  myBetray: PowerId[]
+  myRetreats: RetreatChoice[]
+  myForm: { builds: Build[]; disbands: string[] } | null
+  log: string[]
+}
+
+export type HostMsg =
+  | { t: 'welcome'; playerId: string; token: string }
+  | { t: 'view'; view: PlayerView }
+  | { t: 'error'; code: ErrorCode; message: string }
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const isStr = (x: unknown, max = 64): x is string => typeof x === 'string' && x.length > 0 && x.length <= max
+
+function parseOrder(o: unknown): Order | null {
+  if (!isObj(o) || !isStr(o['unit'])) return null
+  const unit = o['unit']
+  switch (o['type']) {
+    case 'hold':
+      return { type: 'hold', unit }
+    case 'move':
+      return isStr(o['to']) ? { type: 'move', unit, to: o['to'], ...(o['convoy'] === true ? { convoy: true } : {}) } : null
+    case 'relocate':
+      return isStr(o['to']) ? { type: 'relocate', unit, to: o['to'] } : null
+    case 'supportMove':
+      return isStr(o['target']) && isStr(o['to']) ? { type: 'supportMove', unit, target: o['target'], to: o['to'] } : null
+    case 'supportHold':
+      return isStr(o['target']) ? { type: 'supportHold', unit, target: o['target'] } : null
+    case 'convoy':
+      return isStr(o['army']) && isStr(o['to']) ? { type: 'convoy', unit, army: o['army'], to: o['to'] } : null
+    default:
+      return null
+  }
+}
+
+function parseList<T>(xs: unknown, one: (x: unknown) => T | null): T[] | null {
+  if (!Array.isArray(xs) || xs.length > MAX_ORDERS) return null
+  const out: T[] = []
+  for (const x of xs) {
+    const p = one(x)
+    if (!p) return null
+    out.push(p)
+  }
+  return out
+}
+
+/** Перевіряє форму повідомлення від клієнта. Усе, що не підходить, відкидається. */
+export function parseClientMsg(raw: unknown): ClientMsg | null {
+  if (!isObj(raw)) return null
+  switch (raw['t']) {
+    case 'join':
+      if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
+      if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
+      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}) }
+    case 'claim':
+      return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
+    case 'orders': {
+      const orders = parseList(raw['orders'], parseOrder)
+      const betray = raw['betray'] === undefined ? [] : parseList<string>(raw['betray'], (x) => (isStr(x) ? x : null))
+      return orders && betray ? { t: 'orders', orders, ...(betray.length ? { betray } : {}) } : null
+    }
+    case 'retreats': {
+      const choices = parseList(raw['choices'], (c) => (isObj(c) && isStr(c['unit']) && isStr(c['to']) ? { unit: c['unit'], to: c['to'] } : null))
+      return choices ? { t: 'retreats', choices } : null
+    }
+    case 'form': {
+      const builds = parseList<Build>(raw['builds'], (b) => {
+        if (!isObj(b) || !isStr(b['owner']) || !isStr(b['at'])) return null
+        return b['type'] === 'army' || b['type'] === 'fleet' ? { owner: b['owner'], at: b['at'], type: b['type'] } : null
+      })
+      const disbands = parseList(raw['disbands'], (d) => (isStr(d) ? d : null))
+      return builds && disbands ? { t: 'form', builds, disbands } : null
+    }
+    case 'ally': {
+      const a = raw['action']
+      if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'break' || a === 'announce')) return null
+      return { t: 'ally', action: a, other: raw['other'] }
+    }
+    default:
+      return null
+  }
+}
+
+/** Розбір тексту з вебсокета: ліміт розміру, JSON, перевірка форми */
+export function parseClientText(text: string): ClientMsg | null {
+  if (text.length > MAX_MESSAGE_BYTES) return null
+  try {
+    return parseClientMsg(JSON.parse(text))
+  } catch {
+    return null
+  }
+}
+
+export interface Invite {
+  host: string
+  port: number
+  password: string
+}
+
+const PREFIX = 'DYP1-'
+
+/** Код запрошення: те, що хост надсилає гравцям. Містить адресу, порт і пароль. */
+export function encodeInvite(i: Invite): string {
+  return PREFIX + Buffer.from(JSON.stringify([i.host, i.port, i.password])).toString('base64url')
+}
+
+export function decodeInvite(code: string): Invite | null {
+  const text = code.trim()
+  if (!text.startsWith(PREFIX)) return null
+  try {
+    const [host, port, password] = JSON.parse(Buffer.from(text.slice(PREFIX.length), 'base64url').toString('utf8')) as unknown[]
+    if (!isStr(host, 255) || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || typeof password !== 'string') return null
+    return { host, port, password }
+  } catch {
+    return null
+  }
+}
+

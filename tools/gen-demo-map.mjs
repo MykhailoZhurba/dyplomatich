@@ -1,5 +1,6 @@
 // Генерує демонстраційну карту maps/demo/map.json (сітка 5x3). Запуск: node tools/gen-demo-map.mjs
 import { writeFileSync } from 'node:fs'
+import { URL } from 'node:url'
 
 const COLS = 5
 const ROWS = 3

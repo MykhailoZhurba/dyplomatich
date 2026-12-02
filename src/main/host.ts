@@ -1,0 +1,328 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import type { Build, GameMap, GameState, MoveResult, Order, PowerId, RetreatChoice, VictoryMode } from '../core'
+import {
+  acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
+  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, visibleAlliances
+} from '../core'
+import { PROTOCOL_VERSION, parseClientMsg, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
+
+/** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
+export interface Conn {
+  send(msg: HostMsg): void
+  close?(): void
+  /** Адреса клієнта, для обмеження підбору пароля */
+  ip?: string
+}
+
+const MAX_FAILS = 10
+const FAIL_WINDOW_MS = 60_000
+
+interface Player {
+  id: string
+  name: string
+  token: string
+  power: PowerId | null
+  conn: Conn | null
+}
+
+interface Submissions {
+  orders: Map<PowerId, Order[]>
+  betray: Map<PowerId, PowerId[]>
+  retreats: Map<PowerId, RetreatChoice[]>
+  form: Map<PowerId, { builds: Build[]; disbands: string[] }>
+}
+
+export interface HostOptions {
+  map: GameMap
+  password: string
+  victoryMode?: VictoryMode
+  maxPlayers?: number
+  rng?: () => number
+}
+
+const same = (a: string, b: string): boolean => {
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
+/**
+ * Авторитетний хост гри: тримає стан, приймає накази, ховає їх від інших, сам рахує фази.
+ * Не залежить від Electron і мережі, тож його легко тестувати.
+ */
+export class GameHost {
+  state: GameState
+  started = false
+  private players = new Map<string, Player>()
+  private byConn = new Map<Conn, string>()
+  private fails = new Map<string, number[]>()
+  private sub: Submissions = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
+  private log: string[] = []
+  lastResult: MoveResult | null = null
+
+  constructor(private opts: HostOptions) {
+    this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
+  }
+
+  // ---------- мережа ----------
+
+  /** Нове повідомлення від клієнта (вже розібране з JSON або сире) */
+  handle(conn: Conn, raw: unknown): void {
+    const msg = parseClientMsg(raw)
+    if (!msg) return this.fail(conn, 'bad_message', 'Некоректне повідомлення')
+    if (msg.t === 'join') return this.join(conn, msg)
+    const player = this.playerOf(conn)
+    if (!player) return this.fail(conn, 'not_joined', 'Спершу приєднайтесь до гри')
+    try {
+      this.dispatch(player, msg)
+    } catch (e) {
+      return this.fail(conn, 'not_allowed', (e as Error).message)
+    }
+    this.afterChange()
+  }
+
+  disconnect(conn: Conn): void {
+    const id = this.byConn.get(conn)
+    this.byConn.delete(conn)
+    const p = id ? this.players.get(id) : undefined
+    if (p && p.conn === conn) {
+      p.conn = null
+      this.broadcast()
+    }
+  }
+
+  private join(conn: Conn, msg: Extract<ClientMsg, { t: 'join' }>): void {
+    if (this.byConn.has(conn)) return this.fail(conn, 'not_allowed', 'Ви вже приєднані')
+    if (this.throttled(conn)) return this.fail(conn, 'bad_password', 'Забагато невдалих спроб, зачекайте хвилину')
+    if (msg.v !== PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
+    if (!same(msg.password, this.opts.password)) {
+      if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), Date.now()])
+      return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
+    }
+    let p = msg.token ? [...this.players.values()].find((x) => same(x.token, msg.token as string)) : undefined
+    if (p) {
+      p.conn?.close?.()
+      if (p.conn) this.byConn.delete(p.conn)
+    } else {
+      if (this.players.size >= (this.opts.maxPlayers ?? 16)) return this.fail(conn, 'full', 'Гра заповнена')
+      p = { id: `p${this.players.size + 1}`, name: msg.name, token: randomBytes(24).toString('base64url'), power: null, conn: null }
+      this.players.set(p.id, p)
+    }
+    p.conn = conn
+    this.byConn.set(conn, p.id)
+    conn.send({ t: 'welcome', playerId: p.id, token: p.token })
+    this.broadcast()
+  }
+
+  private throttled(conn: Conn): boolean {
+    if (!conn.ip) return false
+    const recent = (this.fails.get(conn.ip) ?? []).filter((t) => Date.now() - t < FAIL_WINDOW_MS)
+    this.fails.set(conn.ip, recent)
+    return recent.length >= MAX_FAILS
+  }
+
+  /** Чи вже приєднаний цей канал (для таймауту в мережевому шарі) */
+  hasJoined(conn: Conn): boolean {
+    return this.byConn.has(conn)
+  }
+
+  private dispatch(p: Player, msg: Exclude<ClientMsg, { t: 'join' }>): void {
+    const s = this.state
+    switch (msg.t) {
+      case 'claim': {
+        if (this.started) throw new Error('Гру вже розпочато')
+        if (!this.opts.map.powers.includes(msg.power)) throw new Error('Такої держави немає')
+        if ([...this.players.values()].some((x) => x.id !== p.id && x.power === msg.power)) throw new Error('Державу вже зайнято')
+        p.power = msg.power
+        return
+      }
+      case 'orders': {
+        const power = this.needPower(p, 'move')
+        const own = new Set(s.units.filter((u) => u.owner === power).map((u) => u.id))
+        this.sub.orders.set(power, msg.orders.filter((o) => own.has(o.unit)))
+        this.sub.betray.set(power, [...new Set(msg.betray ?? [])].filter((o) => o !== power))
+        return
+      }
+      case 'retreats': {
+        const power = this.needPower(p, 'retreat')
+        const own = new Set(s.retreats.filter((r) => r.unit.owner === power).map((r) => r.unit.id))
+        this.sub.retreats.set(power, msg.choices.filter((c) => own.has(c.unit)))
+        return
+      }
+      case 'form': {
+        const power = this.needPower(p, 'form')
+        const own = new Set(s.units.filter((u) => u.owner === power).map((u) => u.id))
+        this.sub.form.set(power, {
+          builds: msg.builds.filter((b) => b.owner === power),
+          disbands: msg.disbands.filter((id) => own.has(id))
+        })
+        return
+      }
+      case 'ally': {
+        if (!this.started) throw new Error('Гру ще не розпочато')
+        if (!p.power) throw new Error('У вас немає держави')
+        const me = p.power
+        const other = msg.other
+        if (!this.opts.map.powers.includes(other)) throw new Error('Такої держави немає')
+        if (msg.action === 'propose') this.state = proposeAlliance(s, me, other)
+        else if (msg.action === 'accept') this.state = acceptAlliance(s, me, other)
+        else if (msg.action === 'decline') this.state = declineAlliance(s, me, other)
+        else if (msg.action === 'break') this.state = breakAlliance(s, me, other)
+        else this.state = announceAlliance(s, me, other)
+        return
+      }
+    }
+  }
+
+  private needPower(p: Player, phase: GameState['phase']): PowerId {
+    if (!this.started) throw new Error('Гру ще не розпочато')
+    if (!p.power) throw new Error('У вас немає держави')
+    if (this.state.phase !== phase) throw new Error(`Зараз фаза ${this.state.phase}`)
+    if (this.state.winners.length) throw new Error('Гру завершено')
+    return p.power
+  }
+
+  // ---------- керування хостом (лише локально, не через мережу) ----------
+
+  start(): void {
+    this.started = true
+    this.note('Гру розпочато')
+    this.afterChange()
+  }
+
+  /** Накази всіх, для адмін-панелі хоста. Гравці цього не бачать. */
+  adminOrders(): { orders: [PowerId, Order[]][]; betray: [PowerId, PowerId[]][]; retreats: [PowerId, RetreatChoice[]][]; form: [PowerId, { builds: Build[]; disbands: string[] }][] } {
+    return { orders: [...this.sub.orders], betray: [...this.sub.betray], retreats: [...this.sub.retreats], form: [...this.sub.form] }
+  }
+
+  /** Порахувати поточну фазу з тим, що здано, не чекаючи інших */
+  forceResolve(): void {
+    this.resolveCurrent()
+    this.afterChange()
+  }
+
+  /** Підміна стану адміном (правка результату). Накази гравців скидаються. */
+  setState(state: GameState): void {
+    this.state = state
+    this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
+    this.afterChange()
+  }
+
+  // ---------- рушій фаз ----------
+
+  /** Хто має здати щось у поточній фазі (тільки державі з гравцем чекаємо) */
+  private required(): PowerId[] {
+    const s = this.state
+    const claimed = [...this.players.values()].flatMap((p) => (p.power && !s.eliminated.includes(p.power) ? [p.power] : []))
+    if (s.winners.length) return []
+    switch (s.phase) {
+      case 'move':
+        return claimed.filter((pw) => s.units.some((u) => u.owner === pw))
+      case 'retreat':
+        return claimed.filter((pw) => s.retreats.some((r) => r.unit.owner === pw))
+      case 'form':
+        return claimed.filter((pw) => {
+          const st = formStatus(s, pw)
+          return st.excess > 0 || (st.room > 0 && buildSlots(this.opts.map, s, pw).length > 0)
+        })
+      default:
+        return []
+    }
+  }
+
+  private submittedPowers(): PowerId[] {
+    const m = { move: this.sub.orders, retreat: this.sub.retreats, form: this.sub.form }[this.state.phase as 'move' | 'retreat' | 'form']
+    return m ? [...m.keys()] : []
+  }
+
+  private resolveCurrent(): void {
+    const { map } = this.opts
+    const s = this.state
+    const rng = this.opts.rng
+    if (s.winners.length) return
+    if (s.phase === 'move') {
+      const orders = [...this.sub.orders.values()].flat()
+      const betrayals = [...this.sub.betray].flatMap(([from, others]) =>
+        others.filter((to) => areAllied(s, from, to)).map((to): [PowerId, PowerId] => [from, to])
+      )
+      // у журнал потрапляють лише оголошені союзи, таємні зради не викриваються
+      for (const [a, b] of betrayals) {
+        if (s.alliances.some((x) => x.announced && ((x.a === a && x.b === b) || (x.a === b && x.b === a)))) this.note(`Союз ${a} і ${b} розірвано`)
+      }
+      const { state, result } = applyMovePhase(map, s, orders, betrayals)
+      this.lastResult = result
+      this.note(`Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
+      this.state = state
+    } else if (s.phase === 'retreat') {
+      this.state = applyRetreatPhase(map, s, [...this.sub.retreats.values()].flat(), rng)
+      this.note('Відступ виконано')
+    } else if (s.phase === 'paint') {
+      this.state = applyPaintPhase(map, s)
+      this.note('Пофарбування виконано')
+    } else {
+      const forms = [...this.sub.form.values()]
+      this.state = applyFormPhase(map, s, { builds: forms.flatMap((f) => f.builds), disbands: forms.flatMap((f) => f.disbands) }, rng)
+      this.note(this.state.winners.length ? `Перемога: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
+    }
+    this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
+  }
+
+  /** Після будь-якої зміни: якщо всі здали, рахуємо; фази без вводу (ПОФАРБУВАННЯ) проходимо самі */
+  private afterChange(): void {
+    if (this.started) {
+      for (let i = 0; i < 12 && !this.state.winners.length; i++) {
+        const need = this.required()
+        const done = this.submittedPowers()
+        const ready = this.state.phase === 'paint' || need.every((pw) => done.includes(pw))
+        // у фазі ХІД без жодної держави з гравцем ніхто не здасть накази, тож чекаємо на force
+        const waiting = this.state.phase === 'move' && need.length === 0
+        if (!ready || waiting) break
+        this.resolveCurrent()
+      }
+    }
+    this.broadcast()
+  }
+
+  // ---------- вигляд для гравців ----------
+
+  viewFor(p: Player): PlayerView {
+    const power = p.power
+    const s = this.state
+    const phaseMap = this.sub
+    const myForm = power ? (phaseMap.form.get(power) ?? null) : null
+    return {
+      you: p.id,
+      yourPower: power,
+      players: [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null })),
+      started: this.started,
+      state: {
+        ...s,
+        alliances: visibleAlliances(s, power ?? 'nobody'),
+        proposals: s.proposals.filter((pr) => pr.from === power || pr.to === power)
+      },
+      submitted: this.submittedPowers(),
+      myOrders: power ? (phaseMap.orders.get(power) ?? []) : [],
+      myBetray: power ? (phaseMap.betray.get(power) ?? []) : [],
+      myRetreats: power ? (phaseMap.retreats.get(power) ?? []) : [],
+      myForm,
+      log: this.log.slice(-30)
+    }
+  }
+
+  private broadcast(): void {
+    for (const p of this.players.values()) p.conn?.send({ t: 'view', view: this.viewFor(p) })
+  }
+
+  private playerOf(conn: Conn): Player | undefined {
+    const id = this.byConn.get(conn)
+    return id ? this.players.get(id) : undefined
+  }
+
+  private fail(conn: Conn, code: ErrorCode, message: string): void {
+    conn.send({ t: 'error', code, message })
+  }
+
+  private note(line: string): void {
+    this.log.push(line)
+  }
+}

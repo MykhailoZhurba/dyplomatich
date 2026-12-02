@@ -88,5 +88,6 @@ export interface GameState {
   proposals: AllianceProposal[]
   nextUnitId: number
   victoryMode: VictoryMode
-  winner: PowerId | null
+  /** Переможці: одна держава або група союзників. Порожньо, доки гру не виграно */
+  winners: PowerId[]
 }

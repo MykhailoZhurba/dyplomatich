@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest'
+import { PROTOCOL_VERSION, decodeInvite, encodeInvite, parseClientMsg, type HostMsg, type PlayerView } from '../shared/protocol'
+import { testMap } from '../core/testkit'
+import { GameHost, type Conn } from './host'
+
+class FakeConn implements Conn {
+  ip?: string
+  msgs: HostMsg[] = []
+  send(m: HostMsg): void {
+    this.msgs.push(m)
+  }
+  get view(): PlayerView {
+    return [...this.msgs].reverse().find((m): m is Extract<HostMsg, { t: 'view' }> => m.t === 'view')!.view
+  }
+  get lastError(): Extract<HostMsg, { t: 'error' }> | undefined {
+    return [...this.msgs].reverse().find((m): m is Extract<HostMsg, { t: 'error' }> => m.t === 'error')
+  }
+}
+
+const join = (host: GameHost, name: string, power?: string, extra: object = {}) => {
+  const c = new FakeConn()
+  host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name, password: 'pw', ...extra })
+  if (power) host.handle(c, { t: 'claim', power })
+  return c
+}
+
+const setup = () => {
+  const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0 })
+  const p = join(host, 'Піт', 'P')
+  const q = join(host, 'Кім', 'Q')
+  return { host, p, q }
+}
+
+describe('приєднання', () => {
+  it('неправильний пароль і версія відхиляються', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const a = new FakeConn()
+    host.handle(a, { t: 'join', v: PROTOCOL_VERSION, name: 'x', password: 'bad' })
+    expect(a.lastError?.code).toBe('bad_password')
+    const b = new FakeConn()
+    host.handle(b, { t: 'join', v: 999, name: 'x', password: 'pw' })
+    expect(b.lastError?.code).toBe('bad_version')
+  })
+
+  it('без приєднання нічого не можна', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const c = new FakeConn()
+    host.handle(c, { t: 'claim', power: 'P' })
+    expect(c.lastError?.code).toBe('not_joined')
+  })
+
+  it('державу не можна зайняти двічі, а після старту змінити', () => {
+    const { host, q } = setup()
+    const c = join(host, 'Третій', 'P')
+    expect(c.lastError?.message).toMatch(/зайнято/)
+    host.start()
+    host.handle(q, { t: 'claim', power: 'R' })
+    expect(q.lastError?.message).toMatch(/розпочато/)
+  })
+
+  it('повторне підключення з токеном повертає того самого гравця з державою', () => {
+    const { host, p } = setup()
+    const token = (p.msgs.find((m) => m.t === 'welcome') as Extract<HostMsg, { t: 'welcome' }>).token
+    const again = join(host, 'Піт', undefined, { token })
+    expect(again.view.you).toBe(p.view.you)
+    expect(again.view.yourPower).toBe('P')
+  })
+
+  it('сміттєві повідомлення відхиляються', () => {
+    const { host, p } = setup()
+    host.handle(p, { t: 'orders', orders: [{ type: 'move' }] })
+    expect(p.lastError?.code).toBe('bad_message')
+    expect(parseClientMsg({ t: 'nope' })).toBeNull()
+    expect(parseClientMsg('x')).toBeNull()
+  })
+})
+
+describe('накази й фази', () => {
+  const move = (unit: string, to: string) => ({ type: 'move', unit, to })
+
+  it('чужих наказів не видно, адмін їх бачить', () => {
+    const { host, p, q } = setup()
+    host.start()
+    host.handle(p, { t: 'orders', orders: [move('u1', 'p0')] })
+    expect(p.view.myOrders).toHaveLength(1)
+    expect(JSON.stringify(q.view)).not.toContain('"type":"move"')
+    expect(q.view.myOrders).toEqual([])
+    expect(q.view.submitted).toEqual(['P'])
+    expect(host.adminOrders().orders[0]?.[0]).toBe('P')
+  })
+
+  it('коли всі здали, хід рахується сам і ПОФАРБУВАННЯ проходить саме', () => {
+    const { host, p, q } = setup()
+    host.start()
+    host.handle(p, { t: 'orders', orders: [move('u1', 'p0')] })
+    host.handle(q, { t: 'orders', orders: [] })
+    const s = p.view.state
+    expect(s.units.find((u) => u.id === 'u1')?.at).toBe('p0')
+    expect(s.turn).toBe(2)
+    expect(s.phase).toBe('move')
+  })
+
+  it('накази чужих юнітів ігноруються', () => {
+    const { host, p, q } = setup()
+    host.start()
+    host.handle(q, { t: 'orders', orders: [move('u1', 'p0')] })
+    expect(host.adminOrders().orders[0]?.[1]).toEqual([])
+    host.handle(p, { t: 'orders', orders: [] })
+    expect(q.view.state.units.find((u) => u.id === 'u1')?.at).toBe('p1')
+  })
+
+  it('адмін може порахувати хід примусово, коли хтось не здав', () => {
+    const { host, p, q } = setup()
+    host.start()
+    host.handle(p, { t: 'orders', orders: [move('u1', 'p0')] })
+    expect(q.view.state.turn).toBe(1)
+    host.forceResolve()
+    expect(q.view.state.units.find((u) => u.id === 'u1')?.at).toBe('p0')
+    expect(q.view.state.turn).toBe(2)
+  })
+
+  it('до старту накази не приймаються', () => {
+    const { host, p } = setup()
+    host.handle(p, { t: 'orders', orders: [] })
+    expect(p.lastError?.message).toMatch(/не розпочато/)
+  })
+
+  it('держава без гравця не блокує хід', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const p = join(host, 'Соло', 'P')
+    host.start()
+    host.handle(p, { t: 'orders', orders: [] })
+    expect(p.view.state.turn).toBe(2)
+  })
+})
+
+describe('союзи по мережі', () => {
+  it('таємний союз бачать лише учасники, поки його не оголосять', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const p = join(host, 'A', 'P')
+    const q = join(host, 'B', 'Q')
+    const r = join(host, 'C', 'R')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    expect(q.view.state.proposals).toHaveLength(1)
+    expect(r.view.state.proposals).toEqual([])
+    host.handle(q, { t: 'ally', action: 'accept', other: 'P' })
+    expect(p.view.state.alliances).toHaveLength(1)
+    expect(r.view.state.alliances).toEqual([])
+    host.handle(p, { t: 'ally', action: 'announce', other: 'Q' })
+    expect(r.view.state.alliances).toHaveLength(1)
+    host.handle(r, { t: 'ally', action: 'break', other: 'P' })
+    expect(r.view.state.alliances).toHaveLength(1)
+    host.handle(q, { t: 'ally', action: 'break', other: 'P' })
+    expect(r.view.state.alliances).toEqual([])
+  })
+
+  it('прийняти неіснуючу пропозицію не вдається', () => {
+    const { host, q } = setup()
+    host.start()
+    host.handle(q, { t: 'ally', action: 'accept', other: 'P' })
+    expect(q.lastError?.code).toBe('not_allowed')
+  })
+})
+
+describe('зрада по мережі', () => {
+  it('зрада прихована до розрахунку, діє у хід і не викриває таємний союз у журналі', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const p = join(host, 'A', 'P')
+    const q = join(host, 'B', 'Q')
+    const r = join(host, 'C', 'R')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    host.handle(q, { t: 'ally', action: 'accept', other: 'P' })
+    host.handle(p, { t: 'orders', orders: [], betray: ['Q'] })
+    expect(p.view.myBetray).toEqual(['Q'])
+    expect(q.view.myBetray).toEqual([])
+    expect(q.view.state.alliances).toHaveLength(1) // Q ще не знає
+    host.handle(q, { t: 'orders', orders: [] })
+    host.handle(r, { t: 'orders', orders: [] })
+    expect(q.view.state.alliances).toEqual([])
+    expect(r.view.log.join(' ')).not.toContain('розірвано')
+  })
+})
+
+describe('код запрошення', () => {
+  it('кодується й розкодовується', () => {
+    const i = { host: '203.0.113.7', port: 7777, password: 'таємниця' }
+    expect(decodeInvite(encodeInvite(i))).toEqual(i)
+  })
+  it('сміття не проходить', () => {
+    expect(decodeInvite('abc')).toBeNull()
+    expect(decodeInvite('DYP1-!!!')).toBeNull()
+    expect(decodeInvite(encodeInvite({ host: 'h', port: 70000, password: '' }))).toBeNull()
+  })
+})
+
+describe('захист хоста', () => {
+  it('повторний join з того самого каналу відхиляється', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const c = join(host, 'a')
+    host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name: 'b', password: 'pw' })
+    expect(c.lastError?.code).toBe('not_allowed')
+    expect(host.hasJoined(c)).toBe(true)
+  })
+
+  it('підбір пароля з однієї адреси блокується', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const c = new FakeConn()
+    c.ip = '1.2.3.4'
+    for (let i = 0; i < 10; i++) host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name: 'x', password: 'bad' + i })
+    host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name: 'x', password: 'pw' })
+    expect(c.lastError?.message).toContain('Забагато')
+    expect(host.hasJoined(c)).toBe(false)
+  })
+
+  it('союз із неіснуючою державою не створює пропозицій', () => {
+    const { host, p } = setup()
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Nobody' })
+    expect(p.lastError?.code).toBe('not_allowed')
+    expect(host.state.proposals).toEqual([])
+  })
+})

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { acceptAlliance, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
+import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { buildSlots, fleetNodes, formStatus } from './orderDraft'
+import { fleetNodes } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
@@ -22,6 +22,7 @@ export function LocalGame({ map, view }: Props) {
   const [builds, setBuilds] = useState<Record<string, string>>({}) // "владелец:провінція" -> "army" | "fleet" | ""
   const [disbands, setDisbands] = useState<string[]>([])
   const [log, setLog] = useState<string[]>([])
+  const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
@@ -32,13 +33,15 @@ export function LocalGame({ map, view }: Props) {
   })
 
   const resolveMove = () => {
-    const { state, result } = applyMovePhase(map, game, orders)
+    const pairs = betrayals.map((k) => k.split('|') as [string, string])
+    const { state, result } = applyMovePhase(map, game, orders, pairs)
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(`Хід ${game.turn}: рухнулось ${moved}, вибито ${result.dislodged.length}`)
     setGame(state)
     setDrafts({})
     setSelected(null)
     setRetreats({})
+    setBetrayals([])
   }
   const resolveRetreat = () => {
     const choices: RetreatChoice[] = Object.entries(retreats).filter(([, to]) => to).map(([unit, to]) => ({ unit, to }))
@@ -55,7 +58,7 @@ export function LocalGame({ map, view }: Props) {
       return { owner, type: type as 'army' | 'fleet', at: type === 'fleet' ? (fleetNodes(map, at)[0] ?? at) : at }
     })
     const next = applyFormPhase(map, game, { builds: list, disbands })
-    note(next.winner ? `Переміг ${next.winner}` : 'ФОРМ виконано')
+    note(next.winners.length ? `Перемога: ${next.winners.join(', ')}` : 'ФОРМ виконано')
     setGame(next)
     setBuilds({})
     setDisbands([])
@@ -80,8 +83,8 @@ export function LocalGame({ map, view }: Props) {
       </div>
       <aside>
         <h2>Хід {game.turn}: {PHASE_NAMES[game.phase]}</h2>
-        {game.winner && <p><b>Переможець: {game.winner}</b></p>}
-        {!game.winner && game.phase === 'move' && (
+        {game.winners.length > 0 && <p><b>Переможці: {game.winners.map((w) => view.powers[w]?.name ?? w).join(', ')}</b></p>}
+        {!game.winners.length && game.phase === 'move' && (
           <>
             <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>
             {selectedUnit && (
@@ -91,22 +94,22 @@ export function LocalGame({ map, view }: Props) {
             <button onClick={resolveMove}>Порахувати хід</button>
           </>
         )}
-        {!game.winner && game.phase === 'retreat' && (
+        {!game.winners.length && game.phase === 'retreat' && (
           <>
             {game.retreats.map((r) => (
               <label key={r.unit.id} style={{ display: 'block' }}>
                 {r.unit.id} ({r.unit.owner}) відступає:{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
                   <option value="">знищити</option>
-                  {retreatOptions(map, game.units, r).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
+                  {retreatOptions(map, game.units, r, (a, b) => areFriends(game, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
                 </select>
               </label>
             ))}
             <button onClick={resolveRetreat}>Виконати відступ</button>
           </>
         )}
-        {!game.winner && game.phase === 'paint' && <button onClick={resolvePaint}>Пофарбувати</button>}
-        {!game.winner && game.phase === 'form' && (
+        {!game.winners.length && game.phase === 'paint' && <button onClick={resolvePaint}>Пофарбувати</button>}
+        {!game.winners.length && game.phase === 'form' && (
           <>
             {powers.map((p) => {
               const st = formStatus(game, p)
@@ -158,7 +161,9 @@ export function LocalGame({ map, view }: Props) {
           <div key={`${s.a}-${s.b}`}>
             {pname(s.a)} ⇄ {pname(s.b)} {s.announced ? '(оголошений)' : '(таємний)'}{' '}
             {!s.announced && <button onClick={() => act(() => announceAlliance(game, s.a, s.b), 'Союз оголошено')}>Оголосити</button>}{' '}
-            <button onClick={() => act(() => breakAlliance(game, s.a, s.b), 'Союз розірвано')}>Розірвати</button>
+            <button onClick={() => act(() => breakAlliance(game, s.a, s.b), 'Союз розірвано')}>Розірвати зараз</button>{' '}
+            <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
+              onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} /> зрадити в цей хід</label>
           </div>
         ))}
         <h3>Журнал</h3>
