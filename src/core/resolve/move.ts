@@ -45,7 +45,12 @@ export function resolveMoves(
   friends: (a: string, b: string) => boolean = (a, b) => a === b
 ): MoveResult {
   const byId = new Map(units.map((u) => [u.id, u]))
-  const occupant = new Map(units.map((u) => [provOf(u.at), u]))
+  // У провінції може стояти по одному юніту від кожної з союзних держав (спільна провінція)
+  const occupants = new Map<ProvinceId, Unit[]>()
+  for (const u of units) occupants.set(provOf(u.at), [...(occupants.get(provOf(u.at)) ?? []), u])
+  // Цілі атаки: власний юніт або чужий не союзний. Вхід до союзника атакою не є.
+  const targetsOf = (a: Attempt): Unit[] =>
+    (occupants.get(provOf(a.order.to)) ?? []).filter((o) => o.id !== a.unit.id && (o.owner === a.unit.owner || !friends(a.unit.owner, o.owner)))
   const orders = new Map<string, Order>(units.map((u) => [u.id, { type: 'hold', unit: u.id }]))
   const invalid = new Set<string>()
   for (const o of rawOrders) {
@@ -93,10 +98,10 @@ export function resolveMoves(
     return res
   }
 
-  // Переміщення в провінцію юніта, що сам іде (мув чи переміщення), є ланцюгом, а не атакою, але лише між своїми й союзниками
+  // Переміщення в провінцію власного юніта, що сам іде (мув чи переміщення), є ланцюгом, а не атакою
   const isChainFollow = (a: Attempt, occ: Unit): boolean => {
     const t = declared(occ.id).type
-    return a.order.type === 'relocate' && (t === 'move' || t === 'relocate') && !invalid.has(occ.id) && friends(a.unit.owner, occ.owner)
+    return a.order.type === 'relocate' && (t === 'move' || t === 'relocate') && !invalid.has(occ.id) && a.unit.owner === occ.owner
   }
 
   const headToHead = (a: Attempt, b: Attempt): boolean =>
@@ -107,12 +112,12 @@ export function resolveMoves(
   const computeCuts = (attempts: Attempt[]): Set<string> => {
     const cut = new Set<string>()
     for (const a of attempts) {
-      const occ = occupant.get(provOf(a.order.to))
-      if (!occ || occ.id === a.unit.id) continue
-      if (isChainFollow(a, occ)) continue
-      const b = attempts.find((x) => x.unit.id === occ.id)
-      if (b && headToHead(a, b)) continue
-      cut.add(occ.id)
+      for (const occ of targetsOf(a)) {
+        if (isChainFollow(a, occ)) continue
+        const b = attempts.find((x) => x.unit.id === occ.id)
+        if (b && headToHead(a, b)) continue
+        cut.add(occ.id)
+      }
     }
     return cut
   }
@@ -153,9 +158,11 @@ export function resolveMoves(
   const strength = (m: Attempt) => attack.get(m.unit.id) as number
 
   const partnerOf = (m: Attempt): Attempt | undefined => {
-    const occ = occupant.get(provOf(m.order.to))
-    const b = occ && moveOf(occ.id)
-    return b && headToHead(m, b) ? b : undefined
+    for (const occ of targetsOf(m)) {
+      const b = moveOf(occ.id)
+      if (b && headToHead(m, b)) return b
+    }
+    return undefined
   }
   // Сила, з якою юніт блокує чужий вхід. Програш зустрічної атаки блокувати не дає.
   const prevent = (r: Attempt): number => {
@@ -175,13 +182,12 @@ export function resolveMoves(
     for (const r of moves) {
       if (r !== m && provOf(r.order.to) === target && strength(m) <= prevent(r)) ok = false
     }
-    const occ = occupant.get(target)
-    if (ok && occ && occ.id !== id) {
+    const partner = partnerOf(m)
+    for (const occ of ok ? targetsOf(m) : []) {
       const om = moveOf(occ.id)
-      const partner = partnerOf(m)
-      if (partner) ok = strength(m) > strength(partner)
-      else if (om) ok = succeeds(om) // ланцюг: заходимо, лише якщо юніт попереду справді пішов, інакше все позаду анулюється
-      else ok = strength(m) > defenceOf(occ)
+      if (partner && om === partner) ok = ok && strength(m) > strength(partner)
+      else if (om) ok = ok && succeeds(om) // ланцюг: заходимо, лише якщо юніт попереду справді пішов, інакше все позаду анулюється
+      else ok = ok && strength(m) > defenceOf(occ)
     }
     resolving.delete(id)
     memo.set(id, ok)
@@ -194,9 +200,8 @@ export function resolveMoves(
   const dislodged: Dislodged[] = []
   for (const m of moves) {
     if (!movedTo.has(m.unit.id)) continue
-    const occ = occupant.get(provOf(m.order.to))
-    if (occ && occ.id !== m.unit.id && !movedTo.has(occ.id)) {
-      dislodged.push({ unit: occ, attackFrom: provOf(m.unit.at) })
+    for (const occ of targetsOf(m)) {
+      if (!movedTo.has(occ.id)) dislodged.push({ unit: occ, attackFrom: provOf(m.unit.at) })
     }
   }
   const out = new Set(dislodged.map((d) => d.unit.id))

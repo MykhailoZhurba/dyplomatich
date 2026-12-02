@@ -62,7 +62,9 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
   const owners = { ...state.owners }
   for (const u of units) {
     const p = map.provinces[provOf(u.at)]
-    if (p?.supplyCenter) owners[p.id] = u.owner
+    // ЦС, де стоїть кілька держав (союзники), не захоплюється
+    const alone = units.every((o) => o === u || provOf(o.at) !== provOf(u.at))
+    if (p?.supplyCenter && alone) owners[p.id] = u.owner
   }
 
   const eliminated = [...state.eliminated]

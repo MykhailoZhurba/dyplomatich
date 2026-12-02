@@ -61,7 +61,7 @@ export function applyMovePhase(
 
 export function applyRetreatPhase(map: GameMap, state: GameState, choices: RetreatChoice[], rng?: Rng): GameState {
   assertPhase(state, 'retreat')
-  const units = resolveRetreats(map, state.units, state.retreats, choices, rng)
+  const units = resolveRetreats(map, state.units, state.retreats, choices, rng, (a, b) => areFriends(state, a, b))
   return { ...state, units, retreats: [], phase: state.afterMove }
 }
 
