@@ -1,11 +1,12 @@
-// Генерує демонстраційну карту maps/demo/map.json (сітка 5x5). Запуск: node tools/gen-demo-map.mjs
+// Генерує демонстраційну карту maps/demo/map.json (сітка 7x7). Запуск: node tools/gen-demo-map.mjs
 import { writeFileSync } from 'node:fs'
 import { URL } from 'node:url'
 
-const COLS = 5
+const COLS = 7
 // Номери рядків лишаються старими (0 море, 1 узбережжя, 2 суходіл), нові 3 (море) і 4 (узбережжя) малюємо зверху.
 // Зверху вниз: 4, 3, 0, 1, 2.
-const ORDER = [4, 3, 0, 1, 2]
+// Ряди 5 і 6 (суходіл) додано знизу.
+const ORDER = [4, 3, 0, 1, 2, 5, 6]
 const ROWS = ORDER.length
 const SIZE = 140
 const id = (c, r) => `c${c}${r}`
@@ -14,7 +15,7 @@ const geometry = {}
 const armyEdges = []
 const fleetEdges = []
 const type = (r) => (r === 0 || r === 3 ? 'water' : r === 4 || r === 1 ? 'coast' : 'land')
-const scs = { c01: 'P', c12: 'P', c21: null, c32: 'Q', c41: 'Q' }
+const scs = { c01: 'P', c12: 'P', c21: null, c32: 'Q', c41: 'Q', c24: null, c25: null, c26: null, c05: null, c65: null }
 
 for (const r of ORDER) {
   for (let c = 0; c < COLS; c++) {
@@ -22,7 +23,7 @@ for (const r of ORDER) {
     const y = ORDER.indexOf(r) * SIZE
     const pid = id(c, r)
     const t = type(r)
-    const owner = t === 'water' ? undefined : c <= 1 ? 'P' : c >= 3 ? 'Q' : undefined
+    const owner = t === 'water' || scs[pid] === null ? undefined : c <= 1 ? 'P' : c >= 3 ? 'Q' : undefined
     provinces.push({
       id: pid,
       name: t === 'water' ? `Море ${c + 1 + (r === 3 ? COLS : 0)}` : `Прова ${pid}`,

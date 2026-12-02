@@ -16,7 +16,7 @@ describe('чернетка наказів', () => {
   })
 
   it('флот ходить лише в сусідні вузли', () => {
-    expect(moveOptions(demoMap, unit('u4')).sort()).toEqual(['c30', 'c41', 'c43'])
+    expect(moveOptions(demoMap, unit('u4')).sort()).toEqual(['c30', 'c41', 'c43', 'c50'])
   })
 
   it('цілі підтримки це сусіди юніта', () => {
@@ -24,7 +24,7 @@ describe('чернетка наказів', () => {
   })
 
   it('місця для висадки конвоєм це прибережні провінції', () => {
-    expect(convoyDestinations(demoMap)).toHaveLength(10)
+    expect(convoyDestinations(demoMap)).toHaveLength(14)
   })
 
   it('вузли флоту провінції', () => {
