@@ -8,7 +8,8 @@ export const MAX_MESSAGE_BYTES = 64 * 1024
 export type ClientMsg =
   | { t: 'join'; v: number; name: string; password: string; token?: string }
   | { t: 'claim'; power: PowerId }
-  | { t: 'orders'; orders: Order[] }
+  /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
+  | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
   | { t: 'retreats'; choices: RetreatChoice[] }
   | { t: 'form'; builds: Build[]; disbands: string[] }
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
@@ -32,6 +33,8 @@ export interface PlayerView {
   /** Держави, які вже здали накази поточної фази (самі накази не передаються) */
   submitted: PowerId[]
   myOrders: Order[]
+  /** З ким ви вирішили розірвати союз у цей хід */
+  myBetray: PowerId[]
   myRetreats: RetreatChoice[]
   myForm: { builds: Build[]; disbands: string[] } | null
   log: string[]
@@ -89,7 +92,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
     case 'orders': {
       const orders = parseList(raw['orders'], parseOrder)
-      return orders ? { t: 'orders', orders } : null
+      const betray = raw['betray'] === undefined ? [] : parseList<string>(raw['betray'], (x) => (isStr(x) ? x : null))
+      return orders && betray ? { t: 'orders', orders, ...(betray.length ? { betray } : {}) } : null
     }
     case 'retreats': {
       const choices = parseList(raw['choices'], (c) => (isObj(c) && isStr(c['unit']) && isStr(c['to']) ? { unit: c['unit'], to: c['to'] } : null))

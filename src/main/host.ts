@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Build, GameMap, GameState, MoveResult, Order, PowerId, RetreatChoice, VictoryMode } from '../core'
 import {
-  acceptAlliance, announceAlliance, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
+  acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
   buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, visibleAlliances
 } from '../core'
 import { PROTOCOL_VERSION, parseClientMsg, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
@@ -22,6 +22,7 @@ interface Player {
 
 interface Submissions {
   orders: Map<PowerId, Order[]>
+  betray: Map<PowerId, PowerId[]>
   retreats: Map<PowerId, RetreatChoice[]>
   form: Map<PowerId, { builds: Build[]; disbands: string[] }>
 }
@@ -49,7 +50,7 @@ export class GameHost {
   started = false
   private players = new Map<string, Player>()
   private byConn = new Map<Conn, string>()
-  private sub: Submissions = { orders: new Map(), retreats: new Map(), form: new Map() }
+  private sub: Submissions = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
   private log: string[] = []
   lastResult: MoveResult | null = null
 
@@ -116,6 +117,7 @@ export class GameHost {
         const power = this.needPower(p, 'move')
         const own = new Set(s.units.filter((u) => u.owner === power).map((u) => u.id))
         this.sub.orders.set(power, msg.orders.filter((o) => own.has(o.unit)))
+        this.sub.betray.set(power, [...new Set(msg.betray ?? [])].filter((o) => o !== power))
         return
       }
       case 'retreats': {
@@ -152,7 +154,7 @@ export class GameHost {
     if (!this.started) throw new Error('Гру ще не розпочато')
     if (!p.power) throw new Error('У вас немає держави')
     if (this.state.phase !== phase) throw new Error(`Зараз фаза ${this.state.phase}`)
-    if (this.state.winner) throw new Error('Гру завершено')
+    if (this.state.winners.length) throw new Error('Гру завершено')
     return p.power
   }
 
@@ -165,8 +167,8 @@ export class GameHost {
   }
 
   /** Накази всіх, для адмін-панелі хоста. Гравці цього не бачать. */
-  adminOrders(): { orders: [PowerId, Order[]][]; retreats: [PowerId, RetreatChoice[]][]; form: [PowerId, { builds: Build[]; disbands: string[] }][] } {
-    return { orders: [...this.sub.orders], retreats: [...this.sub.retreats], form: [...this.sub.form] }
+  adminOrders(): { orders: [PowerId, Order[]][]; betray: [PowerId, PowerId[]][]; retreats: [PowerId, RetreatChoice[]][]; form: [PowerId, { builds: Build[]; disbands: string[] }][] } {
+    return { orders: [...this.sub.orders], betray: [...this.sub.betray], retreats: [...this.sub.retreats], form: [...this.sub.form] }
   }
 
   /** Порахувати поточну фазу з тим, що здано, не чекаючи інших */
@@ -178,7 +180,7 @@ export class GameHost {
   /** Підміна стану адміном (правка результату). Накази гравців скидаються. */
   setState(state: GameState): void {
     this.state = state
-    this.sub = { orders: new Map(), retreats: new Map(), form: new Map() }
+    this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
     this.afterChange()
   }
 
@@ -188,7 +190,7 @@ export class GameHost {
   private required(): PowerId[] {
     const s = this.state
     const claimed = [...this.players.values()].flatMap((p) => (p.power && !s.eliminated.includes(p.power) ? [p.power] : []))
-    if (s.winner) return []
+    if (s.winners.length) return []
     switch (s.phase) {
       case 'move':
         return claimed.filter((pw) => s.units.some((u) => u.owner === pw))
@@ -213,10 +215,17 @@ export class GameHost {
     const { map } = this.opts
     const s = this.state
     const rng = this.opts.rng
-    if (s.winner) return
+    if (s.winners.length) return
     if (s.phase === 'move') {
       const orders = [...this.sub.orders.values()].flat()
-      const { state, result } = applyMovePhase(map, s, orders)
+      const betrayals = [...this.sub.betray].flatMap(([from, others]) =>
+        others.filter((to) => areAllied(s, from, to)).map((to): [PowerId, PowerId] => [from, to])
+      )
+      // у журнал потрапляють лише оголошені союзи, таємні зради не викриваються
+      for (const [a, b] of betrayals) {
+        if (s.alliances.some((x) => x.announced && ((x.a === a && x.b === b) || (x.a === b && x.b === a)))) this.note(`Союз ${a} і ${b} розірвано`)
+      }
+      const { state, result } = applyMovePhase(map, s, orders, betrayals)
       this.lastResult = result
       this.note(`Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
       this.state = state
@@ -229,15 +238,15 @@ export class GameHost {
     } else {
       const forms = [...this.sub.form.values()]
       this.state = applyFormPhase(map, s, { builds: forms.flatMap((f) => f.builds), disbands: forms.flatMap((f) => f.disbands) }, rng)
-      this.note(this.state.winner ? `Переміг ${this.state.winner}` : 'ФОРМ виконано')
+      this.note(this.state.winners.length ? `Перемога: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
     }
-    this.sub = { orders: new Map(), retreats: new Map(), form: new Map() }
+    this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
   }
 
   /** Після будь-якої зміни: якщо всі здали, рахуємо; фази без вводу (ПОФАРБУВАННЯ) проходимо самі */
   private afterChange(): void {
     if (this.started) {
-      for (let i = 0; i < 12 && !this.state.winner; i++) {
+      for (let i = 0; i < 12 && !this.state.winners.length; i++) {
         const need = this.required()
         const done = this.submittedPowers()
         const ready = this.state.phase === 'paint' || need.every((pw) => done.includes(pw))
@@ -269,6 +278,7 @@ export class GameHost {
       },
       submitted: this.submittedPowers(),
       myOrders: power ? (phaseMap.orders.get(power) ?? []) : [],
+      myBetray: power ? (phaseMap.betray.get(power) ?? []) : [],
       myRetreats: power ? (phaseMap.retreats.get(power) ?? []) : [],
       myForm,
       log: this.log.slice(-30)

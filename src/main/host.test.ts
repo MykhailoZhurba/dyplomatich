@@ -162,6 +162,26 @@ describe('союзи по мережі', () => {
   })
 })
 
+describe('зрада по мережі', () => {
+  it('зрада прихована до розрахунку, діє у хід і не викриває таємний союз у журналі', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const p = join(host, 'A', 'P')
+    const q = join(host, 'B', 'Q')
+    const r = join(host, 'C', 'R')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    host.handle(q, { t: 'ally', action: 'accept', other: 'P' })
+    host.handle(p, { t: 'orders', orders: [], betray: ['Q'] })
+    expect(p.view.myBetray).toEqual(['Q'])
+    expect(q.view.myBetray).toEqual([])
+    expect(q.view.state.alliances).toHaveLength(1) // Q ще не знає
+    host.handle(q, { t: 'orders', orders: [] })
+    host.handle(r, { t: 'orders', orders: [] })
+    expect(q.view.state.alliances).toEqual([])
+    expect(r.view.log.join(' ')).not.toContain('розірвано')
+  })
+})
+
 describe('код запрошення', () => {
   it('кодується й розкодовується', () => {
     const i = { host: '203.0.113.7', port: 7777, password: 'таємниця' }

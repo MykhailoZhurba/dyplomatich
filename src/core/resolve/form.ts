@@ -80,5 +80,5 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
 
   const scSnapshot = Object.fromEntries(map.powers.map((p) => [p, scCount(map, owners, p)]))
   const next = { ...state, units, owners, eliminated, scSnapshot, nextUnitId, alliances, proposals }
-  return { ...next, winner: findWinner(map, next) }
+  return { ...next, winners: findWinner(map, next) }
 }

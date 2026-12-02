@@ -52,8 +52,8 @@ export class GameClient {
   claim(power: PowerId): void {
     this.send({ t: 'claim', power })
   }
-  submitOrders(orders: Order[]): void {
-    this.send({ t: 'orders', orders })
+  submitOrders(orders: Order[], betray: PowerId[] = []): void {
+    this.send({ t: 'orders', orders, ...(betray.length ? { betray } : {}) })
   }
   submitRetreats(choices: RetreatChoice[]): void {
     this.send({ t: 'retreats', choices })
