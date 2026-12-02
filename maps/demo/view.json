@@ -4,11 +4,11 @@
   "powers": {
     "P": {
       "name": "Синя",
-      "color": "#4a7bd0"
+      "color": "#4f8fe0"
     },
     "Q": {
       "name": "Червона",
-      "color": "#d0584a"
+      "color": "#e0605a"
     }
   },
   "geometry": {

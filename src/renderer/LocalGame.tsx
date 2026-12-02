@@ -24,20 +24,6 @@ export function LocalGame({ map, view }: Props) {
   const [log, setLog] = useState<string[]>([])
   const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
 
-  const [confirmRestart, setConfirmRestart] = useState(false)
-
-  const restart = () => {
-    setGame(createGame(map))
-    setDrafts({})
-    setSelected(null)
-    setRetreats({})
-    setBuilds({})
-    setDisbands([])
-    setLog([])
-    setBetrayals([])
-    setConfirmRestart(false)
-  }
-
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
   const selectedUnit = selected ? unitMap.get(selected) : undefined
@@ -89,67 +75,95 @@ export function LocalGame({ map, view }: Props) {
     }
   }
   const pname = (p: string) => view.powers[p]?.name ?? p
+  const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
   const [offer, setOffer] = useState<{ from: string; to: string }>({ from: map.powers[0] ?? '', to: map.powers[1] ?? '' })
 
   const powers: PowerId[] = map.powers.filter((p) => !game.eliminated.includes(p))
+  const totalSc = Object.values(map.provinces).filter((x) => x.supplyCenter).length
+  const scOf = (p: string) => Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length
+  const over = game.winners.length > 0
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
-      <div>
+    <div className="game">
+      <div className="board">
         <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={setSelected} />
       </div>
-      <aside>
-        <h2>Хід {game.turn}: {PHASE_NAMES[game.phase]}</h2>
-        {confirmRestart ? (
-          <p>
-            Почати партію спочатку? Весь поточний прогрес буде втрачено.{' '}
-            <button onClick={restart}>Так, спочатку</button> <button onClick={() => setConfirmRestart(false)}>Скасувати</button>
-          </p>
-        ) : (
-          <p><button onClick={() => setConfirmRestart(true)}>Почати спочатку</button></p>
+      <aside className="sidebar">
+        <section className="card">
+          <div className="phase">
+            <span className="turn">Хід {game.turn}</span>
+            <span className="badge">{PHASE_NAMES[game.phase]}</span>
+          </div>
+          {over && <div className="winner">🏆 Переможці: {game.winners.map(pname).join(', ')}</div>}
+        </section>
+
+        <section className="card">
+          <h3>Держави</h3>
+          <div className="scores">
+            {powers.map((p) => {
+              const n = scOf(p)
+              return (
+                <div className="score" key={p}>
+                  <span className="dot" style={{ background: pcolor(p) }} />
+                  <span className="name">{pname(p)}</span>
+                  <span className="bar"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
+                  <span className="num">{n} / {totalSc} ЦС</span>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+
+        {!over && game.phase === 'move' && (
+          <section className="card">
+            <h3>Накази</h3>
+            {selectedUnit
+              ? <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+                  onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
+              : <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>}
+            <button className="primary" onClick={resolveMove}>Порахувати хід</button>
+          </section>
         )}
-        {game.winners.length > 0 && <p><b>Переможці: {game.winners.map((w) => view.powers[w]?.name ?? w).join(', ')}</b></p>}
-        {!game.winners.length && game.phase === 'move' && (
-          <>
-            <p>Клікніть юніта на карті й задайте наказ. Без наказу юніт стоїть.</p>
-            {selectedUnit && (
-              <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
-                onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-            )}
-            <button onClick={resolveMove}>Порахувати хід</button>
-          </>
-        )}
-        {!game.winners.length && game.phase === 'retreat' && (
-          <>
+        {!over && game.phase === 'retreat' && (
+          <section className="card">
+            <h3>Відступ</h3>
             {game.retreats.map((r) => (
-              <label key={r.unit.id} style={{ display: 'block' }}>
-                {r.unit.id} ({r.unit.owner}) відступає:{' '}
+              <label key={r.unit.id}>
+                {r.unit.id} ({pname(r.unit.owner)}) відступає:{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
                   <option value="">знищити</option>
                   {retreatOptions(map, game.units, r, (a, b) => areFriends(game, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
                 </select>
               </label>
             ))}
-            <button onClick={resolveRetreat}>Виконати відступ</button>
-          </>
+            <button className="primary" onClick={resolveRetreat}>Виконати відступ</button>
+          </section>
         )}
-        {!game.winners.length && game.phase === 'paint' && <button onClick={resolvePaint}>Пофарбувати</button>}
-        {!game.winners.length && game.phase === 'form' && (
-          <>
+        {!over && game.phase === 'paint' && (
+          <section className="card">
+            <h3>Пофарбування</h3>
+            <p>Провінції без ЦС, де стоять юніти, перейдуть до їхніх держав.</p>
+            <button className="primary" onClick={resolvePaint}>Пофарбувати</button>
+          </section>
+        )}
+        {!over && game.phase === 'form' && (
+          <section className="card">
+            <h3>Формування</h3>
             {powers.map((p) => {
               const st = formStatus(game, p)
+              const slots = st.room > 0 ? buildSlots(map, game, p) : []
               return (
                 <fieldset key={p}>
-                  <legend>{view.powers[p]?.name ?? p}: юнітів {st.units} з {st.limit}</legend>
+                  <legend style={{ color: pcolor(p) }}>{pname(p)}: юнітів {st.units} з {st.limit}</legend>
                   {st.excess > 0 && (
                     <div>Прибрати {st.excess}:{' '}
                       {game.units.filter((u) => u.owner === p).map((u) => (
                         <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{u.id} </label>
+                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{u.id}</label>
                       ))}
                     </div>
                   )}
-                  {st.room > 0 && buildSlots(map, game, p).map((slot) => (
-                    <label key={slot} style={{ display: 'block' }}>
+                  {slots.map((slot) => (
+                    <label key={slot}>
                       Збудувати в {map.provinces[slot]?.name}:{' '}
                       <select value={builds[`${p}:${slot}`] ?? ''} onChange={(e) => setBuilds({ ...builds, [`${p}:${slot}`]: e.target.value })}>
                         <option value="">нічого</option>
@@ -158,41 +172,53 @@ export function LocalGame({ map, view }: Props) {
                       </select>
                     </label>
                   ))}
+                  {st.excess <= 0 && slots.length === 0 && <span className="empty">Без змін</span>}
                 </fieldset>
               )
             })}
-            <button onClick={resolveForm}>Виконати ФОРМ</button>
-          </>
+            <button className="primary" onClick={resolveForm}>Виконати ФОРМ</button>
+          </section>
         )}
-        <h3>Союзи</h3>
-        <div>
-          <select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
-            {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
-          </select>{' пропонує союз '}
-          <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
-            {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
-          </select>{' '}
-          <button onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), `${pname(offer.from)} пропонує союз ${pname(offer.to)}`)}>Запропонувати</button>
-        </div>
-        {game.proposals.map((p) => (
-          <div key={`${p.from}-${p.to}`}>
-            {pname(p.from)} → {pname(p.to)}{' '}
-            <button onClick={() => act(() => acceptAlliance(game, p.to, p.from), 'Союз укладено')}>Прийняти</button>{' '}
-            <button onClick={() => act(() => declineAlliance(game, p.to, p.from), 'Пропозицію відхилено')}>Відхилити</button>
+
+        <section className="card">
+          <h3>Союзи</h3>
+          <div className="row">
+            <select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
+              {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
+            </select>
+            <span>→</span>
+            <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
+              {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
+            </select>
+            <button className="small" onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), `${pname(offer.from)} пропонує союз ${pname(offer.to)}`)}>Запропонувати</button>
           </div>
-        ))}
-        {game.alliances.map((s) => (
-          <div key={`${s.a}-${s.b}`}>
-            {pname(s.a)} ⇄ {pname(s.b)} {s.announced ? '(оголошений)' : '(таємний)'}{' '}
-            {!s.announced && <button onClick={() => act(() => announceAlliance(game, s.a, s.b), 'Союз оголошено')}>Оголосити</button>}{' '}
-            <button onClick={() => act(() => breakAlliance(game, s.a, s.b), 'Союз розірвано')}>Розірвати зараз</button>{' '}
-            <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
-              onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} /> зрадити в цей хід</label>
-          </div>
-        ))}
-        <h3>Журнал</h3>
-        <ul>{log.map((l, i) => <li key={i}>{l}</li>)}</ul>
-        <p>{powers.map((p) => `${view.powers[p]?.name ?? p}: ${Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length} ЦС`).join(' · ')}</p>
+          {game.proposals.map((p) => (
+            <div className="alliance" key={`${p.from}-${p.to}`}>
+              <div className="who">{pname(p.from)} → {pname(p.to)} <span className="tag">пропозиція</span></div>
+              <div className="row">
+                <button className="small" onClick={() => act(() => acceptAlliance(game, p.to, p.from), 'Союз укладено')}>Прийняти</button>
+                <button className="small danger" onClick={() => act(() => declineAlliance(game, p.to, p.from), 'Пропозицію відхилено')}>Відхилити</button>
+              </div>
+            </div>
+          ))}
+          {game.alliances.map((s) => (
+            <div className="alliance" key={`${s.a}-${s.b}`}>
+              <div className="who">{pname(s.a)} ⇄ {pname(s.b)} <span className="tag">{s.announced ? 'оголошений' : 'таємний'}</span></div>
+              <div className="row">
+                {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), 'Союз оголошено')}>Оголосити</button>}
+                <button className="small danger" onClick={() => act(() => breakAlliance(game, s.a, s.b), 'Союз розірвано')}>Розірвати зараз</button>
+                <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
+                  onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} />зрадити в цей хід</label>
+              </div>
+            </div>
+          ))}
+          {!game.proposals.length && !game.alliances.length && <p className="empty">Союзів поки немає</p>}
+        </section>
+
+        <section className="card">
+          <h3>Журнал</h3>
+          {log.length ? <ul className="log">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">Поки порожньо</p>}
+        </section>
       </aside>
     </div>
   )

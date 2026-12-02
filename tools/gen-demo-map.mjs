@@ -69,7 +69,7 @@ const map = {
 const view = {
   width: COLS * SIZE,
   height: ROWS * SIZE,
-  powers: { P: { name: 'Синя', color: '#4a7bd0' }, Q: { name: 'Червона', color: '#d0584a' } },
+  powers: { P: { name: 'Синя', color: '#4f8fe0' }, Q: { name: 'Червона', color: '#e0605a' } },
   geometry
 }
 writeFileSync(new URL('../maps/demo/map.json', import.meta.url), JSON.stringify(map, null, 2) + '\n')
