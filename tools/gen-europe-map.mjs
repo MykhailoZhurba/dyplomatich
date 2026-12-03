@@ -446,6 +446,7 @@ function labelFit(l, name, px, py, r) {
   const elong = Math.sqrt(l1 / Math.max(l2, 1))
   const MAX_ANG = (40 * Math.PI) / 180
   const ang = elong < 1.4 ? 0 : Math.max(-MAX_ANG, Math.min(MAX_ANG, half))
+  const attempt = (ang) => {
   const ux = Math.cos(ang)
   const uy = Math.sin(ang)
   const run = (sign) => {
@@ -462,9 +463,38 @@ function labelFit(l, name, px, py, r) {
   const len = (a + b) * 0.92
   const shift = (a - b) / 2
   const n = name.length
-  const fs = Math.max(8, Math.min(19, Math.min(r * 1.5, len / (n * 0.62))))
-  const tl = Math.max(n * fs * 0.62, Math.min(len, n * fs * 1.3))
-  return { x: Math.round(px + ux * shift), y: Math.round(py + uy * shift), rot: Math.round((ang * 180) / Math.PI), tl: Math.round(tl), fs: Math.round(fs * 10) / 10 }
+  const cx = px + ux * shift
+  const cy = py + uy * shift
+  // Прямокутник тексту (з відступом від межі) має цілком лежати в провінції
+  const MARGIN = 3
+  const fits = (fs, tl) => {
+    const hh = fs * 0.4 + MARGIN
+    const hw = tl / 2 + MARGIN
+    for (let t = -hw; t <= hw + 0.01; t += 2)
+      for (const v of [-hh, -hh / 2, 0, hh / 2, hh]) {
+        const x = Math.round(cx + ux * t - uy * v)
+        const y = Math.round(cy + uy * t + ux * v)
+        if (x < 0 || y < 0 || x >= W || y >= H || label[y * W + x] !== l) return false
+      }
+    return true
+  }
+  let fs = Math.max(8, Math.min(19, Math.min(r * 1.5, len / (n * 0.62))))
+  let tl = Math.max(n * fs * 0.62, Math.min(len, n * fs * 1.3))
+  while (!fits(fs, tl) && fs > 4) {
+    fs *= 0.94
+    tl *= 0.94
+  }
+  return { x: Math.round(cx), y: Math.round(cy), rot: Math.round((ang * 180) / Math.PI), tl: Math.round(tl), fs: Math.round(fs * 10) / 10 }
+  }
+  // Пробуємо кілька нахилів і беремо той, де підпис найбільший
+  const deg = Math.PI / 180
+  const tries = [ang, 0, -45 * deg, -30 * deg, -15 * deg, 15 * deg, 30 * deg, 45 * deg]
+  let best = null
+  for (const a of tries) {
+    const c = attempt(a)
+    if (!best || c.fs > best.fs + 0.5) best = c
+  }
+  return best
 }
 const inner = Array.from({ length: total }, (_, l) => (area[l] >= 30 ? innerPoint(l) : [0, 0, 0]))
 
