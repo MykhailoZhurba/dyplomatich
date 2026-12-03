@@ -165,6 +165,9 @@ export const SEA = [
   ['azov', 'Азовське море', 37.0, 46.0]
 ]
 
+/** Непрохідні провінції: без сусідів, без ЦС і власника */
+export const IMPASSABLE = ['bern']
+
 /** Зв'язки, яких не видно з геометрії (протоки, мости), для армій */
 export const EXTRA_ARMY_EDGES = [
   ['copenhagen', 'jutland'],
