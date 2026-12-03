@@ -152,10 +152,11 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         const owned = !!ownerColor(p.id)
         return (
           <g key={p.id} pointerEvents="none">
-            <text x={g.label[0]} y={g.label[1] + 2} textAnchor="middle" fontSize={g.fs ?? 15} fontStyle={sea ? 'italic' : 'normal'}
-              letterSpacing={sea ? 2 : 0.5} fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.85 : 0.95}
+            <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={g.fs ?? 15} fontStyle={sea ? 'italic' : 'normal'}
+              transform={g.rot ? `rotate(${g.rot} ${g.label[0]} ${g.label[1]})` : undefined}
+              textLength={g.tl} lengthAdjust="spacing" fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.85 : 0.95}
               style={owned ? { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.35)', strokeWidth: 3 } : undefined}>
-              {sea ? p.name.toUpperCase() : p.name}
+              {p.name.toUpperCase()}
             </text>
             {p.supplyCenter && (
               <g transform={`translate(${g.sc[0]} ${g.sc[1]})`} filter="url(#shadow)">

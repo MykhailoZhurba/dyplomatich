@@ -11,6 +11,9 @@ export interface ProvinceGeometry {
   sc: [number, number]
   /** Розмір підпису: дрібні провінції мають менший шрифт */
   fs?: number
+  /** Поворот підпису в градусах і довжина тексту (textLength) */
+  rot?: number
+  tl?: number
 }
 
 export interface MapView {

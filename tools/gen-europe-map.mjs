@@ -416,6 +416,56 @@ function innerPoint(l) {
   }
   return [x0 - 1 + (bi % w), y0 - 1 + Math.floor(bi / w), best / 3]
 }
+// Підпис у стилі стратегій: вздовж головної осі провінції, великими розрідженими літерами
+const pixelsOf = Array.from({ length: total }, () => [])
+for (let i = 0; i < W * H; i++) if (label[i] >= 0) pixelsOf[label[i]].push(i)
+function labelFit(l, name, px, py, r) {
+  const pts = pixelsOf[l]
+  let mx = 0
+  let my = 0
+  for (const i of pts) {
+    mx += i % W
+    my += Math.floor(i / W)
+  }
+  mx /= pts.length
+  my /= pts.length
+  let sxx = 0
+  let syy = 0
+  let sxy = 0
+  for (const i of pts) {
+    const dx = (i % W) - mx
+    const dy = Math.floor(i / W) - my
+    sxx += dx * dx
+    syy += dy * dy
+    sxy += dx * dy
+  }
+  const half = Math.atan2(2 * sxy, sxx - syy) / 2
+  const root = Math.sqrt(((sxx - syy) / 2) ** 2 + sxy ** 2)
+  const l1 = (sxx + syy) / 2 + root
+  const l2 = (sxx + syy) / 2 - root
+  const elong = Math.sqrt(l1 / Math.max(l2, 1))
+  const MAX_ANG = (40 * Math.PI) / 180
+  const ang = elong < 1.4 ? 0 : Math.max(-MAX_ANG, Math.min(MAX_ANG, half))
+  const ux = Math.cos(ang)
+  const uy = Math.sin(ang)
+  const run = (sign) => {
+    let t = 0
+    for (; t < 400; t++) {
+      const x = Math.round(px + sign * ux * (t + 1))
+      const y = Math.round(py + sign * uy * (t + 1))
+      if (x < 0 || y < 0 || x >= W || y >= H || label[y * W + x] !== l) break
+    }
+    return t
+  }
+  const a = run(1)
+  const b = run(-1)
+  const len = (a + b) * 0.92
+  const shift = (a - b) / 2
+  const n = name.length
+  const fs = Math.max(8, Math.min(19, Math.min(r * 1.5, len / (n * 0.62))))
+  const tl = Math.max(n * fs * 0.62, Math.min(len, n * fs * 1.3))
+  return { x: Math.round(px + ux * shift), y: Math.round(py + uy * shift), rot: Math.round((ang * 180) / Math.PI), tl: Math.round(tl), fs: Math.round(fs * 10) / 10 }
+}
 const inner = Array.from({ length: total }, (_, l) => (area[l] >= 30 ? innerPoint(l) : [0, 0, 0]))
 
 // Вузли флоту: звичайна провінція це один вузол, а з кількома берегами (id/nc, id/sc...) по вузлу на берег
@@ -544,6 +594,7 @@ for (let l = 0; l < total; l++) {
     continue
   }
   const [px, py, r] = inner[l]
+  const lf = labelFit(l, s.name, px, py, r)
   provinces.push({
     id: s.id,
     name: s.name,
@@ -553,10 +604,12 @@ for (let l = 0; l < total; l++) {
   })
   geometry[s.id] = {
     path: pathD(l),
-    label: [px, Math.round(py - Math.min(14, r * 0.6))],
+    label: [lf.x, lf.y],
+    rot: lf.rot,
+    tl: lf.tl,
     unit: [px, Math.round(py + Math.min(8, r * 0.3))],
     sc: [Math.round(px + Math.min(16, r * 0.7)), Math.round(py + Math.min(14, r * 0.6))],
-    fs: Math.max(8, Math.min(15, Math.round((4 * r) / s.name.length)))
+    fs: lf.fs
   }
   if (!sea && s.unit) {
     const list = nodes.get(l) ?? []
