@@ -1,204 +1,26 @@
-// Будує чернетку карти maps/europe/ з даних Natural Earth (суспільне надбання), поділ на провінції наш (tools/europe-seeds.mjs).
-// Запуск: node tools/gen-europe-map.mjs  (сам завантажує Natural Earth 50m у tools/.cache, там він не комітиться)
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+// Будує maps/europe/ з розмітки фото мапи спільноти (tools/data/photo-labels.bin, див. label-photo-map.py).
+// Запуск: python3 tools/label-photo-map.py && node tools/gen-europe-map.mjs
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { URL } from 'node:url'
 import console from 'node:console'
-import { Buffer } from 'node:buffer'
-import { POWERS, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES, IMPASSABLE } from './europe-seeds.mjs'
+import { POWERS, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES, IMPASSABLE, NOT_STRAITS } from './europe-seeds.mjs'
 
-const W = 1700
-const LON = [-13, 46]
-const LAT = [34, 67.5]
-const rad = Math.PI / 180
-
-// Рівнопроміжна проєкція (прямокутна), довготу стискаємо на cos(50°)
-const COS = Math.cos(50 * rad)
-const maxX = (LON[1] - LON[0]) * COS
-const maxY = LAT[1] - LAT[0]
-const S = W / maxX
-const H = Math.ceil(maxY * S)
-const toPx = (lon, lat) => [(lon - LON[0]) * COS * S, (LAT[1] - lat) * S]
-
-// 1. Растр країн
-const SRC = new URL('./.cache/countries.geojson', import.meta.url)
-if (!existsSync(SRC)) {
-  mkdirSync(new URL('./.cache/', import.meta.url), { recursive: true })
-  const url = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson'
-  writeFileSync(SRC, Buffer.from(await (await globalThis.fetch(url)).arrayBuffer()))
-}
-const geo = JSON.parse(readFileSync(SRC, 'utf8'))
-const country = new Int16Array(W * H).fill(-1)
-const countryNames = []
-for (const f of geo.features) {
-  const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []
-  const cid = countryNames.push(f.properties.NAME) - 1
-  for (const poly of polys) {
-    const rings = poly.map((ring) => ring.map(([lo, la]) => toPx(lo, la)))
-    const ys = rings.flat().map((p) => p[1])
-    const xs = rings.flat().map((p) => p[0])
-    if (Math.max(...ys) < 0 || Math.min(...ys) > H || Math.max(...xs) < 0 || Math.min(...xs) > W) continue
-    const y0 = Math.max(0, Math.floor(Math.min(...ys)))
-    const y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)))
-    for (let y = y0; y <= y1; y++) {
-      const cy = y + 0.5
-      const xsCross = []
-      for (const ring of rings) {
-        for (let i = 0; i < ring.length - 1; i++) {
-          const [ax, ay] = ring[i]
-          const [bx, by] = ring[i + 1]
-          if ((ay <= cy && by > cy) || (by <= cy && ay > cy)) xsCross.push(ax + ((cy - ay) / (by - ay)) * (bx - ax))
-        }
-      }
-      xsCross.sort((a, b) => a - b)
-      for (let i = 0; i + 1 < xsCross.length; i += 2) {
-        const xa = Math.max(0, Math.ceil(xsCross[i] - 0.5))
-        const xb = Math.min(W - 1, Math.floor(xsCross[i + 1] - 0.5))
-        for (let x = xa; x <= xb; x++) country[y * W + x] = cid
-      }
-    }
-  }
-}
-// Закриваємо вузькі щілини між країнами (по 1 пікселю)
-for (let pass = 0; pass < 2; pass++) {
-  const snap = country.slice()
-  for (let y = 1; y < H - 1; y++)
-    for (let x = 1; x < W - 1; x++) {
-      const i = y * W + x
-      if (snap[i] !== -1) continue
-      if (snap[i - 1] !== -1 && snap[i + 1] !== -1) country[i] = snap[i - 1]
-      else if (snap[i - W] !== -1 && snap[i + W] !== -1) country[i] = snap[i - W]
-    }
-}
-
-// Допоміжне: зв'язні компоненти (4-зв'язність) за предикатом
-function components(pred) {
-  const comp = new Int32Array(W * H).fill(-1)
-  let n = 0
-  const stack = []
-  for (let s = 0; s < W * H; s++) {
-    if (comp[s] !== -1 || !pred(s)) continue
-    comp[s] = n
-    stack.push(s)
-    while (stack.length) {
-      const i = stack.pop()
-      const x = i % W
-      const nb = [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < W * (H - 1) ? i + W : -1]
-      for (const j of nb) {
-        if (j >= 0 && comp[j] === -1 && pred(j)) {
-          comp[j] = n
-          stack.push(j)
-        }
-      }
-    }
-    n++
-  }
-  return comp
-}
-
-const at = ([lon, lat]) => {
-  const [x, y] = toPx(lon, lat)
-  return [Math.round(x), Math.round(y)]
-}
+const meta = JSON.parse(readFileSync(new URL('./data/photo-labels.json', import.meta.url), 'utf8'))
+const photo = JSON.parse(readFileSync(new URL('./data/photo-seeds.json', import.meta.url), 'utf8'))
+const W = meta.width
+const H = meta.height
+const SC = meta.scale
+const raw = readFileSync(new URL('./data/photo-labels.bin', import.meta.url))
+const u16 = new Uint16Array(raw.buffer, raw.byteOffset, W * H)
+const label = new Int16Array(W * H)
+for (let i = 0; i < W * H; i++) label[i] = u16[i] === 0xffff ? -1 : u16[i]
 const warn = []
-let isLand = (i) => country[i] >= 0
-let landComp = components(isLand)
-
-// 2. Опорні точки суходолу
-const seeds = LAND.map(([id, name, lon, lat, sc, owner, unit, coast]) => {
-  const [x, y] = at([lon, lat])
-  const i = y * W + x
-  if (x < 0 || y < 0 || x >= W || y >= H || !isLand(i)) {
-    warn.push(`опорна точка ${id} не на суходолі (${lon}, ${lat})`)
-    return null
-  }
-  return { id, name, x, y, sc: !!sc, owner, unit, coast, country: country[i], comp: landComp[i] }
-}).filter(Boolean)
-
-// Суходіл без опорних точок у своїй компоненті зникає (дрібні острови)
-const compHasSeed = new Set(seeds.map((s) => s.comp))
-const landLabel = new Int16Array(W * H).fill(-1)
-const water = new Uint8Array(W * H)
-for (let i = 0; i < W * H; i++) {
-  if (country[i] === -2) continue
-  if (country[i] === -1) {
-    water[i] = 1
-    continue
-  }
-  if (!compHasSeed.has(landComp[i])) {
-    water[i] = 1
-    continue
-  }
-  const cands = seeds.map((s, k) => [s, k]).filter(([s]) => s.comp === landComp[i])
-  const same = cands.filter(([s]) => s.country === country[i])
-  const pool = same.length ? same : cands
-  const x = i % W
-  const y = (i - x) / W
-  let best = 0
-  let bd = Infinity
-  for (const [s, k] of pool) {
-    const d = (s.x - x) ** 2 + (s.y - y) ** 2
-    if (d < bd) {
-      bd = d
-      best = k
-    }
-  }
-  landLabel[i] = best
-}
-
-// 3. Моря: найближча морська точка в межах тієї ж водної компоненти
-const waterComp = components((i) => water[i] === 1)
-const seas = SEA.map(([id, name, lon, lat]) => {
-  const [x, y] = at([lon, lat])
-  const i = y * W + x
-  if (!water[i]) {
-    warn.push(`морська точка ${id} не у воді (${lon}, ${lat})`)
-    return null
-  }
-  return { id, name, x, y, comp: waterComp[i] }
-}).filter(Boolean)
-const label = new Int16Array(W * H).fill(-1)
+const seeds = photo.land.map(([id, name, x, y, sc, owner, unit, coast]) => ({ id, name, x: x * SC, y: y * SC, sc: !!sc, owner, unit, coast }))
+const seas = photo.sea.map(([id, name, x, y]) => ({ id, name, x: x * SC, y: y * SC }))
 const NL = seeds.length
-for (let i = 0; i < W * H; i++) {
-  if (!water[i]) {
-    label[i] = landLabel[i]
-    continue
-  }
-  const x = i % W
-  const y = (i - x) / W
-  let best = -1
-  let bd = Infinity
-  for (let k = 0; k < seas.length; k++) {
-    const s = seas[k]
-    if (s.comp !== waterComp[i]) continue
-    const d = (s.x - x) ** 2 + (s.y - y) ** 2
-    if (d < bd) {
-      bd = d
-      best = k
-    }
-  }
-  if (best >= 0) label[i] = NL + best
-}
-// Вода без моря (озера, Каспій) стає частиною сусіднього суходолу
-{
-  let frontier = []
-  for (let i = 0; i < W * H; i++) if (label[i] === -1 && country[i] !== -2) frontier.push(i)
-  for (let guard = 0; guard < 400 && frontier.length; guard++) {
-    const next = []
-    const assign = []
-    for (const i of frontier) {
-      const x = i % W
-      const nb = [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < W * (H - 1) ? i + W : -1]
-      const l = nb.map((j) => (j >= 0 ? label[j] : -1)).find((v) => v >= 0 && v < NL)
-      if (l !== undefined) assign.push([i, l])
-      else next.push(i)
-    }
-    for (const [i, l] of assign) label[i] = l
-    frontier = next
-  }
-}
+const total = NL + seas.length
 
 // 4. Дрібні шматки провінцій відходять до сусіда (напр. Калінінград)
-const total = NL + seas.length
 function fixPieces() {
   for (let l = 0; l < total; l++) {
     const pieces = new Map()
@@ -562,6 +384,7 @@ for (const [k, c] of strait) {
   if (c < 6) continue
   const a = Math.floor(k / 1000)
   const b = k % 1000
+  if (NOT_STRAITS.includes(`${idOf(a)}–${idOf(b)}`) || NOT_STRAITS.includes(`${idOf(b)}–${idOf(a)}`)) continue
   armyEdges.push([idOf(a), idOf(b)])
   straits.push(`${idOf(a)}–${idOf(b)}`)
 }
@@ -696,7 +519,7 @@ writeFileSync(new URL('../maps/europe/view.json', import.meta.url), viewText)
     }
     comps.push(c)
   }
-  console.log('морські компоненти:', comps.map((c) => c.length > 4 ? `${c.length} морів` : c.join('+')).join(' | '))
+  console.log('морські компоненти:', comps.map((c) => c.join('+')).join(' | '))
 }
 const sc = provinces.filter((p) => p.supplyCenter).length
 console.log(`карта ${W}x${H}: провінцій ${provinces.length} (суходіл ${seeds.length}, моря ${seas.length}), ЦС ${sc}, юнітів ${startUnits.length}`)

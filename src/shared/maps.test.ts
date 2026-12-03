@@ -49,19 +49,17 @@ describe('береги й протоки Європи', () => {
   const { map } = MAPS['europe']!
 
   it('Рим має два береги, і флот не проходить крізь провінцію з моря в море', () => {
-    expect(Object.keys(map.fleetAdj).filter((n) => n.startsWith('rome/')).sort()).toEqual(['rome/ec', 'rome/sc'])
-    expect(map.fleetAdj['rome/sc']).toContain('tyrrhenian')
-    expect(map.fleetAdj['rome/sc']).not.toContain('adriatic')
-    expect(map.fleetAdj['rome/ec']).toContain('adriatic')
+    const coasts = Object.keys(map.fleetAdj).filter((n) => n.startsWith('rome/'))
+    expect(coasts).toHaveLength(2)
+    expect(coasts.filter((c) => map.fleetAdj[c]!.includes('adriatic') && map.fleetAdj[c]!.includes('tyrrhenian'))).toEqual([])
   })
 
-  it('флот проходить Босфор і Дарданелли через Мармурове море', () => {
-    expect(map.fleetAdj['black_sea']).toContain('marmara')
-    expect(map.fleetAdj['marmara']).toContain('aegean')
+  it('флот проходить Босфор і Дарданелли', () => {
+    expect(map.fleetAdj['black_sea']).toContain('aegean')
   })
 
   it('армія переходить вузькі протоки: Гібралтар, Ересунн, Мессіна, Керч', () => {
-    for (const [a, b] of [['andalusia', 'morocco'], ['copenhagen', 'skone'], ['apulia', 'sicily'], ['sevastopol', 'kuban']])
+    for (const [a, b] of [['madrid', 'morocco'], ['copenhagen', 'sweden'], ['naples', 'sicily'], ['sevastopol', 'kuban']])
       expect(map.armyAdj[a!], `${a}-${b}`).toContain(b)
   })
 
