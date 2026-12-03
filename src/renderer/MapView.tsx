@@ -152,7 +152,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         const owned = !!ownerColor(p.id)
         return (
           <g key={p.id} pointerEvents="none">
-            <text x={g.label[0]} y={g.label[1] + 2} textAnchor="middle" fontSize={sea ? 15 : 15} fontStyle={sea ? 'italic' : 'normal'}
+            <text x={g.label[0]} y={g.label[1] + 2} textAnchor="middle" fontSize={g.fs ?? 15} fontStyle={sea ? 'italic' : 'normal'}
               letterSpacing={sea ? 2 : 0.5} fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.85 : 0.95}
               style={owned ? { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.35)', strokeWidth: 3 } : undefined}>
               {sea ? p.name.toUpperCase() : p.name}

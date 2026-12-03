@@ -4,42 +4,20 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { URL } from 'node:url'
 import console from 'node:console'
 import { Buffer } from 'node:buffer'
-import { POWERS, LAND, SEA, EXTRA_ARMY_EDGES } from './europe-seeds.mjs'
+import { POWERS, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES } from './europe-seeds.mjs'
 
 const W = 1700
 const LON = [-13, 46]
-const LAT = [29, 71]
+const LAT = [34, 67.5]
 const rad = Math.PI / 180
 
-// Конічна конформна проєкція Ламберта
-const P1 = 40 * rad
-const P2 = 60 * rad
-const N = Math.log(Math.cos(P1) / Math.cos(P2)) / Math.log(Math.tan(Math.PI / 4 + P2 / 2) / Math.tan(Math.PI / 4 + P1 / 2))
-const F = (Math.cos(P1) * Math.tan(Math.PI / 4 + P1 / 2) ** N) / N
-const rho = (lat) => F / Math.tan(Math.PI / 4 + (lat * rad) / 2) ** N
-const RHO0 = rho(52)
-const proj = (lon, lat) => {
-  const r = rho(lat)
-  const t = N * (lon - 15) * rad
-  return [r * Math.sin(t), RHO0 - r * Math.cos(t)]
-}
-// Межі полотна за периметром прямокутника в градусах
-const per = []
-for (let i = 0; i <= 60; i++) {
-  const lo = LON[0] + ((LON[1] - LON[0]) * i) / 60
-  const la = LAT[0] + ((LAT[1] - LAT[0]) * i) / 60
-  per.push(proj(lo, LAT[0]), proj(lo, LAT[1]), proj(LON[0], la), proj(LON[1], la))
-}
-const minX = Math.min(...per.map((p) => p[0]))
-const maxX = Math.max(...per.map((p) => p[0]))
-const minY = Math.min(...per.map((p) => p[1]))
-const maxY = Math.max(...per.map((p) => p[1]))
-const S = W / (maxX - minX)
-const H = Math.ceil((maxY - minY) * S)
-const toPx = (lon, lat) => {
-  const [x, y] = proj(lon, lat)
-  return [(x - minX) * S, (maxY - y) * S]
-}
+// Рівнопроміжна проєкція (прямокутна), довготу стискаємо на cos(50°)
+const COS = Math.cos(50 * rad)
+const maxX = (LON[1] - LON[0]) * COS
+const maxY = LAT[1] - LAT[0]
+const S = W / maxX
+const H = Math.ceil(maxY * S)
+const toPx = (lon, lat) => [(lon - LON[0]) * COS * S, (LAT[1] - lat) * S]
 
 // 1. Растр країн
 const SRC = new URL('./.cache/countries.geojson', import.meta.url)
@@ -92,20 +70,6 @@ for (let pass = 0; pass < 2; pass++) {
     }
 }
 
-// Усе поза прямокутником у градусах (кути проєкції) вилучаємо з карти
-const fromPx = (px, py) => {
-  const x = px / S + minX
-  const y = maxY - py / S
-  const d = RHO0 - y
-  const r = Math.sign(N) * Math.hypot(x, d)
-  return [15 + Math.atan2(x, d) / N / rad, (2 * Math.atan((F / r) ** (1 / N)) - Math.PI / 2) / rad]
-}
-for (let y = 0; y < H; y++)
-  for (let x = 0; x < W; x++) {
-    const [lo, la] = fromPx(x + 0.5, y + 0.5)
-    if (lo < LON[0] || lo > LON[1] || la < LAT[0] || la > LAT[1]) country[y * W + x] = -2
-  }
-
 // Допоміжне: зв'язні компоненти (4-зв'язність) за предикатом
 function components(pred) {
   const comp = new Int32Array(W * H).fill(-1)
@@ -140,14 +104,14 @@ let isLand = (i) => country[i] >= 0
 let landComp = components(isLand)
 
 // 2. Опорні точки суходолу
-const seeds = LAND.map(([id, name, lon, lat, sc, owner, unit]) => {
+const seeds = LAND.map(([id, name, lon, lat, sc, owner, unit, coast]) => {
   const [x, y] = at([lon, lat])
   const i = y * W + x
   if (x < 0 || y < 0 || x >= W || y >= H || !isLand(i)) {
     warn.push(`опорна точка ${id} не на суходолі (${lon}, ${lat})`)
     return null
   }
-  return { id, name, x, y, sc: !!sc, owner, unit, country: country[i], comp: landComp[i] }
+  return { id, name, x, y, sc: !!sc, owner, unit, coast, country: country[i], comp: landComp[i] }
 }).filter(Boolean)
 
 // Суходіл без опорних точок у своїй компоненті зникає (дрібні острови)
@@ -290,126 +254,123 @@ for (let y = 0; y < H; y++)
     if (x + 1 < W) bump(label[i], label[i + 1])
     if (y + 1 < H) bump(label[i], label[i + W])
   }
+const cnt = (a, b) => counts.get(a < b ? a * 1000 + b : b * 1000 + a) ?? 0
 const isSea = (l) => l >= NL
 const idOf = (l) => (isSea(l) ? seas[l - NL].id : seeds[l].id)
 const area = new Int32Array(total)
 for (let i = 0; i < W * H; i++) if (label[i] >= 0) area[label[i]]++
-const coastal = new Set()
-for (const [k, c] of counts) {
-  const a = Math.floor(k / 1000)
-  const b = k % 1000
-  if (c >= 3 && isSea(a) !== isSea(b)) coastal.add(isSea(a) ? b : a)
-}
-const armyEdges = []
-const fleetEdges = []
-const seaNb = new Map()
-for (const [k, c] of counts) {
-  const a = Math.floor(k / 1000)
-  const b = k % 1000
-  if (!isSea(a) && !isSea(b) && c >= 4) armyEdges.push([idOf(a), idOf(b)])
-  if (isSea(a) && isSea(b) && c >= 6) fleetEdges.push([idOf(a), idOf(b)])
-  if (isSea(a) !== isSea(b) && c >= 3) {
-    const [land, sea] = isSea(a) ? [b, a] : [a, b]
-    fleetEdges.push([idOf(land), idOf(sea)])
-    seaNb.set(land, [...(seaNb.get(land) ?? []), sea])
-  }
-}
-for (const [k, c] of counts) {
-  const a = Math.floor(k / 1000)
-  const b = k % 1000
-  if (isSea(a) || isSea(b) || c < 4) continue
-  const sa = seaNb.get(a) ?? []
-  const sb = seaNb.get(b) ?? []
-  if (sa.some((s) => sb.includes(s))) fleetEdges.push([idOf(a), idOf(b)])
-}
-const idToLabel = new Map([...seeds.map((s, k) => [s.id, k]), ...seas.map((s, k) => [s.id, NL + k])])
-for (const [a, b] of EXTRA_ARMY_EDGES) if (idToLabel.has(a) && idToLabel.has(b)) armyEdges.push([a, b])
 
-// 6. Контури: ребра пікселів, у цикли, спрощення Дугласа-Пекера
-function tracePaths() {
-  const edges = Array.from({ length: total }, () => new Map())
-  const add = (l, ax, ay, bx, by) => {
-    const m = edges[l]
+// 6. Контури: ребра пікселів (із міткою сусіда по той бік) у цикли
+const edgesBy = Array.from({ length: total }, () => new Map())
+{
+  const add = (l, ax, ay, bx, by, nb) => {
+    const m = edgesBy[l]
     const key = ay * (W + 1) + ax
     const arr = m.get(key)
-    if (arr) arr.push([bx, by])
-    else m.set(key, [[bx, by]])
+    if (arr) arr.push([bx, by, nb])
+    else m.set(key, [[bx, by, nb]])
   }
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const l = label[y * W + x]
       if (l < 0) continue
-      if (y === 0 || label[(y - 1) * W + x] !== l) add(l, x, y, x + 1, y)
-      if (x === W - 1 || label[y * W + x + 1] !== l) add(l, x + 1, y, x + 1, y + 1)
-      if (y === H - 1 || label[(y + 1) * W + x] !== l) add(l, x + 1, y + 1, x, y + 1)
-      if (x === 0 || label[y * W + x - 1] !== l) add(l, x, y + 1, x, y)
+      const up = y === 0 ? -1 : label[(y - 1) * W + x]
+      const right = x === W - 1 ? -1 : label[y * W + x + 1]
+      const down = y === H - 1 ? -1 : label[(y + 1) * W + x]
+      const left = x === 0 ? -1 : label[y * W + x - 1]
+      if (up !== l) add(l, x, y, x + 1, y, up)
+      if (right !== l) add(l, x + 1, y, x + 1, y + 1, right)
+      if (down !== l) add(l, x + 1, y + 1, x, y + 1, down)
+      if (left !== l) add(l, x, y + 1, x, y, left)
     }
-  const paths = []
-  for (let l = 0; l < total; l++) {
-    const m = edges[l]
-    const loops = []
-    for (const [key0] of m) {
-      while (m.get(key0)?.length) {
-        const x0 = key0 % (W + 1)
-        const y0 = (key0 - x0) / (W + 1)
-        const pts = [[x0, y0]]
-        let [cx, cy] = [x0, y0]
-        for (;;) {
-          const k = cy * (W + 1) + cx
-          const outs = m.get(k)
-          if (!outs || !outs.length) break
-          const nxt = outs.pop()
-          cx = nxt[0]
-          cy = nxt[1]
-          if (cx === x0 && cy === y0) break
-          pts.push([cx, cy])
-        }
-        loops.push(pts)
+}
+const loopsRaw = edgesBy.map((m) => {
+  const loops = []
+  for (const [key0] of m) {
+    while (m.get(key0)?.length) {
+      const x0 = key0 % (W + 1)
+      const y0 = (key0 - x0) / (W + 1)
+      const pts = []
+      const nbs = []
+      let cx = x0
+      let cy = y0
+      for (;;) {
+        const outs = m.get(cy * (W + 1) + cx)
+        if (!outs || !outs.length) break
+        const [nx, ny, nb] = outs.pop()
+        pts.push([cx, cy])
+        nbs.push(nb)
+        cx = nx
+        cy = ny
+        if (cx === x0 && cy === y0) break
       }
-    }
-    paths.push(loops.map(simplifyLoop).filter((p) => p.length >= 3))
-  }
-  return paths
-}
-function dp(pts, eps) {
-  if (pts.length < 3) return pts
-  const [ax, ay] = pts[0]
-  const [bx, by] = pts[pts.length - 1]
-  const dx = bx - ax
-  const dy = by - ay
-  const len = Math.hypot(dx, dy) || 1
-  let mi = 0
-  let md = 0
-  for (let i = 1; i < pts.length - 1; i++) {
-    const d = Math.abs(dy * (pts[i][0] - ax) - dx * (pts[i][1] - ay)) / len
-    if (d > md) {
-      md = d
-      mi = i
+      loops.push({ pts, nbs })
     }
   }
-  if (md <= eps) return [pts[0], pts[pts.length - 1]]
-  return [...dp(pts.slice(0, mi + 1), eps).slice(0, -1), ...dp(pts.slice(mi), eps)]
-}
-function simplifyLoop(pts) {
-  if (pts.length < 8) return pts
-  // Ділимо цикл у двох найвіддаленіших точках
-  let j = 0
-  let md = 0
-  for (let i = 1; i < pts.length; i++) {
-    const d = (pts[i][0] - pts[0][0]) ** 2 + (pts[i][1] - pts[0][1]) ** 2
-    if (d > md) {
-      md = d
-      j = i
-    }
-  }
-  const a = dp(pts.slice(0, j + 1), 1.2)
-  const b = dp([...pts.slice(j), pts[0]], 1.2)
-  return [...a.slice(0, -1), ...b.slice(0, -1)]
-}
-const loopsByLabel = tracePaths()
-const pathD = (loops) => loops.map((p) => 'M' + p.map(([x, y]) => `${x} ${y}`).join('L') + 'Z').join('')
+  return loops
+})
 
-// 7. Точка в середині провінції (найдальша від краю)
+// 7. Берега: ділянки узбережжя провінції, відокремлені сушею, і які з них межують із різними морями
+const GAP = 18
+const MIN_ARC = 10
+function coastsOf(l) {
+  const loops = loopsRaw[l]
+  if (!loops.length) return []
+  const main = loops.reduce((a, b) => (b.nbs.length > a.nbs.length ? b : a))
+  const n = main.nbs.length
+  const sea = main.nbs.map((v) => v >= NL)
+  let start = sea.indexOf(false)
+  if (start < 0) start = 0
+  const runs = []
+  let cur = null
+  let gap = 0
+  let lead = -1
+  for (let k = 0; k < n; k++) {
+    const i = (start + k) % n
+    if (!sea[i]) {
+      gap++
+      continue
+    }
+    if (lead < 0) lead = gap
+    if (cur && gap < GAP) cur.idx.push(i)
+    else {
+      cur = { idx: [i] }
+      runs.push(cur)
+    }
+    gap = 0
+  }
+  if (runs.length > 1 && lead + gap < GAP) {
+    const last = runs.pop()
+    runs[0].idx.push(...last.idx)
+  }
+  const arcs = runs
+    .filter((r) => r.idx.length >= MIN_ARC)
+    .map((r) => {
+      const seasHere = new Map()
+      let sx = 0
+      let sy = 0
+      for (const i of r.idx) {
+        seasHere.set(main.nbs[i], (seasHere.get(main.nbs[i]) ?? 0) + 1)
+        sx += main.pts[i][0]
+        sy += main.pts[i][1]
+      }
+      return { seas: new Set([...seasHere].filter(([, c]) => c >= 3).map(([k]) => k)), sx, sy, n: r.idx.length }
+    })
+  // Ділянки з однаковим морем це один берег
+  const groups = []
+  for (const a of arcs) {
+    const g = groups.find((x) => [...a.seas].some((v) => x.seas.has(v)))
+    if (g) {
+      for (const v of a.seas) g.seas.add(v)
+      g.sx += a.sx
+      g.sy += a.sy
+      g.n += a.n
+    } else groups.push({ seas: new Set(a.seas), sx: a.sx, sy: a.sy, n: a.n })
+  }
+  return groups.map((g) => ({ seas: g.seas, mid: [g.sx / g.n, g.sy / g.n] }))
+}
+
+// 8. Точка в середині провінції (найдальша від краю)
 function innerPoint(l) {
   let x0 = W
   let y0 = H
@@ -455,8 +416,123 @@ function innerPoint(l) {
   }
   return [x0 - 1 + (bi % w), y0 - 1 + Math.floor(bi / w), best / 3]
 }
+const inner = Array.from({ length: total }, (_, l) => (area[l] >= 30 ? innerPoint(l) : [0, 0, 0]))
 
-// 8. Вихідні файли
+// Вузли флоту: звичайна провінція це один вузол, а з кількома берегами (id/nc, id/sc...) по вузлу на берег
+const nodes = new Map()
+for (let l = 0; l < NL; l++) {
+  if (area[l] < 30) continue
+  const seaSet = new Set()
+  for (let o = NL; o < total; o++) if (cnt(l, o) >= 3) seaSet.add(o)
+  if (!seaSet.size) continue
+  const coasts = coastsOf(l)
+  if (coasts.length < 2) {
+    nodes.set(l, [{ node: idOf(l), seas: seaSet }])
+    continue
+  }
+  const used = new Map()
+  const list = coasts.map((c) => {
+    const dx = c.mid[0] - inner[l][0]
+    const dy = c.mid[1] - inner[l][1]
+    const base = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ec' : 'wc') : dy > 0 ? 'sc' : 'nc'
+    const k = (used.get(base) ?? 0) + 1
+    used.set(base, k)
+    return { node: `${idOf(l)}/${k > 1 ? base[0] + k + 'c' : base}`, seas: new Set([...c.seas].filter((v) => seaSet.has(v))) }
+  })
+  nodes.set(l, list)
+  console.log(`розділені береги ${idOf(l)}: ${list.map((c) => `${c.node} (${[...c.seas].map(idOf).join(', ')})`).join(' | ')}`)
+}
+
+const armyEdges = []
+const fleetEdges = []
+for (const [k, c] of counts) {
+  const a = Math.floor(k / 1000)
+  const b = k % 1000
+  if (!isSea(a) && !isSea(b) && c >= 4) {
+    armyEdges.push([idOf(a), idOf(b)])
+    for (const na of nodes.get(a) ?? [])
+      for (const nb of nodes.get(b) ?? []) if ([...na.seas].some((v) => nb.seas.has(v))) fleetEdges.push([na.node, nb.node])
+  }
+  if (isSea(a) && isSea(b) && c >= 6) fleetEdges.push([idOf(a), idOf(b)])
+}
+for (const list of nodes.values()) for (const n of list) for (const sea of n.seas) fleetEdges.push([n.node, idOf(sea)])
+const coastal = new Set(nodes.keys())
+
+// Протоки: суходіл через вузьку воду (до ~7 пікселів) стає суміжним для армій
+const SPAN = 7
+const strait = new Map()
+for (let y = SPAN; y < H - SPAN; y += 2)
+  for (let x = SPAN; x < W - SPAN; x += 2) {
+    const i = y * W + x
+    const l = label[i]
+    if (l < 0 || l >= NL) continue
+    if (!(label[i - 1] >= NL || label[i + 1] >= NL || label[i - W] >= NL || label[i + W] >= NL)) continue
+    for (let dy = -SPAN; dy <= SPAN; dy++)
+      for (let dx = -SPAN; dx <= SPAN; dx++) {
+        const o = label[(y + dy) * W + x + dx]
+        if (o < 0 || o >= NL || o === l || cnt(l, o) >= 4) continue
+        const n = Math.max(Math.abs(dx), Math.abs(dy))
+        let ok = n > 1
+        for (let t = 1; t < n && ok; t++) if (label[(y + Math.round((dy * t) / n)) * W + x + Math.round((dx * t) / n)] < NL) ok = false
+        if (ok) strait.set(l < o ? l * 1000 + o : o * 1000 + l, (strait.get(l < o ? l * 1000 + o : o * 1000 + l) ?? 0) + 1)
+      }
+  }
+const straits = []
+for (const [k, c] of strait) {
+  if (c < 6) continue
+  const a = Math.floor(k / 1000)
+  const b = k % 1000
+  armyEdges.push([idOf(a), idOf(b)])
+  straits.push(`${idOf(a)}–${idOf(b)}`)
+}
+console.log('протоки (армія):', straits.join(', ') || 'немає')
+const idToLabel = new Map([...seeds.map((s, k) => [s.id, k]), ...seas.map((s, k) => [s.id, NL + k])])
+for (const [a, b] of EXTRA_ARMY_EDGES) if (idToLabel.has(a) && idToLabel.has(b)) armyEdges.push([a, b])
+for (const [a, b] of EXTRA_FLEET_EDGES) if (idToLabel.has(a) && idToLabel.has(b)) fleetEdges.push([a, b])
+
+// 9. Спрощення контурів (Дуглас-Пекер)
+function dp(pts, eps) {
+  if (pts.length < 3) return pts
+  const [ax, ay] = pts[0]
+  const [bx, by] = pts[pts.length - 1]
+  const dx = bx - ax
+  const dy = by - ay
+  const len = Math.hypot(dx, dy) || 1
+  let mi = 0
+  let md = 0
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = Math.abs(dy * (pts[i][0] - ax) - dx * (pts[i][1] - ay)) / len
+    if (d > md) {
+      md = d
+      mi = i
+    }
+  }
+  if (md <= eps) return [pts[0], pts[pts.length - 1]]
+  return [...dp(pts.slice(0, mi + 1), eps).slice(0, -1), ...dp(pts.slice(mi), eps)]
+}
+function simplifyLoop(pts) {
+  if (pts.length < 8) return pts
+  let j = 0
+  let md = 0
+  for (let i = 1; i < pts.length; i++) {
+    const d = (pts[i][0] - pts[0][0]) ** 2 + (pts[i][1] - pts[0][1]) ** 2
+    if (d > md) {
+      md = d
+      j = i
+    }
+  }
+  const a = dp(pts.slice(0, j + 1), 1.2)
+  const b = dp([...pts.slice(j), pts[0]], 1.2)
+  return [...a.slice(0, -1), ...b.slice(0, -1)]
+}
+const pathD = (l) =>
+  loopsRaw[l]
+    .map((lp) => simplifyLoop(lp.pts))
+    .filter((p) => p.length >= 3)
+    .map((p) => 'M' + p.map(([x, y]) => `${x} ${y}`).join('L') + 'Z')
+    .join('')
+
+// 10. Вихідні файли
 const provinces = []
 const geometry = {}
 const startUnits = []
@@ -467,7 +543,7 @@ for (let l = 0; l < total; l++) {
     warn.push(`${s.id}: замала (${area[l]} пікселів), пропущено`)
     continue
   }
-  const [px, py, r] = innerPoint(l)
+  const [px, py, r] = inner[l]
   provinces.push({
     id: s.id,
     name: s.name,
@@ -476,17 +552,24 @@ for (let l = 0; l < total; l++) {
     ...(!sea && s.owner ? { initialOwner: s.owner } : {})
   })
   geometry[s.id] = {
-    path: pathD(loopsByLabel[l]),
+    path: pathD(l),
     label: [px, Math.round(py - Math.min(14, r * 0.6))],
     unit: [px, Math.round(py + Math.min(8, r * 0.3))],
-    sc: [Math.round(px + Math.min(16, r * 0.7)), Math.round(py + Math.min(14, r * 0.6))]
+    sc: [Math.round(px + Math.min(16, r * 0.7)), Math.round(py + Math.min(14, r * 0.6))],
+    fs: Math.max(8, Math.min(15, Math.round((4 * r) / s.name.length)))
   }
-  if (!sea && s.unit) startUnits.push({ owner: s.owner, type: s.unit, at: s.id })
+  if (!sea && s.unit) {
+    const list = nodes.get(l) ?? []
+    if (s.unit === 'fleet' && list.length > 1 && !s.coast) warn.push(`${s.id}: флот на старті в провінції з кількома берегами, взято ${list[0].node}`)
+    const wanted = s.coast ? list.find((c) => [...c.seas].some((v) => idOf(v) === s.coast)) : undefined
+    startUnits.push({ owner: s.owner, type: s.unit, at: s.unit === 'fleet' ? (wanted ?? list[0])?.node ?? s.id : s.id })
+  }
 }
 const known = new Set(provinces.map((p) => p.id))
+const provOf = (n) => n.split('/')[0]
 const uniq = (es) => {
   const seen = new Set()
-  return es.filter(([a, b]) => known.has(a) && known.has(b) && !seen.has(a + '|' + b) && !seen.has(b + '|' + a) && seen.add(a + '|' + b))
+  return es.filter(([a, b]) => known.has(provOf(a)) && known.has(provOf(b)) && !seen.has(a + '|' + b) && !seen.has(b + '|' + a) && seen.add(a + '|' + b))
 }
 const fleetFiltered = uniq(fleetEdges)
 const map = {
@@ -504,9 +587,36 @@ const viewText =
   Object.entries(geometry).map(([k, v]) => JSON.stringify(k) + ':' + JSON.stringify(v)).join(',\n') + '\n}\n}\n'
 writeFileSync(new URL('../maps/europe/view.json', import.meta.url), viewText)
 
+{
+  const seaIds = provinces.filter((p) => p.type === 'water').map((p) => p.id)
+  const adj = new Map(seaIds.map((id) => [id, new Set()]))
+  for (const [a, b] of fleetFiltered) if (adj.has(a) && adj.has(b)) {
+      adj.get(a).add(b)
+      adj.get(b).add(a)
+    }
+  const seen = new Set()
+  const comps = []
+  for (const id of seaIds) {
+    if (seen.has(id)) continue
+    const st = [id]
+    const c = []
+    seen.add(id)
+    while (st.length) {
+      const v = st.pop()
+      c.push(v)
+      for (const w of adj.get(v)) {
+        if (seen.has(w)) continue
+        seen.add(w)
+        st.push(w)
+      }
+    }
+    comps.push(c)
+  }
+  console.log('морські компоненти:', comps.map((c) => c.length > 4 ? `${c.length} морів` : c.join('+')).join(' | '))
+}
 const sc = provinces.filter((p) => p.supplyCenter).length
 console.log(`карта ${W}x${H}: провінцій ${provinces.length} (суходіл ${seeds.length}, моря ${seas.length}), ЦС ${sc}, юнітів ${startUnits.length}`)
 console.log(`ребра: армія ${map.armyEdges.length}, флот ${fleetFiltered.length}`)
-const lonely = provinces.filter((p) => !map.armyEdges.some((e) => e.includes(p.id)) && !fleetFiltered.some((e) => e.includes(p.id)))
+const lonely = provinces.filter((p) => !map.armyEdges.some((e) => e.includes(p.id)) && !fleetFiltered.some((e) => e.some((n) => provOf(n) === p.id)))
 console.log('без сусідів:', lonely.map((p) => p.id).join(', ') || 'немає')
 for (const w of warn) console.log('УВАГА:', w)

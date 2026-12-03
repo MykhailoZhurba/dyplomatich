@@ -9,6 +9,8 @@ export interface ProvinceGeometry {
   label: [number, number]
   unit: [number, number]
   sc: [number, number]
+  /** Розмір підпису: дрібні провінції мають менший шрифт */
+  fs?: number
 }
 
 export interface MapView {
