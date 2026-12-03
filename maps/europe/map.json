@@ -405,22 +405,19 @@
    "id": "warsaw",
    "name": "Мазовія",
    "type": "land",
-   "supplyCenter": true,
-   "initialOwner": "RUS"
+   "supplyCenter": true
   },
   {
    "id": "krakow",
    "name": "Малопольща",
    "type": "land",
-   "supplyCenter": false,
-   "initialOwner": "RUS"
+   "supplyCenter": false
   },
   {
    "id": "gdansk",
    "name": "Пруссія",
    "type": "coast",
-   "supplyCenter": false,
-   "initialOwner": "RUS"
+   "supplyCenter": false
   },
   {
    "id": "lithuania",
@@ -480,8 +477,7 @@
    "id": "sevastopol",
    "name": "Крим",
    "type": "coast",
-   "supplyCenter": true,
-   "initialOwner": "RUS"
+   "supplyCenter": true
   },
   {
    "id": "moldova",
@@ -521,7 +517,7 @@
    "id": "voronezh",
    "name": "Чорноземʼя",
    "type": "land",
-   "supplyCenter": false,
+   "supplyCenter": true,
    "initialOwner": "RUS"
   },
   {
@@ -570,7 +566,7 @@
    "id": "kuban",
    "name": "Кубань",
    "type": "coast",
-   "supplyCenter": false,
+   "supplyCenter": true,
    "initialOwner": "RUS"
   },
   {
@@ -2742,22 +2738,22 @@
   {
    "owner": "RUS",
    "type": "army",
-   "at": "warsaw"
-  },
-  {
-   "owner": "RUS",
-   "type": "fleet",
-   "at": "sevastopol"
-  },
-  {
-   "owner": "RUS",
-   "type": "army",
    "at": "moscow"
   },
   {
    "owner": "RUS",
    "type": "fleet",
    "at": "petersburg"
+  },
+  {
+   "owner": "RUS",
+   "type": "army",
+   "at": "voronezh"
+  },
+  {
+   "owner": "RUS",
+   "type": "fleet",
+   "at": "kuban"
   },
   {
    "owner": "OTT",
