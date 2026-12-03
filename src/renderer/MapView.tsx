@@ -125,14 +125,14 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             <path d={g.path} fill={p.impassable ? IMPASSABLE : NEUTRAL} />
             {c && <path d={g.path} fill={c} fillOpacity={0.78} />}
             <path d={g.path} fill="url(#paper)" />
-            <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />
+            <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.85} strokeWidth={3} strokeLinejoin="round" />
           </g>
         )
       })}
       {/* Межі морських зон */}
       {provinces.filter((p) => p.type === 'water').map((p) => {
         const g = view.geometry[p.id]
-        return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
+        return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.75} strokeWidth={2.5} strokeDasharray="10 6" strokeLinejoin="round" /> : null
       })}
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
 
