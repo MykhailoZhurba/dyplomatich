@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
-import { buildMap, type Build, type GameMap, type MapDef, type Order, type PowerId, type RetreatChoice } from '../core'
-import mapDef from '../../maps/demo/map.json'
+import type { Build, GameMap, Order, PowerId, RetreatChoice } from '../core'
 import type { HostInfo, Result } from '../shared/api'
+import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
 import { decodeInvite, encodeInvite, type ClientMsg, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
 import { GameHost } from './host'
@@ -64,7 +64,7 @@ export class NetSession {
 
   constructor(
     private emit: Emit,
-    private map: GameMap = buildMap(mapDef as MapDef),
+    private map?: GameMap,
     private open: (port: number) => Promise<PortResult> = openPort,
     private lookupIp: () => Promise<string | undefined> = fetchPublicIp
   ) {}
@@ -77,12 +77,13 @@ export class NetSession {
     })
   }
 
-  async hostGame(o: { name: string; password?: string; port?: number }): Promise<Result<HostInfo>> {
+  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string }): Promise<Result<HostInfo>> {
     await this.leave()
     const password = o.password || randomBytes(4).toString('hex')
     const port = o.port ?? DEFAULT_PORT
     try {
-      this.host = new GameHost({ map: this.map, password })
+      const mapId = isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID
+      this.host = new GameHost({ map: this.map ?? MAPS[mapId]!.map, mapId, password })
       this.srv = await listen(this.host, port)
       const up = await this.open(this.srv.port)
       this.release = up.release

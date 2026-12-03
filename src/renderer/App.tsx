@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { LocalGame } from './LocalGame'
 import { NetApp } from './NetApp'
-import { demoMap, demoView } from './mapData'
+import { DEFAULT_MAP_ID, MAPS } from './mapData'
 
 type Mode = 'menu' | 'local' | 'host' | 'join'
 
@@ -9,6 +9,7 @@ export function App() {
   const [mode, setMode] = useState<Mode>('menu')
   // Нова сесія = новий key: React скидає весь стан гри (хід, накази, союзи, журнал).
   const [session, setSession] = useState(0)
+  const [mapId, setMapId] = useState(DEFAULT_MAP_ID)
   const restart = () => {
     if (window.confirm('Почати гру заново? Поточна партія буде втрачена.')) setSession((s) => s + 1)
   }
@@ -18,6 +19,11 @@ export function App() {
       <header className="topbar">
         <h1 className="brand">DIPLOMATYCH <small>{{ menu: 'головне меню', local: 'локальна партія', host: 'хост', join: 'гравець' }[mode]}</small></h1>
         <div className="spacer" />
+        {mode === 'local' && (
+          <select value={mapId} onChange={(e) => setMapId(e.target.value)} aria-label="Карта">
+            {Object.entries(MAPS).map(([id, m]) => <option key={id} value={id}>{m.title}</option>)}
+          </select>
+        )}
         {mode === 'local' && <button className="ghost danger" onClick={restart}>↺ Почати заново</button>}
         {mode === 'local' && <button className="ghost" onClick={() => setMode('menu')}>Меню</button>}
       </header>
@@ -32,7 +38,7 @@ export function App() {
           </section>
         </div>
       )}
-      {mode === 'local' && <LocalGame key={session} map={demoMap} view={demoView} />}
+      {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}
     </div>
   )

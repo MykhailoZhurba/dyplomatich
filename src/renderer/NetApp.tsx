@@ -4,7 +4,7 @@ import type { PlayerView } from '../shared/protocol'
 import { Lobby } from './Lobby'
 import { NetGame } from './NetGame'
 import { WaitingRoom } from './WaitingRoom'
-import { demoMap, demoView } from './mapData'
+import { MAPS } from './mapData'
 
 /** Мережева гра: лобі → кімната очікування → партія */
 export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => void }) {
@@ -43,12 +43,14 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     )
   }
   if (!view) return <div className="menu"><p className="hint">З’єднання…</p></div>
+  const pack = MAPS[view.mapId]
+  if (!pack) return <div className="menu"><p className="hint">Невідома карта «{view.mapId}»: оновіть застосунок.</p><button onClick={leave}>Вийти</button></div>
   return (
     <>
       {error && <div className="toast" onClick={() => setError('')}>{error}</div>}
       {view.started
-        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={demoMap} mapView={demoView} isHost={mode === 'host'} onLeave={leave} />
-        : <WaitingRoom view={view} map={demoMap} mapView={demoView} info={info} isHost={mode === 'host'} onLeave={leave} />}
+        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} onLeave={leave} />
+        : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}
     </>
   )
 }
