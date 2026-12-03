@@ -3,7 +3,6 @@ import { provOf } from '../core'
 import type { MapView as View } from './mapData'
 
 const NEUTRAL = '#e9dcb4'
-const IMPASSABLE = '#a9a79c'
 const INK = '#4a3b26'
 
 interface Props {
@@ -122,17 +121,17 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         const c = ownerColor(p.id)
         return (
           <g key={p.id}>
-            <path d={g.path} fill={p.impassable ? IMPASSABLE : NEUTRAL} />
+            <path d={g.path} fill={NEUTRAL} />
             {c && <path d={g.path} fill={c} fillOpacity={0.78} />}
             <path d={g.path} fill="url(#paper)" />
-            <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.85} strokeWidth={3} strokeLinejoin="round" />
+            <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />
           </g>
         )
       })}
       {/* Межі морських зон */}
       {provinces.filter((p) => p.type === 'water').map((p) => {
         const g = view.geometry[p.id]
-        return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.75} strokeWidth={2.5} strokeDasharray="10 6" strokeLinejoin="round" /> : null
+        return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
       })}
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
 

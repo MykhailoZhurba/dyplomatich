@@ -49,28 +49,20 @@ describe('береги й протоки Європи', () => {
   const { map } = MAPS['europe']!
 
   it('Рим має два береги, і флот не проходить крізь провінцію з моря в море', () => {
-    const coasts = Object.keys(map.fleetAdj).filter((n) => n.startsWith('rome/'))
-    expect(coasts).toHaveLength(2)
-    expect(coasts.filter((c) => map.fleetAdj[c]!.includes('adriatic') && map.fleetAdj[c]!.includes('tyrrhenian'))).toEqual([])
+    expect(Object.keys(map.fleetAdj).filter((n) => n.startsWith('rome/')).sort()).toEqual(['rome/ec', 'rome/sc'])
+    expect(map.fleetAdj['rome/sc']).toContain('tyrrhenian')
+    expect(map.fleetAdj['rome/sc']).not.toContain('adriatic')
+    expect(map.fleetAdj['rome/ec']).toContain('adriatic')
   })
 
-  it('флот проходить Босфор і Дарданелли', () => {
-    expect(map.fleetAdj['black_sea']).toContain('aegean')
+  it('флот проходить Босфор і Дарданелли через Мармурове море', () => {
+    expect(map.fleetAdj['black_sea']).toContain('marmara')
+    expect(map.fleetAdj['marmara']).toContain('aegean')
   })
 
   it('армія переходить вузькі протоки: Гібралтар, Ересунн, Мессіна, Керч', () => {
-    for (const [a, b] of [['madrid', 'morocco'], ['copenhagen', 'sweden'], ['naples', 'sicily'], ['sevastopol', 'kuban']])
+    for (const [a, b] of [['andalusia', 'morocco'], ['copenhagen', 'skone'], ['apulia', 'sicily'], ['sevastopol', 'kuban']])
       expect(map.armyAdj[a!], `${a}-${b}`).toContain(b)
-  })
-
-  it('Швейцарія непрохідна: без сусідів, а наказ зайти в неї стає Hold', () => {
-    expect(map.provinces['bern']?.impassable).toBe(true)
-    expect(map.armyAdj['bern'] ?? []).toEqual([])
-    expect(Object.values(map.armyAdj).flat()).not.toContain('bern')
-    const state = createGame(map)
-    const unit = state.units.find((u) => u.id && u.type === 'army' && u.at === 'munich')!
-    const { state: next } = applyMovePhase(map, state, [{ type: 'move', unit: unit.id, to: 'bern' }])
-    expect(next.units.find((u) => u.id === unit.id)?.at).toBe('munich')
   })
 
   it('усі провінції підписані регіонами без повторів назв', () => {

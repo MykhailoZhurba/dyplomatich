@@ -13,8 +13,6 @@ export interface Province {
   supplyCenter: boolean
   /** Початковий власник. ЦС з початковим власником є його рідним ЦС */
   initialOwner?: PowerId
-  /** Непрохідна провінція (напр. Швейцарія): жоден юніт не може в неї зайти, ребер сусідства немає */
-  impassable?: boolean
 }
 
 export interface StartUnit {
