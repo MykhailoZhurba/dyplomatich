@@ -8,15 +8,20 @@ export interface BotDecisions {
   choices: RetreatChoice[]
   builds: Build[]
   disbands: string[]
+  /** Пари [бот, колишній союзник]: розрив союзу разом із наказами */
+  betrayals: [PowerId, PowerId][]
 }
 
 export function botDecisions(map: GameMap, state: GameState, humans: readonly PowerId[], level: BotLevel, seed: number): BotDecisions {
   const bot = createBot(level)
-  const out: BotDecisions = { orders: [], choices: [], builds: [], disbands: [] }
+  const out: BotDecisions = { orders: [], choices: [], builds: [], disbands: [], betrayals: [] }
   const botPowers = map.powers.filter((p) => !humans.includes(p) && !state.eliminated.includes(p))
   botPowers.forEach((power, i) => {
     const d = bot.decide({ map, power, state, seed: (seed + i * 17) >>> 0 })
-    if (d.phase === 'move') out.orders.push(...d.orders)
+    if (d.phase === 'move') {
+      out.orders.push(...d.orders)
+      out.betrayals.push(...d.betray.map((other): [PowerId, PowerId] => [power, other]))
+    }
     else if (d.phase === 'retreat') out.choices.push(...d.choices)
     else if (d.phase === 'form') {
       out.builds.push(...d.builds)

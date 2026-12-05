@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { botDecisions, type BotLevel } from '../bot'
+import { useEffect, useRef, useState } from 'react'
+import { applyBotDiplomacy, botDecisions, botReactions, createRng, phraseFor, playerState, type BotLevel, type Reaction } from '../bot'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
 import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
-import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
+import { getLang, powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
@@ -57,12 +57,14 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
   const orders = withConvoys(map, game.units, validOrders)
 
   const resolveMove = () => {
-    const pairs = betrayals.map((k) => k.split('|') as [string, string])
-    const botOrders = solo ? botDecisions(map, game, [human], botLevel, newSeed()).orders : []
-    const { state, result } = applyMovePhase(map, game, [...orders, ...botOrders], pairs)
+    // Пара [той, хто зраджує, кого зраджують]: у одиночній грі зраджує людина
+    const pairs = betrayals.map((k) => k.split('|') as [string, string]).map(([a, b]): [string, string] => (solo && b === human ? [b, a] : [a, b]))
+    const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
+    const allPairs = [...pairs, ...(bots?.betrayals ?? [])]
+    const { state, result } = applyMovePhase(map, game, [...orders, ...(bots?.orders ?? [])], allPairs)
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
-    setGame(state)
+    setGame(botTurn(game, state, allPairs))
     setDrafts({})
     setSelected(null)
     setRetreats({})
@@ -86,22 +88,40 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
     const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
     const next = applyFormPhase(map, game, { builds: [...list, ...(bots?.builds ?? [])], disbands: [...disbands, ...(bots?.disbands ?? [])] })
     note(next.winners.length ? t('log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
-    setGame(next)
+    setGame(botTurn(game, next, []))
     setBuilds({})
     setDisbands([])
   }
 
   const act = (f: () => GameState, text: string) => {
     try {
-      setGame(f())
+      const next = f()
+      setGame(botTurn(game, next, []))
       note(text)
     } catch (e) {
       note(t('log.error', { message: tr((e as Error).message) }))
     }
   }
   const pname = (p: string) => powerName(view.powers[p], p)
+  // Одиночна гра: боти пишуть фрази-реакції в журнал і відповідають на союзи
+  const proposedTurn = useRef(new Map<PowerId, number>())
+  const say = (r: Reaction) => {
+    if (r.to !== 'all' && r.to !== human) return
+    note(`🤖 ${pname(r.from)}: ${phraseFor(r.trigger, r.from, getLang(), createRng(newSeed()), r.other ? pname(r.other) : '')}`)
+  }
+  const botTurn = (prev: GameState, next: GameState, pairs: readonly (readonly [PowerId, PowerId])[]): GameState => {
+    if (!solo) return next
+    const bots = new Map(map.powers.filter((p) => p !== human && !next.eliminated.includes(p)).map((p) => [p, botLevel]))
+    const talk = applyBotDiplomacy(map, next, bots, newSeed(), (p) => proposedTurn.current.get(p) !== next.turn)
+    for (const p of talk.proposed) proposedTurn.current.set(p, next.turn)
+    for (const r of [...botReactions(map, prev, next, pairs, (p) => p !== human), ...talk.reactions]) say(r)
+    return talk.state
+  }
   const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
-  const [offer, setOffer] = useState<{ from: string; to: string }>({ from: map.powers[0] ?? '', to: map.powers[1] ?? '' })
+  const [offer, setOffer] = useState<{ from: string; to: string }>(() => {
+    const from = human ?? map.powers[0] ?? ''
+    return { from, to: map.powers.find((p) => p !== from) ?? '' }
+  })
 
   const powers: PowerId[] = map.powers.filter((p) => !game.eliminated.includes(p))
   // Одиночна гра: фази, де людині нема що вводити, проходять самі
@@ -117,6 +137,9 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
   const totalSc = Object.values(map.provinces).filter((x) => x.supplyCenter).length
   const scOf = (p: string) => Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length
   const over = game.winners.length > 0
+  // Одиночна гра: людина бачить лише свої союзи й пропозиції (боти між собою таємні)
+  const shownAlliances = solo ? playerState(game, human).alliances : game.alliances
+  const shownProposals = solo ? game.proposals.filter((p) => p.from === human || p.to === human) : game.proposals
   return (
     <div className="game">
       <div className="board">
@@ -218,40 +241,40 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
           </section>
         )}
 
-        {!solo && <section className="card">
+        <section className="card">
           <h3>{t('ally.title')}</h3>
           <div className="row">
-            <select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
+            {!solo && <><select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
               {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
             </select>
-            <span>→</span>
+            <span>→</span></>}
             <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
-              {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
+              {powers.filter((p) => !solo || p !== human).map((p) => <option key={p} value={p}>{pname(p)}</option>)}
             </select>
             <button className="small" onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), t('log.proposes', { from: pname(offer.from), to: pname(offer.to) }))}>{t('ally.propose')}</button>
           </div>
-          {game.proposals.map((p) => (
+          {shownProposals.map((p) => (
             <div className="alliance" key={`${p.from}-${p.to}`}>
               <div className="who">{pname(p.from)} → {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
-              <div className="row">
-                <button className="small" onClick={() => act(() => acceptAlliance(game, p.to, p.from), t('log.allianceMade'))}>{t('ally.accept')}</button>
-                <button className="small danger" onClick={() => act(() => declineAlliance(game, p.to, p.from), t('log.declined'))}>{t('ally.decline')}</button>
-              </div>
+              {(!solo || p.to === human) && <div className="row">
+                <button className="small" onClick={() => { act(() => acceptAlliance(game, p.to, p.from), t('log.allianceMade')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyAccepted', other: p.to }) }}>{t('ally.accept')}</button>
+                <button className="small danger" onClick={() => { act(() => declineAlliance(game, p.to, p.from), t('log.declined')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyDeclined', other: p.to }) }}>{t('ally.decline')}</button>
+              </div>}
             </div>
           ))}
-          {game.alliances.map((s) => (
+          {shownAlliances.map((s) => (
             <div className="alliance" key={`${s.a}-${s.b}`}>
               <div className="who">{pname(s.a)} ⇄ {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
               <div className="row">
                 {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), t('log.announced'))}>{t('ally.announce')}</button>}
-                <button className="small danger" onClick={() => act(() => breakAlliance(game, s.a, s.b), t('log.broken'))}>{t('ally.breakNow')}</button>
+                <button className="small danger" onClick={() => { act(() => breakAlliance(game, s.a, s.b), t('log.broken')); if (solo) say({ from: s.a === human ? s.b : s.a, to: human, trigger: 'allyBroken', other: human }) }}>{t('ally.breakNow')}</button>
                 <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
                   onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} />{t('ally.betrayThisTurn')}</label>
               </div>
             </div>
           ))}
-          {!game.proposals.length && !game.alliances.length && <p className="empty">{t('ally.none')}</p>}
-        </section>}
+          {!shownProposals.length && !shownAlliances.length && <p className="empty">{t('ally.none')}</p>}
+        </section>
 
         <section className="card">
           <h3>{t('game.log')}</h3>
