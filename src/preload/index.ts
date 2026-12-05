@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { NetApi } from '../shared/api'
+import type { MapFileApi, NetApi } from '../shared/api'
 
 // Єдиний міст між renderer і main: лише перелічені виклики, без прямого доступу до Node
 const net: NetApi = {
@@ -34,3 +34,9 @@ const net: NetApi = {
 }
 
 contextBridge.exposeInMainWorld('net', net)
+
+const mapFiles: MapFileApi = {
+  save: (o) => ipcRenderer.invoke('mapFile:save', o),
+  open: () => ipcRenderer.invoke('mapFile:open')
+}
+contextBridge.exposeInMainWorld('mapFiles', mapFiles)
