@@ -259,3 +259,13 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 
 /* Перемикач мови */
 .lang-switch button { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+
+/* Перегляд запису партії */
+.replay { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 12px; padding: 16px; background: rgba(8, 10, 14, 0.94); }
+.replay-map { flex: 1; }
+.replay-controls { margin-bottom: 4px; }
+.replay-controls button { width: auto; min-width: 40px; margin-top: 0; padding: 6px 10px; }
+.replay-controls .spacer { flex: 1; }
+.replay-label { font-weight: 600; color: var(--gold-2); margin-left: 8px; }
+.replay-label small { color: var(--muted); font-weight: 400; }
+.replay-timeline { width: 100%; accent-color: #f0d488; }

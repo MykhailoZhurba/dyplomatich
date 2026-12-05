@@ -7,6 +7,7 @@ import { AdminPanel, ChatPanel, type useChat } from './Chat'
 import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
+import { Replay } from './replay/Replay'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
@@ -33,6 +34,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
     Object.fromEntries((view.myForm?.builds ?? []).map((b) => [`${b.owner}:${provOf(b.at)}`, b.type]))
   )
   const [disbands, setDisbands] = useState<string[]>(view.myForm?.disbands ?? [])
+  const [replayOpen, setReplayOpen] = useState(false)
 
   const pname = (p: string) => powerName(mapView.powers[p], p)
   const pcolor = (p: string) => mapView.powers[p]?.color ?? '#888'
@@ -101,6 +103,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <p>{power ? <>{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
+            {over && view.replay && <button className="primary" onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             <button className="small ghost" onClick={onLeave}>{t('common.leave')}</button>
           </div>
@@ -222,6 +225,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{tr(l)}</li>)}</ul>
         </section>
       </aside>
+      {replayOpen && view.replay && <Replay map={map} view={mapView} base={state} frames={view.replay} onClose={() => setReplayOpen(false)} />}
     </div>
   )
 }

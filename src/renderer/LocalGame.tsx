@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { applyBotDiplomacy, botDecisions, botReactions, createRng, phraseFor, playerState, type BotLevel, type Reaction } from '../bot'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
+import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
 import { getLang, powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
+import { Replay } from './replay/Replay'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
@@ -29,6 +30,9 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
   const [disbands, setDisbands] = useState<string[]>([])
   const [log, setLog] = useState<string[]>([])
   const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
+  const [frames, setFrames] = useState<ReplayFrame[]>([])
+  const [replayOpen, setReplayOpen] = useState(false)
+  useEffect(() => setFrames((f) => recordFrame(f, game)), [game])
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
@@ -154,6 +158,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && <p>{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
+          {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
 
         <section className="card">
@@ -281,6 +286,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
           {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">{t('game.logEmpty')}</p>}
         </section>
       </aside>
+      {replayOpen && <Replay map={map} view={view} base={game} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>
   )
 }
