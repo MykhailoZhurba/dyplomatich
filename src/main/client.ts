@@ -29,7 +29,8 @@ export class GameClient {
       })
       ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, name, password: invite.password, ...(this.token ? { token: this.token } : {}) }))
       ws.on('message', (data) => {
-        const msg = JSON.parse(data.toString()) as HostMsg
+        const msg = parseHostText(data.toString())
+        if (!msg) return
         if (msg.t === 'welcome') {
           this.token = msg.token
           joined = true
@@ -79,6 +80,19 @@ export class GameClient {
   close(): void {
     this.ws?.close()
   }
+}
+
+/** Розбір кадру від хоста. Сміття (зламаний JSON чи невідомий тип) ігнорується, а не валить процес. */
+export function parseHostText(text: string): HostMsg | null {
+  let m: unknown
+  try {
+    m = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (typeof m !== 'object' || m === null) return null
+  const t = (m as { t?: unknown }).t
+  return t === 'welcome' || t === 'view' || t === 'chat' || t === 'error' ? (m as HostMsg) : null
 }
 
 /** Людське пояснення помилки підключення з порадою, що робити */

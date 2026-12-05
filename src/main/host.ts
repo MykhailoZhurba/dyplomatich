@@ -106,7 +106,7 @@ export class GameHost {
     if (this.throttled(conn)) return this.fail(conn, 'bad_password', 'Забагато невдалих спроб, зачекайте хвилину')
     if (msg.v !== PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
     if (!same(msg.password, this.opts.password)) {
-      if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), Date.now()])
+      if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), this.now()])
       return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
     }
     let p = msg.token ? [...this.players.values()].find((x) => same(x.token, msg.token as string)) : undefined
@@ -165,8 +165,11 @@ export class GameHost {
 
   private throttled(conn: Conn): boolean {
     if (!conn.ip) return false
-    const recent = (this.fails.get(conn.ip) ?? []).filter((t) => Date.now() - t < FAIL_WINDOW_MS)
-    this.fails.set(conn.ip, recent)
+    const now = this.now()
+    // Старі спроби забуваємо, щоб мапа адрес не росла без меж
+    for (const [ip, times] of this.fails) if (times.every((t) => now - t >= FAIL_WINDOW_MS)) this.fails.delete(ip)
+    const recent = (this.fails.get(conn.ip) ?? []).filter((t) => now - t < FAIL_WINDOW_MS)
+    if (recent.length) this.fails.set(conn.ip, recent)
     return recent.length >= MAX_FAILS
   }
 

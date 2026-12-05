@@ -241,6 +241,26 @@ describe('переміщення і ланцюг', () => {
     expect([at(state, 'a1'), at(state, 'a2'), at(state, 'a3')]).toEqual(['p2', 'p0', 'p1'])
   })
 
+  it('два свої юніти міняються місцями переміщенням', () => {
+    const { state, result } = run([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2']], [rel('a1', 'p2'), rel('a2', 'p1')])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p1'])
+    expect(result.dislodged).toEqual([])
+  })
+
+  it('обмін мувом і переміщенням це зустрічна атака: при рівних силах обидва стоять', () => {
+    const { state } = run([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2']], [rel('a1', 'p2'), mv('a2', 'p1')])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
+  })
+
+  it('обмін переміщеннями зривається, якщо в одну з провінцій іде сильніша атака', () => {
+    const { state, result } = run(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p3'], ['q2', 'Q', 'army', 'p0']],
+      [rel('a1', 'p2'), rel('a2', 'p1'), mv('q1', 'p2'), { type: 'supportMove', unit: 'q2', target: 'q1' }]
+    )
+    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p2'])
+    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['a2'])
+  })
+
   it('кіл з мувів без переміщень не рухається: кожного атакують', () => {
     const { state } = run(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['a3', 'P', 'army', 'p0']],

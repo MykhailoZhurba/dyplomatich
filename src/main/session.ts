@@ -131,7 +131,7 @@ export class NetSession {
   async join(o: { invite: string; name: string }): Promise<Result> {
     await this.leave()
     const invite = decodeInvite(o.invite)
-    if (!invite) return { ok: false, error: 'Некоректний код запрошення. Він починається з DYP1-.' }
+    if (!invite) return { ok: false, error: 'Некоректний код запрошення. Він починається з DYP1- або DYP2-.' }
     try {
       this.client = this.newClient()
       await this.client.connect(invite, o.name)

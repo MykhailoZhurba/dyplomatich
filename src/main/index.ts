@@ -79,6 +79,11 @@ function createWindow(): void {
       sandbox: true
     }
   })
+  // Вікно показує лише власний інтерфейс: нові вікна й перехід на сторонні адреси заборонені
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault()
+  })
   registerIpc(win)
   registerMapFiles(win)
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])

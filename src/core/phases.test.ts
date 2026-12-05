@@ -15,6 +15,26 @@ describe('карта', () => {
     const bad = { ...testMap, armyAdj: { ...testMap.armyAdj, p1: [...(testMap.armyAdj['p1'] ?? []), 'r1'] } }
     expect(validateMap(bad).some((e) => e.includes('несиметричне'))).toBe(true)
   })
+
+  it('перевірка ловить армію в морі, флот на суходолі, чужих власників і непрохідні провінції з сусідами', () => {
+    const provinces = {
+      ...testMap.provinces,
+      sA: { ...testMap.provinces['sA']!, supplyCenter: true },
+      p3: { ...testMap.provinces['p3']!, initialOwner: 'Z' },
+      p0: { ...testMap.provinces['p0']!, impassable: true }
+    }
+    const bad = {
+      ...testMap,
+      provinces,
+      armyAdj: { ...testMap.armyAdj, sB: ['p4'] },
+      fleetAdj: { ...testMap.fleetAdj, r1: [] },
+      startUnits: [...testMap.startUnits, { owner: 'Z', type: 'army' as const, at: 'nowhere' }]
+    }
+    const errors = validateMap(bad).join('\n')
+    for (const part of ['Армійське ребро з неправильною провінцією sB', 'Флот не може стояти в r1', 'Море sA', 'Провінція p3 має невідомого власника', 'Непрохідна провінція p0 має сусідів', 'невідомої держави Z', 'неіснуючій провінції nowhere']) {
+      expect(errors).toContain(part)
+    }
+  })
 })
 
 describe('старт', () => {

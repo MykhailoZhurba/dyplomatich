@@ -159,6 +159,8 @@ export function resolveMoves(
 
   const partnerOf = (m: Attempt): Attempt | undefined => {
     for (const occ of targetsOf(m)) {
+      // Обмін переміщеннями між своїми юнітами це коло ланцюга, а не зустрічна атака
+      if (isChainFollow(m, occ)) continue
       const b = moveOf(occ.id)
       if (b && headToHead(m, b)) return b
     }
