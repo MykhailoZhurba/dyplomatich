@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createBot, type BotLevel } from '../bot'
 import type { Build, GameMap, GameState, MoveResult, Order, PowerId, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
@@ -67,6 +68,8 @@ export class GameHost {
   private chatLog: ChatMessage[] = []
   private chatSeq = 0
   private chatTimes = new Map<string, number[]>()
+  /** Держави, за які грає бот: накази він здає сам, щойно фаза цього потребує */
+  private bots = new Map<PowerId, BotLevel>()
   lastResult: MoveResult | null = null
 
   constructor(private opts: HostOptions) {
@@ -184,7 +187,7 @@ export class GameHost {
       case 'claim': {
         if (this.started) throw new Error('Гру вже розпочато')
         if (!this.opts.map.powers.includes(msg.power)) throw new Error('Такої держави немає')
-        if ([...this.players.values()].some((x) => x.id !== p.id && x.power === msg.power)) throw new Error('Державу вже зайнято')
+        if ([...this.players.values()].some((x) => x.id !== p.id && x.power === msg.power) || this.bots.has(msg.power)) throw new Error('Державу вже зайнято')
         p.power = msg.power
         return
       }
@@ -271,7 +274,10 @@ export class GameHost {
   /** Хто має здати щось у поточній фазі (тільки державі з гравцем чекаємо) */
   private required(): PowerId[] {
     const s = this.state
-    const claimed = [...this.players.values()].flatMap((p) => (p.power && !s.eliminated.includes(p.power) ? [p.power] : []))
+    const claimed = [
+      ...[...this.players.values()].flatMap((p) => (p.power && !s.eliminated.includes(p.power) ? [p.power] : [])),
+      ...[...this.bots.keys()].filter((pw) => !s.eliminated.includes(pw))
+    ]
     if (s.winners.length) return []
     switch (s.phase) {
       case 'move':
@@ -329,6 +335,7 @@ export class GameHost {
   private afterChange(): void {
     if (this.started) {
       for (let i = 0; i < 12 && !this.state.winners.length; i++) {
+        this.botsAct()
         const need = this.required()
         const done = this.submittedPowers()
         const ready = this.state.phase === 'paint' || need.every((pw) => done.includes(pw))
@@ -341,11 +348,60 @@ export class GameHost {
     this.broadcast()
   }
 
+  // ---------- боти ----------
+
+  /** Хост віддає державу боту (вручну). Людина, що її тримала, лишається без держави */
+  setBot(power: PowerId, level: BotLevel = 'easy'): void {
+    if (!this.opts.map.powers.includes(power)) throw new Error('Такої держави немає')
+    createBot(level)
+    for (const p of this.players.values()) if (p.power === power) p.power = null
+    this.bots = new Map(this.bots).set(power, level)
+    this.note(`За ${power} грає бот`)
+    this.afterChange()
+  }
+
+  /** Бот полишає державу. До старту вона знову вільна, у грі лишається без гравця */
+  removeBot(power: PowerId): void {
+    this.bots = new Map([...this.bots].filter(([bp]) => bp !== power))
+    this.afterChange()
+  }
+
+  /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій */
+  private stateFor(power: PowerId | null): GameState {
+    const s = this.state
+    return {
+      ...s,
+      alliances: visibleAlliances(s, power ?? 'nobody'),
+      proposals: s.proposals.filter((pr) => pr.from === power || pr.to === power)
+    }
+  }
+
+  /** Боти здають накази тим самим шляхом, що й гравці: лише для своїх юнітів і лише в потрібній фазі */
+  private botsAct(): void {
+    const { phase } = this.state
+    if (this.state.winners.length || (phase !== 'move' && phase !== 'retreat' && phase !== 'form')) return
+    const done = this.submittedPowers()
+    const need = this.required()
+    for (const [power, level] of this.bots) {
+      if (done.includes(power) || !need.includes(power)) continue
+      const seed = Math.floor((this.opts.rng ?? Math.random)() * 4294967296)
+      const out = createBot(level).decide({ map: this.opts.map, power, state: this.stateFor(power), seed })
+      if (out.phase === 'move') {
+        const own = new Set(this.state.units.filter((u) => u.owner === power).map((u) => u.id))
+        this.sub.orders.set(power, out.orders.filter((o) => own.has(o.unit)))
+        this.sub.betray.set(power, out.betray.filter((o) => o !== power))
+      } else if (out.phase === 'retreat') {
+        this.sub.retreats.set(power, out.choices)
+      } else if (out.phase === 'form') {
+        this.sub.form.set(power, { builds: out.builds.filter((b) => b.owner === power), disbands: out.disbands })
+      }
+    }
+  }
+
   // ---------- вигляд для гравців ----------
 
   viewFor(p: Player): PlayerView {
     const power = p.power
-    const s = this.state
     const phaseMap = this.sub
     const myForm = power ? (phaseMap.form.get(power) ?? null) : null
     return {
@@ -354,11 +410,8 @@ export class GameHost {
       yourPower: power,
       players: [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null })),
       started: this.started,
-      state: {
-        ...s,
-        alliances: visibleAlliances(s, power ?? 'nobody'),
-        proposals: s.proposals.filter((pr) => pr.from === power || pr.to === power)
-      },
+      bots: [...this.bots].map(([bp, level]) => ({ power: bp, level })),
+      state: this.stateFor(power),
       submitted: this.submittedPowers(),
       myOrders: power ? (phaseMap.orders.get(power) ?? []) : [],
       myBetray: power ? (phaseMap.betray.get(power) ?? []) : [],

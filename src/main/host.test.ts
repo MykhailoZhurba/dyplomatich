@@ -343,3 +343,60 @@ describe('перейменування юнітів', () => {
     expect(parseClientMsg({ t: 'rename', unit: 'u1', name: '' })).not.toBeNull()
   })
 })
+
+describe('боти', () => {
+  const start = () => {
+    const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0.5 })
+    const p = join(host, 'Піт', 'P')
+    host.setBot('Q', 'easy')
+    host.setBot('R', 'easy')
+    host.start()
+    return { host, p }
+  }
+
+  it('бот займає державу, і людина не може її взяти', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    host.setBot('Q', 'easy')
+    const c = join(host, 'Кім', 'Q')
+    expect(c.lastError?.message).toMatch(/зайнято/)
+    expect(c.view.bots).toEqual([{ power: 'Q', level: 'easy' }])
+  })
+
+  it('хід рахується, щойно людина здала накази: боти вже здали свої', () => {
+    const { host, p } = start()
+    expect(p.view.submitted.sort()).toEqual(['Q', 'R'])
+    host.handle(p, { t: 'orders', orders: [{ type: 'hold', unit: 'u1' }] })
+    expect(p.view.state.turn).toBeGreaterThan(1)
+    expect(p.view.state.phase).toBe('move')
+  })
+
+  it('до здачі наказів людиною хід не рахується', () => {
+    const { p } = start()
+    expect(p.view.state.turn).toBe(1)
+    expect(p.view.submitted).not.toContain('P')
+  })
+
+  it('невідому державу чи непідтримуваний рівень відхиляє', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    expect(() => host.setBot('X', 'easy')).toThrow(/Такої держави/)
+    expect(() => host.setBot('Q', 'hard')).toThrow(/ще не готовий/)
+  })
+
+  it('віддана боту держава звільняє гравця, а зняття бота повертає її до вільних', () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const q = join(host, 'Кім', 'Q')
+    host.setBot('Q', 'easy')
+    expect(q.view.yourPower).toBeNull()
+    host.removeBot('Q')
+    host.handle(q, { t: 'claim', power: 'Q' })
+    expect(q.view.yourPower).toBe('Q')
+  })
+
+  it('гра з одним гравцем і ботами доходить до ФОРМУ без force', () => {
+    const { host, p } = start()
+    for (let i = 0; i < 12 && p.view.state.phase !== 'form' && !p.view.state.winners.length; i++) {
+      host.handle(p, { t: 'orders', orders: [] })
+    }
+    expect(p.view.state.turn).toBeGreaterThan(2)
+  })
+})

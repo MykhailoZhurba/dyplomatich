@@ -1,4 +1,5 @@
 import type { Build, Order, PowerId, RetreatChoice } from '../core'
+import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
@@ -19,6 +20,9 @@ export interface NetApi {
   claim(power: PowerId): void
   start(): void
   force(): void
+  /** Лише хост: віддати державу боту, або забрати в нього (`removeBot`) */
+  addBot(power: PowerId, level: BotLevel): void
+  removeBot(power: PowerId): void
   orders(orders: Order[], betray: PowerId[]): void
   retreats(choices: RetreatChoice[]): void
   form(builds: Build[], disbands: string[]): void
