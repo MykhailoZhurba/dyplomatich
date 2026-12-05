@@ -108,7 +108,8 @@ export function LocalGame({ map, view }: Props) {
             <span className="turn">{t('phase.turn', { turn: game.turn })}</span>
             <span className="badge">{t(`phase.${game.phase}`)}</span>
           </div>
-          {over && <div className="winner">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
+          {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
+          {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
         </section>
 
         <section className="card">
@@ -118,9 +119,9 @@ export function LocalGame({ map, view }: Props) {
               const n = scOf(p)
               return (
                 <div className="score" key={p}>
-                  <span className="dot" style={{ background: pcolor(p) }} />
+                  <span className="dot" style={{ background: pcolor(p) }} aria-hidden="true" />
                   <span className="name">{pname(p)}</span>
-                  <span className="bar"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
+                  <span className="bar" aria-hidden="true"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
                   <span className="num">{n} / {totalSc} {t('game.sc')}</span>
                 </div>
               )
@@ -132,7 +133,7 @@ export function LocalGame({ map, view }: Props) {
           <section className="card">
             <h3>{t('game.orders')}</h3>
             {selectedUnit
-              ? <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+              ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintLocal')}</p>}
@@ -233,7 +234,7 @@ export function LocalGame({ map, view }: Props) {
 
         <section className="card">
           <h3>{t('game.log')}</h3>
-          {log.length ? <ul className="log">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">{t('game.logEmpty')}</p>}
+          {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">{t('game.logEmpty')}</p>}
         </section>
       </aside>
     </div>

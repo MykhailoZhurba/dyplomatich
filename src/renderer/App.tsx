@@ -10,6 +10,16 @@ import { DEFAULT_MAP_ID, MAPS } from './mapData'
 
 type Mode = 'menu' | 'local' | 'host' | 'join' | 'editor' | 'guide'
 
+/** Пункт головного меню: назва і пояснення одним рядком */
+function MenuItem({ title, note, onClick, disabled, primary }: { title: string; note: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
+  return (
+    <button className={`menu-item${primary ? ' primary' : ''}`} disabled={disabled} onClick={onClick}>
+      <span className="menu-title">{title}</span>
+      <span className="menu-note">{note}</span>
+    </button>
+  )
+}
+
 export function App() {
   useLang()
   const [mode, setMode] = useState<Mode>('menu')
@@ -39,11 +49,11 @@ export function App() {
         <div className="menu">
           <section className="card form-card">
             <h2>{t('menu.start')}</h2>
-            <button className="primary" disabled={!hasNet} onClick={() => setMode('host')}>{t('menu.create')}</button>
-            <button disabled={!hasNet} onClick={() => setMode('join')}>{t('menu.join')}</button>
-            <button className="ghost" onClick={() => setMode('local')}>{t('menu.local')}</button>
-            <button className="ghost" onClick={() => setMode('editor')}>{t('menu.editor')}</button>
-            <button className="ghost" onClick={() => setMode('guide')}>{t('menu.guide')}</button>
+            <MenuItem primary disabled={!hasNet} onClick={() => setMode('host')} title={t('menu.create')} note={t('menu.note.create')} />
+            <MenuItem disabled={!hasNet} onClick={() => setMode('join')} title={t('menu.join')} note={t('menu.note.join')} />
+            <MenuItem onClick={() => setMode('local')} title={t('menu.local')} note={t('menu.note.local')} />
+            <MenuItem onClick={() => setMode('editor')} title={t('menu.editor')} note={t('menu.note.editor')} />
+            <MenuItem onClick={() => setMode('guide')} title={t('menu.guide')} note={t('menu.note.guide')} />
             {!hasNet && <p className="hint">{t('menu.noNet')}</p>}
           </section>
         </div>

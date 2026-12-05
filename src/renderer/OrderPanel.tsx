@@ -3,6 +3,7 @@ import type { GameMap, Order, Unit } from '../core'
 import { MAX_UNIT_NAME, neighborNodes, provOf } from '../core'
 import { provinceName, t, unitName, useLang } from './i18n'
 import { convoyChain, convoyDestinations, moveOptions } from './orderDraft'
+import { ORDER_COLORS, ORDER_TYPES } from './orderLook'
 
 interface Props {
   map: GameMap
@@ -14,22 +15,25 @@ interface Props {
   drafts?: Record<string, Order>
   /** Є лише там, де гравець може перейменувати цей юніт */
   onRename?: (name: string) => void
+  /** Назва держави для підписів (без неї видно id) */
+  powerName?: (power: string) => string
 }
 
-const label = (u: Unit) => `${unitName(u)} (${u.owner}, ${u.at})`
-
 /** Назва юніта з вбудованим перейменуванням: Enter зберігає, Esc скасовує */
-function UnitTitle({ unit, onRename }: { unit: Unit; onRename?: (name: string) => void }) {
+function UnitTitle({ unit, where, onRename }: { unit: Unit; where: string; onRename?: (name: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   if (draft === null)
     return (
-      <>
-        {label(unit)}
-        {onRename && <button className="small" type="button" onClick={() => setDraft(unit.name ?? '')}>{t('order.rename')}</button>}
-      </>
+      <div className="unit-title">
+        <div>
+          <strong>{unitName(unit)}</strong>
+          <small>{where}</small>
+        </div>
+        {onRename && <button className="small ghost" type="button" onClick={() => setDraft(unit.name ?? '')}>{t('order.rename')}</button>}
+      </div>
     )
   return (
-    <input autoFocus value={draft} maxLength={MAX_UNIT_NAME} placeholder={t('order.renamePlaceholder')}
+    <input className="text-input" aria-label={t('order.newName')} autoFocus value={draft} maxLength={MAX_UNIT_NAME} placeholder={t('order.renamePlaceholder')}
       onChange={(e) => setDraft(e.target.value)} onBlur={() => setDraft(null)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -41,7 +45,7 @@ function UnitTitle({ unit, onRename }: { unit: Unit; onRename?: (name: string) =
 }
 
 /** Панель наказу вибраного юніта */
-export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename }: Props) {
+export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename, powerName = (p) => p }: Props) {
   useLang()
   const others = units.filter((u) => u.id !== unit.id)
   const type = order?.type ?? 'hold'
@@ -60,11 +64,20 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
     </select>
   )
   const name = (id: string) => (map.provinces[provOf(id)] ? provinceName(map.provinces[provOf(id)]!) : id)
+  const label = (u: Unit) => `${unitName(u)} (${powerName(u.owner)}, ${name(u.at)})`
+  const kinds = ORDER_TYPES.filter((k) => k !== 'convoy' || type === 'convoy')
   return (
-    <fieldset>
-      <legend><UnitTitle key={unit.id} unit={unit} onRename={onRename} /></legend>
-      <label>{t('order.label')} {pick(type, (['hold', 'move', 'relocate', 'supportMove', 'supportHold', ...(type === 'convoy' ? ['convoy'] : [])] as Order['type'][]),
-        (k) => t(`order.type.${k}`), set)}</label>
+    <div className="order-panel">
+      <UnitTitle key={unit.id} unit={unit} where={`${powerName(unit.owner)} · ${name(unit.at)}`} onRename={onRename} />
+      <div className="order-kinds" role="group" aria-label={t('order.label')}>
+        {kinds.map((k) => (
+          <button key={k} type="button" aria-pressed={type === k} className={type === k ? 'active' : undefined}
+            title={t(`order.hint.${k}`)} onClick={() => type !== k && set(k)}>
+            <span className="swatch" style={{ background: ORDER_COLORS[k] }} aria-hidden="true" />{t(`order.type.${k}`)}
+          </button>
+        ))}
+      </div>
+      <p className="hint order-hint">{t(`order.hint.${type}`)}</p>
       {order?.type === 'move' && (
         <>
           <label> {t('order.to')} {pick(order.to, moveOptions(map, unit, units, drafts), name, (to) => onChange({ ...order, to }))}</label>
@@ -92,6 +105,6 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
           <label> {t('order.landing')} {pick(order.to, convoyDestinations(map), name, (to) => onChange({ ...order, to }))}</label>
         </>
       )}
-    </fieldset>
+    </div>
   )
 }

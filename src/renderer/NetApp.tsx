@@ -52,7 +52,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   if (!pack) return <div className="menu"><p className="hint">{t('net.unknownMap', { id: view.mapId })}</p><button onClick={leave}>{t('common.leave')}</button></div>
   return (
     <>
-      {error && <div className="toast" onClick={() => setError('')}>{tr(error)}</div>}
+      {error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <span aria-hidden="true">✕</span></button>}
       {view.started
         ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}

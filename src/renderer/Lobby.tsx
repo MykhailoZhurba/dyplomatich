@@ -61,7 +61,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
         ) : (
           <label>{t('lobby.invite')}<input value={invite} placeholder={t('lobby.invitePlaceholder')} onChange={(e) => setInvite(e.target.value)} /></label>
         )}
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="row">
           <button className="primary" disabled={busy} onClick={go}>{busy ? t('lobby.wait') : mode === 'host' ? t('lobby.create') : t('lobby.join')}</button>
           <button className="ghost" disabled={busy} onClick={onBack}>{t('common.back')}</button>

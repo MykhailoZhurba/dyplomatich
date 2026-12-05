@@ -96,8 +96,9 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             <span className="turn">{t('phase.turn', { turn: state.turn })}</span>
             <span className="badge">{t(`phase.${state.phase}`)}</span>
           </div>
+          {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
           <p>{power ? <>{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
-          {over && <div className="winner">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
+          {over && <div className="winner" role="status">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             <button className="small ghost" onClick={onLeave}>{t('common.leave')}</button>
@@ -109,10 +110,10 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <div className="scores">
             {map.powers.filter((p) => !state.eliminated.includes(p)).map((p) => (
               <div className="score" key={p}>
-                <span className="dot" style={{ background: pcolor(p) }} />
+                <span className="dot" style={{ background: pcolor(p) }} aria-hidden="true" />
                 <span className="name">{pname(p)}</span>
-                <span className="bar"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
-                <span className="num">{view.submitted.includes(p) ? '✓ ' : ''}{scOf(p)} / {totalSc}</span>
+                <span className="bar" aria-hidden="true"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
+                <span className="num">{view.submitted.includes(p) && <span className="done" title={t('game.done')} aria-label={t('game.done')}>✓ </span>}{scOf(p)} / {totalSc}</span>
               </div>
             ))}
           </div>
@@ -122,12 +123,12 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <section className="card">
             <h3>{t('game.orders')}</h3>
             {selectedUnit
-              ? <OrderPanel map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+              ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintNet')}</p>}
             <button className="primary" onClick={submitOrders}>{done ? t('game.updateOrders') : t('game.submitOrders')}</button>
-            {done && <p className="hint">{t('game.submitted')}</p>}
+            {done && <p className="hint" role="status">{t('game.submitted')}</p>}
           </section>
         )}
         {power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
