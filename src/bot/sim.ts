@@ -1,0 +1,64 @@
+import type { GameMap, GameState, Order, PowerId, VictoryMode } from '../core'
+import {
+  applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, areFriends, createGame, validateOrder
+} from '../core'
+import { createRng } from './rng'
+import type { Bot, BotOutput } from './types'
+
+export interface SimOptions {
+  seed: number
+  /** Стоп, коли хід гри досягне цього номера */
+  maxTurns: number
+  victoryMode?: VictoryMode
+}
+
+export interface SimResult {
+  state: GameState
+  /** Накази, які не пройшли перевірку (бот не повинен їх здавати) */
+  invalidOrders: number
+}
+
+type Out<P extends BotOutput['phase']> = Extract<BotOutput, { phase: P }>
+
+/** Прогін гри, де за всі держави грає той самий бот. Для тестів і налаштування */
+export function playBotGame(map: GameMap, bot: Bot, opts: SimOptions): SimResult {
+  const rng = createRng(opts.seed)
+  let state = createGame(map, opts.victoryMode ?? 'majority')
+  let invalidOrders = 0
+  const decide = <P extends BotOutput['phase']>(phase: P): Out<P>[] =>
+    map.powers
+      .filter((p) => !state.eliminated.includes(p))
+      .map((power, i) => {
+        const out = bot.decide({ map, power, state, seed: (opts.seed * 7919 + state.turn * 131 + i * 17) >>> 0 })
+        if (out.phase !== phase) throw new Error(`Бот ${power} повернув фазу ${out.phase}, а очікувалась ${phase}`)
+        return out as Out<P>
+      })
+
+  for (let step = 0; step < opts.maxTurns * 4 + 8 && !state.winners.length && state.turn <= opts.maxTurns; step++) {
+    switch (state.phase) {
+      case 'move': {
+        const orders: Order[] = decide('move').flatMap((o) => o.orders)
+        const byId = new Map(state.units.map((u) => [u.id, u]))
+        const friends = (a: PowerId, b: PowerId) => areFriends(state, a, b)
+        for (const o of orders) {
+          const unit = byId.get(o.unit)
+          if (!unit || validateOrder(map, unit, o, byId, friends) !== null) invalidOrders++
+        }
+        state = applyMovePhase(map, state, orders).state
+        break
+      }
+      case 'retreat':
+        state = applyRetreatPhase(map, state, decide('retreat').flatMap((o) => o.choices), rng)
+        break
+      case 'paint':
+        state = applyPaintPhase(map, state)
+        break
+      case 'form': {
+        const outs = decide('form')
+        state = applyFormPhase(map, state, { builds: outs.flatMap((o) => o.builds), disbands: outs.flatMap((o) => o.disbands) }, rng)
+        break
+      }
+    }
+  }
+  return { state, invalidOrders }
+}
