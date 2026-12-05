@@ -18,6 +18,14 @@ export type BotOutput =
   /** Фаза без вводу (ПОФАРБУВАННЯ) */
   | { phase: 'none' }
 
+/** Дипломатична дія бота: ті самі дії, що й у повідомленні `ally` протоколу */
+export interface AllyAction {
+  action: 'propose' | 'accept' | 'decline'
+  other: PowerId
+}
+
 export interface Bot {
   decide(input: BotInput): BotOutput
+  /** Відповіді на пропозиції союзу й власні пропозиції. Рівень «Новачок» лише відповідає */
+  diplomacy(input: BotInput): AllyAction[]
 }

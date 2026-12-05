@@ -1,6 +1,7 @@
 import type { Build, Order, ProvinceId, RetreatChoice } from '../core'
 import { areFriends, buildSlots, formStatus, neighborNodes, provOf, retreatOptions, validateOrder } from '../core'
 import { fleetNode, targetScs } from './common'
+import { decideAllyActions, EASY_STYLE } from './diplomacy'
 import { distanceToProvinces } from './graph'
 import { createRng, pick, shuffle, type Rng } from './rng'
 import type { Bot, BotInput, BotOutput } from './types'
@@ -64,6 +65,7 @@ function formChoices({ map, power, state }: BotInput, rng: Rng): { builds: Build
 
 /** Рівень «Новачок»: іде до найближчих чужих ЦС, інакше стоїть чи блукає. Сапортів і конвоїв немає */
 export const easyBot: Bot = {
+  diplomacy: (input) => decideAllyActions(input, EASY_STYLE, createRng(input.seed)),
   decide(input: BotInput): BotOutput {
     const rng = createRng(input.seed)
     switch (input.state.phase) {

@@ -400,3 +400,61 @@ describe('боти', () => {
     expect(p.view.state.turn).toBeGreaterThan(2)
   })
 })
+
+describe('дипломатія і фрази ботів', () => {
+  const chats = (c: FakeConn) => c.msgs.filter((m): m is Extract<HostMsg, { t: 'chat' }> => m.t === 'chat').flatMap((m) => m.messages)
+
+  it('бот приймає союз від людини й пише їй приватно', () => {
+    const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0 })
+    const p = join(host, 'Піт', 'P')
+    host.setBot('Q', 'medium')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    expect(p.view.state.alliances.some((a) => a.a === 'P' && a.b === 'Q')).toBe(true)
+    const said = chats(p).filter((m) => m.from === 'Q')
+    expect(said).toHaveLength(1)
+    expect(said[0]?.to).toBe('P')
+  })
+
+  it('бот Новачок відповідає на пропозицію союзом або відмовою і щоразу пише людині', () => {
+    for (const r of [0.1, 0.5, 0.9]) {
+      const host = new GameHost({ map: testMap, password: 'pw', rng: () => r })
+      const p = join(host, 'Піт', 'P')
+      host.setBot('Q', 'easy')
+      host.start()
+      host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+      expect(p.view.state.proposals).toHaveLength(0)
+      expect(chats(p).filter((m) => m.from === 'Q')).toHaveLength(1)
+    }
+  })
+
+  it('бот пише гравцеві, коли той розриває союз із ним', () => {
+    const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0 })
+    const p = join(host, 'Піт', 'P')
+    host.setBot('Q', 'medium')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    const before = chats(p).length
+    host.handle(p, { t: 'ally', action: 'break', other: 'Q' })
+    expect(chats(p).length).toBe(before + 1)
+  })
+
+  it('до людей у чаті нічого не йде, якщо вони не причетні, і бот не пише іншому боту', () => {
+    const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0 })
+    const p = join(host, 'Піт', 'P')
+    host.setBot('Q', 'medium')
+    host.setBot('R', 'medium')
+    host.start()
+    expect(chats(p).filter((m) => m.to !== 'all' && m.to !== 'P')).toHaveLength(0)
+  })
+
+  it('мова основної фрази береться з налаштувань хоста', () => {
+    const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0.5, lang: 'en' })
+    const p = join(host, 'Піт', 'P')
+    host.setBot('Q', 'medium')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    const text = chats(p).find((m) => m.from === 'Q')?.text ?? ''
+    expect(/[а-яіїєґ]/i.test(text)).toBe(false)
+  })
+})

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { HostInfo } from '../shared/api'
 import { DEFAULT_RELAY } from '../shared/relayDefault'
-import { mapTitle, t, tr, useLang } from './i18n'
+import { getLang, mapTitle, t, tr, useLang } from './i18n'
 import { DEFAULT_MAP_ID, MAPS } from './mapData'
 
 interface Props {
@@ -31,7 +31,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
     setError('')
     if (mode === 'host') {
       localStorage.setItem('relay-url', relay.trim())
-      const r = await net.host({ name: name.trim(), password: password || undefined, relay: relay.trim() || undefined, mapId })
+      const r = await net.host({ name: name.trim(), password: password || undefined, relay: relay.trim() || undefined, mapId, lang: getLang() })
       setBusy(false)
       if (r.ok) onHosted(r)
       else setError(tr(r.error))
