@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { t, useLang, type Key } from './i18n'
-import { Examples } from './guide/Examples'
+import { Examples } from './guide/GuideExamples'
 
 interface Props {
   onBack: () => void
