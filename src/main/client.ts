@@ -19,7 +19,7 @@ export class GameClient {
   /** Підключення. Помилка мережі перетворюється на зрозуміле повідомлення з порадою. */
   connect(invite: Invite, name: string, timeoutMs = 8000): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`ws://${invite.host}:${invite.port}`, { handshakeTimeout: timeoutMs })
+      const ws = new WebSocket(invite.relay ? `${invite.relay.url.replace(/\/$/, '')}/room/${invite.relay.room}` : `ws://${invite.host}:${invite.port}`, { handshakeTimeout: timeoutMs })
       this.ws = ws
       let joined = false
       const fail = (e: Error) => reject(new Error(connectAdvice(e, invite)))
@@ -41,7 +41,10 @@ export class GameClient {
           this.events.onError?.(msg.code, msg.message)
         }
       })
-      ws.on('close', () => this.events.onClose?.())
+      ws.on('close', (code) => {
+        if (!joined) reject(new Error(code === 4001 ? 'Хост зараз не в мережі. Нехай запустить гру й спробуйте ще раз.' : code === 4002 ? 'У грі забагато підключень.' : 'З’єднання закрито до приєднання до гри.'))
+        this.events.onClose?.()
+      })
     })
   }
 
@@ -71,6 +74,7 @@ export class GameClient {
 
 /** Людське пояснення помилки підключення з порадою, що робити */
 export function connectAdvice(e: Error, invite: Invite): string {
+  if (invite.relay) return `Не вдалося з’єднатися з реле ${invite.relay.url}: ${e.message}. Перевірте інтернет і код запрошення.`
   const code = (e as NodeJS.ErrnoException).code
   if (code === 'ECONNREFUSED' || code === 'ETIMEDOUT' || /timed? ?out|Opening handshake/i.test(e.message)) {
     return `Не вдалося з'єднатися з ${invite.host}:${invite.port}. Найчастіше хост не відкрив порт ${invite.port} на роутері. Хосту потрібно налаштувати проброс порту (port forwarding) TCP ${invite.port} на свій ПК і перевірити брандмауер Windows.`

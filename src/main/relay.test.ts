@@ -1,0 +1,136 @@
+import { WebSocketServer, type WebSocket } from 'ws'
+import { afterEach, describe, expect, it } from 'vitest'
+import { guestClosed, guestMessage, guestOpened, hostClosed, hostMessage, type Peers } from '../relay/core'
+import { testMap } from '../core/testkit'
+import { decodeInvite, encodeInvite, isRelayUrl } from '../shared/protocol'
+import { GameClient } from './client'
+import { GameHost } from './host'
+import { NetSession } from './session'
+import { connectRelay, type RelayLink } from './relayHost'
+
+const until = async (cond: () => boolean, ms = 3000) => {
+  const t = Date.now()
+  while (!cond()) {
+    if (Date.now() - t > ms) throw new Error('час очікування вичерпано')
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
+
+/** Реле в пам'яті: той самий core.ts, що й у Cloudflare, але на ws у тесті */
+async function fakeRelay() {
+  let hostSock: WebSocket | undefined
+  const guests = new Map<string, WebSocket>()
+  let n = 0
+  const peers: Peers = { host: () => hostSock, guest: (id) => guests.get(id), guestCount: () => guests.size }
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await new Promise((r) => wss.once('listening', r))
+  wss.on('connection', (ws, req) => {
+    if (new URL(req.url ?? '', 'http://x').searchParams.get('key')) {
+      hostSock = ws
+      ws.on('message', (d) => hostMessage(peers, d.toString()))
+      ws.on('close', () => {
+        if (hostSock === ws) hostSock = undefined
+        hostClosed([...guests.values()])
+      })
+      return
+    }
+    const id = `g${++n}`
+    if (!guestOpened(peers, ws, id, '10.0.0.' + n)) return
+    guests.set(id, ws)
+    ws.on('message', (d) => guestMessage(peers, ws, id, d.toString()))
+    ws.on('close', () => {
+      guests.delete(id)
+      guestClosed(peers, id)
+    })
+  })
+  return { url: `ws://127.0.0.1:${(wss.address() as { port: number }).port}`, close: () => new Promise<void>((r) => wss.close(() => r())), wss, kill: () => hostSock?.terminate(), hostUp: () => hostSock?.readyState === 1 }
+}
+
+describe('гра через реле', () => {
+  const closers: (() => void | Promise<void>)[] = []
+  afterEach(async () => {
+    for (const c of closers.splice(0).reverse()) await c()
+  })
+  const setup = async () => {
+    const relay = await fakeRelay()
+    closers.push(() => relay.close())
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const link: RelayLink = await connectRelay(host, relay.url, 'room12345', 'key-key-key-key-key')
+    closers.push(() => link.close())
+    const client = (): GameClient => {
+      const c = new GameClient()
+      closers.push(() => c.close())
+      return c
+    }
+    return { relay, host, invite: { host: '', port: 0, password: 'pw', relay: { url: relay.url, room: 'room12345' } }, client }
+  }
+
+  it('двоє гравців грають хід через реле, чужі накази приховані', async () => {
+    const { host, invite, client } = await setup()
+    const a = client()
+    const b = client()
+    await a.connect(invite, 'Піт')
+    await b.connect(invite, 'Кім')
+    a.claim('P')
+    b.claim('Q')
+    await until(() => a.view?.players.filter((p) => p.power).length === 2)
+    host.start()
+    await until(() => a.view?.started === true)
+    a.submitOrders([{ type: 'move', unit: 'u1', to: 'p0' }])
+    await until(() => b.view?.submitted.includes('P') === true)
+    expect(JSON.stringify(b.view)).not.toContain('"to":"p0"')
+    b.submitOrders([])
+    await until(() => a.view?.state.turn === 2)
+  })
+
+  it('неправильний пароль дає помилку, а хост офлайн дає зрозуміле повідомлення', async () => {
+    const { relay, invite, client } = await setup()
+    await expect(client().connect({ ...invite, password: 'x' }, 'Хтось')).rejects.toThrow(/пароль/)
+    relay.kill()
+    await until(() => !relay.hostUp())
+    await expect(client().connect(invite, 'Хтось')).rejects.toThrow(/Хост зараз не в мережі/)
+  })
+
+  it('кінець з’єднання хоста відключає гравців, а хост сам підключається знову', async () => {
+    const { relay, invite, client } = await setup()
+    const a = client()
+    await a.connect(invite, 'Піт')
+    const closed = new Promise<void>((r) => (a['events'].onClose = () => r()))
+    relay.kill()
+    await closed
+    await until(() => relay.hostUp(), 5000)
+    const again = client()
+    await again.connect(invite, 'Піт')
+    expect(again.token).toBeTruthy()
+  })
+
+  it('NetSession створює гру через реле й дає код DYP2 без UPnP', async () => {
+    const relay = await fakeRelay()
+    closers.push(() => relay.close())
+    const open = async () => {
+      throw new Error('UPnP не мав викликатися')
+    }
+    const s = new NetSession(() => undefined, testMap, open)
+    const r = await s.hostGame({ name: 'Хост', relay: relay.url })
+    closers.push(() => s.leave())
+    expect(r.ok && r.invite.startsWith('DYP2-')).toBe(true)
+    expect(r.ok && r.upnp).toBe(false)
+    const bad = await s.hostGame({ name: 'Хост', relay: 'http://evil.example' })
+    expect(bad.ok).toBe(false)
+  })
+})
+
+describe('код запрошення з реле', () => {
+  it('кодується й читається назад', () => {
+    const invite = { host: '', port: 0, password: 'pw', relay: { url: 'wss://r.example.workers.dev', room: 'abcdefgh12' } }
+    expect(decodeInvite(encodeInvite(invite))).toEqual(invite)
+  })
+
+  it('відхиляє небезпечні адреси реле й кімнати', () => {
+    expect(isRelayUrl('wss://r.example.workers.dev')).toBe(true)
+    expect(isRelayUrl('ws://127.0.0.1:8787')).toBe(true)
+    for (const bad of ['ws://evil.example', 'https://a.b', 'wss://a.b/path', 'wss://u:p@a.b', 'wss://a.b?x=1', 42]) expect(isRelayUrl(bad)).toBe(false)
+    const badRoom = encodeInvite({ host: '', port: 0, password: 'p', relay: { url: 'wss://a.b', room: '../x' } })
+    expect(decodeInvite(badRoom)).toBeNull()
+  })
+})

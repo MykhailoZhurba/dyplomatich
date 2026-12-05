@@ -35,7 +35,7 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
               <code className="invite">{info.invite}</code>
               <button className="small" onClick={copy}>{copied ? 'Скопійовано' : 'Копіювати'}</button>
             </div>
-            {!info.upnp && <p className="error">{info.advice}</p>}
+            {!info.upnp && info.advice && <p className="error">{info.advice}</p>}
           </>
         )}
         <h3>Обери державу</h3>
