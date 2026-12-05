@@ -12,11 +12,18 @@ const net: NetApi = {
   retreats: (choices) => ipcRenderer.send('net:retreats', choices),
   form: (builds, disbands) => ipcRenderer.send('net:form', builds, disbands),
   ally: (action, other) => ipcRenderer.send('net:ally', action, other),
+  chat: (to, text) => ipcRenderer.send('net:chat', to, text),
+  adminChats: () => ipcRenderer.invoke('net:adminChats'),
   leave: () => ipcRenderer.send('net:leave'),
   onView: (cb) => {
     const h = (_: unknown, v: Parameters<typeof cb>[0]) => cb(v)
     ipcRenderer.on('net:view', h)
     return () => ipcRenderer.removeListener('net:view', h)
+  },
+  onChat: (cb) => {
+    const h = (_: unknown, m: Parameters<typeof cb>[0]) => cb(m)
+    ipcRenderer.on('net:chat', h)
+    return () => ipcRenderer.removeListener('net:chat', h)
   },
   onError: (cb) => {
     const h = (_: unknown, m: string) => cb(m)

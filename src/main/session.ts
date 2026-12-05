@@ -3,7 +3,7 @@ import { networkInterfaces } from 'node:os'
 import type { Build, GameMap, Order, PowerId, RetreatChoice } from '../core'
 import type { HostInfo, Result } from '../shared/api'
 import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
-import { decodeInvite, encodeInvite, isRelayUrl, type ClientMsg, type PlayerView } from '../shared/protocol'
+import { decodeInvite, encodeInvite, isRelayUrl, type ChatMessage, type ClientMsg, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
 import { GameHost } from './host'
 import { connectRelay, type RelayLink } from './relayHost'
@@ -12,7 +12,7 @@ import { listen, type Listening } from './wsHost'
 
 export const DEFAULT_PORT = 38250
 
-type Emit = (channel: 'net:view' | 'net:error', payload: PlayerView | null | string) => void
+type Emit = (channel: 'net:view' | 'net:error' | 'net:chat', payload: PlayerView | null | string | ChatMessage[]) => void
 
 interface Iface {
   family: string | number
@@ -74,6 +74,7 @@ export class NetSession {
   private newClient(): GameClient {
     return new GameClient({
       onView: (v) => this.emit('net:view', v),
+      onChat: (m) => this.emit('net:chat', m),
       onError: (_code, message) => this.emit('net:error', message),
       onClose: () => this.emit('net:view', null)
     })
@@ -164,6 +165,14 @@ export class NetSession {
   }
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.client?.ally(action, other)
+  }
+
+  chat(to: string, text: string): void {
+    this.client?.chat(to, text)
+  }
+  /** Лише хост: усі приватні розмови для адмін-панелі */
+  adminChats(): ChatMessage[] {
+    return this.host?.adminChats() ?? []
   }
 
   async leave(): Promise<void> {

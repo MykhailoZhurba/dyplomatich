@@ -4,6 +4,9 @@ import type { Build, GameState, Order, PowerId, RetreatChoice } from '../core'
 export const PROTOCOL_VERSION = 1
 export const MAX_ORDERS = 200
 export const MAX_MESSAGE_BYTES = 64 * 1024
+export const MAX_CHAT_TEXT = 500
+/** Отримувач загального чату */
+export const CHAT_ALL = 'all'
 
 export type ClientMsg =
   | { t: 'join'; v: number; name: string; password: string; token?: string }
@@ -13,6 +16,18 @@ export type ClientMsg =
   | { t: 'retreats'; choices: RetreatChoice[] }
   | { t: 'form'; builds: Build[]; disbands: string[] }
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
+  /** `to`: 'all' (загальний чат) або держава (приватне повідомлення) */
+  | { t: 'chat'; to: string; text: string }
+
+/** Повідомлення чату: відправника, час і id ставить хост */
+export interface ChatMessage {
+  id: number
+  from: PowerId
+  to: string
+  /** Час хоста, мс від епохи */
+  at: number
+  text: string
+}
 
 export type ErrorCode = 'bad_message' | 'bad_password' | 'bad_version' | 'not_joined' | 'wrong_phase' | 'not_allowed' | 'full'
 
@@ -45,6 +60,8 @@ export interface PlayerView {
 export type HostMsg =
   | { t: 'welcome'; playerId: string; token: string }
   | { t: 'view'; view: PlayerView }
+  /** Нові повідомлення чату (або історія при вході), лише ті, що гравцю дозволено бачити */
+  | { t: 'chat'; messages: ChatMessage[] }
   | { t: 'error'; code: ErrorCode; message: string }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -113,6 +130,10 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const a = raw['action']
       if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'break' || a === 'announce')) return null
       return { t: 'ally', action: a, other: raw['other'] }
+    }
+    case 'chat': {
+      const text = typeof raw['text'] === 'string' ? raw['text'].trim() : ''
+      return isStr(raw['to']) && text.length > 0 && text.length <= MAX_CHAT_TEXT ? { t: 'chat', to: raw['to'], text } : null
     }
     default:
       return null
