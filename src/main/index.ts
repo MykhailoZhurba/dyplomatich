@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { NetSession } from './session'
+import { registerMapFiles } from './mapFiles'
 import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseClientMsg } from '../shared/protocol'
 
@@ -79,6 +80,7 @@ function createWindow(): void {
     }
   })
   registerIpc(win)
+  registerMapFiles(win)
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }

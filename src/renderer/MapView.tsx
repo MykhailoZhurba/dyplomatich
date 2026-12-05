@@ -26,7 +26,7 @@ const ARROW_COLORS = { move: '#d22', relocate: '#e8832a', supportMove: '#e6c200'
 const TOKEN_R = 21
 
 /** Зірка ЦС з центром у (0,0) */
-const STAR = (() => {
+export const STAR = (() => {
   const pts: string[] = []
   for (let i = 0; i < 10; i++) {
     const r = i % 2 ? 4.2 : 10
