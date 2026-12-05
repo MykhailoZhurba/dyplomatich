@@ -56,8 +56,8 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   // Сапмув веде до середини стрілки мува підтримуваного, якщо вона відома, інакше до самого юніта
   const supportEnd = (targetId: string): [number, number] | null => {
     const tp = unitPos(targetId)
-    const mv = orders.find((x) => x.unit === targetId && x.type === 'move')
-    const dest = mv && mv.type === 'move' ? provPos(mv.to) : null
+    const mv = orders.find((x) => x.unit === targetId && (x.type === 'move' || x.type === 'relocate'))
+    const dest = mv && (mv.type === 'move' || mv.type === 'relocate') ? provPos(mv.to) : null
     return tp && dest ? [(tp[0] + dest[0]) / 2, (tp[1] + dest[1]) / 2] : tp
   }
   const lines = orders.flatMap((o) => {

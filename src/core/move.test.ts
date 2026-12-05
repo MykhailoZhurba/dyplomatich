@@ -76,12 +76,13 @@ describe('сапмув', () => {
     expect(at(state, 'q1')).toBe('p0')
   })
 
-  it('сапмув для юніта з переміщенням не дає бонусу', () => {
-    const { state } = run(
+  it('сапмув дає +1 і переміщенню', () => {
+    const { state, result } = run(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0']],
       [{ type: 'relocate', unit: 'a1', to: 'p0' }, { type: 'supportMove', unit: 'a2', target: 'a1' }]
     )
-    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p0'])
+    expect(at(state, 'a1')).toBe('p0')
+    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
   })
 
   it('власний юніт можна вибити', () => {

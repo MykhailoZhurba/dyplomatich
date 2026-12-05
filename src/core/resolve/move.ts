@@ -138,8 +138,8 @@ export function resolveMoves(
       const o = declared(s.id)
       if (o.type !== 'supportMove' || invalid.has(s.id) || cut.has(s.id)) continue
       const so = o as SupportMove
-      // Підтримка діє лише на мув (не переміщення) підтримуваного, у провінцію, з якою межує підтримуючий
-      if (so.target === a.unit.id && a.order.type === 'move' && neighborProvinces(map, s).includes(provOf(a.order.to))) n++
+      // Підтримка діє на мув чи переміщення підтримуваного, у провінцію, з якою межує підтримуючий
+      if (so.target === a.unit.id && (a.order.type === 'move' || a.order.type === 'relocate') && neighborProvinces(map, s).includes(provOf(a.order.to))) n++
     }
     return n
   }
