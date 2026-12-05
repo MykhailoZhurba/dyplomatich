@@ -453,7 +453,15 @@
    "id": "lviv",
    "name": "Галичина",
    "type": "land",
-   "supplyCenter": false
+   "supplyCenter": false,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "volyn",
+   "name": "Волинь",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
   },
   {
    "id": "kharkiv",
@@ -1142,7 +1150,43 @@
   ],
   [
    "minsk",
+   "volyn"
+  ],
+  [
+   "kyiv",
+   "volyn"
+  ],
+  [
+   "warsaw",
+   "volyn"
+  ],
+  [
+   "lviv",
+   "moldova"
+  ],
+  [
+   "kyiv",
    "lviv"
+  ],
+  [
+   "volyn",
+   "lviv"
+  ],
+  [
+   "krakow",
+   "lviv"
+  ],
+  [
+   "slovakia",
+   "lviv"
+  ],
+  [
+   "budapest",
+   "lviv"
+  ],
+  [
+   "lviv",
+   "transylvania"
   ],
   [
    "kharkiv",
@@ -1157,10 +1201,6 @@
    "pomerania"
   ],
   [
-   "kyiv",
-   "lviv"
-  ],
-  [
    "hessen",
    "saxony"
   ],
@@ -1171,10 +1211,6 @@
   [
    "pomerania",
    "krakow"
-  ],
-  [
-   "warsaw",
-   "lviv"
   ],
   [
    "brussels",
@@ -1199,10 +1235,6 @@
   [
    "prague",
    "krakow"
-  ],
-  [
-   "krakow",
-   "lviv"
   ],
   [
    "normandy",
@@ -1273,10 +1305,6 @@
    "hessen"
   ],
   [
-   "slovakia",
-   "lviv"
-  ],
-  [
    "bretagne",
    "normandy"
   ],
@@ -1309,16 +1337,8 @@
    "slovakia"
   ],
   [
-   "lviv",
-   "moldova"
-  ],
-  [
    "kyiv",
    "moldova"
-  ],
-  [
-   "budapest",
-   "lviv"
   ],
   [
    "kyiv",
@@ -1339,10 +1359,6 @@
   [
    "odesa",
    "moldova"
-  ],
-  [
-   "lviv",
-   "transylvania"
   ],
   [
    "moldova",
