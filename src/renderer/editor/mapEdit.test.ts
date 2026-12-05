@@ -194,21 +194,44 @@ describe('злиття', () => {
     expect(doc.map.armyEdges).toEqual([['a', 'c']])
     expect(doc.map.fleetEdges).toEqual([['a', 'sea']])
   })
-  it('відмовляє для провінцій без спільної межі', () => {
-    const r = mergeProvinces(withC(), 'a', 'c')
-    expect(r.ok).toBe(false)
+  it('провінція без спільної межі (острів) приєднується окремим підшляхом', () => {
+    const doc = must(mergeProvinces(withC(), 'a', 'c'))
+    expect(parsePath(doc.view.geometry['a']!.path)).toEqual([...parsePath(sq(0, 0, 10, 10))!, ...parsePath(sq(20, 0, 30, 10))!])
+    expect(doc.map.armyEdges).toEqual([['a', 'b']])
+  })
+  it('зшиває межу, вершини якої в сусідів трохи не збігаються', () => {
+    // як у карті Європи: кожен контур спрощувався окремо, тож спільна межа збігається з точністю до ~1 пікселя
+    const d = withC()
+    d.view.geometry['a'] = geo('M0 0L10 0L11 5L10 10L0 10Z')
+    d.view.geometry['b'] = geo('M10 0L20 0L20 10L10 10L10 6L10 1Z')
+    const doc = must(mergeProvinces(d, 'a', 'b'))
+    const rings = parsePath(doc.view.geometry['a']!.path)!
+    expect(rings).toHaveLength(1)
+    expect(Math.abs(ringArea(rings[0]!))).toBeCloseTo(200, -1)
+  })
+  it('ЦС переходить разом із власником, якщо в залишеній провінції ЦС немає', () => {
+    const d = withC()
+    d.view.geometry['a'] = { ...d.view.geometry['a']!, sc: [3, 3] }
+    const doc = must(mergeProvinces(d, 'b', 'a'))
+    expect(doc.map.provinces.find((p) => p.id === 'b')).toMatchObject({ supplyCenter: true, initialOwner: 'P', type: 'coast' })
+    expect(doc.view.geometry['b']!.sc).toEqual([3, 3])
+  })
+  it('відмовляє, якщо ЦС є в обох провінціях', () => {
+    const d = setProvince(withC(), 'b', { supplyCenter: true })
+    expect(mergeProvinces(d, 'a', 'b')).toMatchObject({ ok: false, error: 'В обох провінціях є ЦС: в одній провінції може бути лише один ЦС' })
   })
   it('відмовляє для суходолу з морем', () => {
     const r = mergeProvinces(withC(), 'b', 'sea')
     expect(r).toMatchObject({ ok: false, error: 'Море можна злити лише з морем' })
   })
-  it('відмовляє для несуцільної спільної межі', () => {
-    // кільце-«підкова» навколо b: торкається двох окремих відрізків
+  it('межа зі сходинкою зшивається цілком', () => {
     const d = withC()
     d.view.geometry['a'] = geo('M0 0L10 0L10 3L12 3L12 7L10 7L10 10L0 10Z')
     d.view.geometry['b'] = geo('M10 0L20 0L20 10L10 10L10 7L12 7L12 3L10 3Z')
-    const r = mergeProvinces(d, 'a', 'b')
-    expect(r.ok).toBe(true) // межа суцільна: 10 0..3, ..., 10 7..10 — два відрізки
+    const doc = must(mergeProvinces(d, 'a', 'b'))
+    const rings = parsePath(doc.view.geometry['a']!.path)!
+    expect(rings).toHaveLength(1)
+    expect(Math.abs(ringArea(rings[0]!))).toBe(200)
   })
   it('стартовий юніт переходить до keepId; два юніти блокують злиття', () => {
     const d = setProvince(withC(), 'b', { initialOwner: 'P' })
@@ -222,13 +245,28 @@ describe('злиття', () => {
     const d = setProvince(withC(), 'a', { supplyCenter: false })
     expect(must(mergeProvinces(d, 'b', 'a')).map.provinces.find((p) => p.id === 'b')!.type).toBe('coast')
   })
-  it('на реальній карті злиття сусідів дає коректну карту', () => {
+  it('на реальній карті зливаються всі сусіди (крім пар із двома ЦС), площа зберігається', () => {
     const before = bundledDoc('europe')
-    const doc = must(mergeProvinces(before, 'picardy', 'burgundy'))
-    expect(doc.map.provinces).toHaveLength(before.map.provinces.length - 1)
-    expect(doc.view.geometry['burgundy']).toBeUndefined()
-    expect(parsePath(doc.view.geometry['picardy']!.path)).not.toBeNull()
-    expect(validateDoc(doc)).toEqual([])
+    const area = (path: string) => parsePath(path)!.reduce((sum, r) => sum + Math.abs(ringArea(r)), 0)
+    const kind = (id: string) => before.map.provinces.find((p) => p.id === id)!
+    const seen = new Set<string>()
+    const failed: string[] = []
+    for (const e of [...before.map.armyEdges, ...before.map.fleetEdges]) {
+      const [a, b] = e.map((n) => n.split('/')[0]!) as [string, string]
+      if (seen.has(`${a}|${b}`) || (kind(a).type === 'water') !== (kind(b).type === 'water') || (kind(a).supplyCenter && kind(b).supplyCenter)) continue
+      seen.add(`${a}|${b}`)
+      const r = mergeProvinces(before, a, b)
+      if (!r.ok) {
+        if (!r.error.includes('розділені береги')) failed.push(`${a}+${b}: ${r.error}`)
+        continue
+      }
+      const ratio = area(r.doc.view.geometry[a]!.path) / (area(before.view.geometry[a]!.path) + area(before.view.geometry[b]!.path))
+      if (ratio < 0.98 || ratio > 1.02) failed.push(`${a}+${b}: площа ×${ratio.toFixed(3)}`)
+      const errs = validateDoc(r.doc)
+      if (errs.length) failed.push(`${a}+${b}: ${errs.join('; ')}`)
+    }
+    expect(seen.size).toBeGreaterThan(100)
+    expect(failed).toEqual([])
   })
   it('скасування одним кроком повертає обидві провінції', () => {
     const before = withC()

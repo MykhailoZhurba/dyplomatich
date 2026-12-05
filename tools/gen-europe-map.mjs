@@ -215,6 +215,78 @@ function fixPieces() {
 }
 fixPieces()
 
+// 4б. Дрібні острови без опорної точки малюються як частина найближчої провінції (спершу тієї ж держави).
+// Для гри вони лишаються морем: суміжність, береги й протоки рахуються без них, тож ходи не змінюються.
+const MAX_ISLAND_GAP = 45
+const MAX_ISLAND = 3000
+const drawLabel = label.slice()
+const islands = []
+{
+  const seen = new Uint8Array(W * H)
+  for (let s0 = 0; s0 < W * H; s0++) {
+    if (seen[s0] || cls[s0] === 0 || landLabel[s0] >= 0) continue
+    const comp = []
+    const stack = [s0]
+    seen[s0] = 1
+    while (stack.length) {
+      const i = stack.pop()
+      comp.push(i)
+      const x = i % W
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < W * (H - 1) ? i + W : -1])
+        if (j >= 0 && !seen[j] && cls[j] !== 0 && landLabel[j] < 0) {
+          seen[j] = 1
+          stack.push(j)
+        }
+    }
+    if (comp.length <= MAX_ISLAND) islands.push({ comp, cls: cls[s0] })
+  }
+}
+// Відстань (у пікселях, хвилею) від суходолу провінцій класу `want` (або будь-якого, якщо want < 0)
+function nearestLand(want) {
+  const dist = new Int32Array(W * H).fill(-1)
+  const near = new Int16Array(W * H).fill(-1)
+  let frontier = []
+  for (let i = 0; i < W * H; i++)
+    if (label[i] >= 0 && label[i] < NL && (want < 0 || cls[i] === want)) {
+      dist[i] = 0
+      near[i] = label[i]
+      frontier.push(i)
+    }
+  for (let d = 1; d <= MAX_ISLAND_GAP && frontier.length; d++) {
+    const next = []
+    for (const i of frontier) {
+      const x = i % W
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < W * (H - 1) ? i + W : -1])
+        if (j >= 0 && dist[j] < 0) {
+          dist[j] = d
+          near[j] = near[i]
+          next.push(j)
+        }
+    }
+    frontier = next
+  }
+  return { dist, near }
+}
+{
+  const byClass = new Map()
+  const pick = (want, comp) => {
+    if (!byClass.has(want)) byClass.set(want, nearestLand(want))
+    const { dist, near } = byClass.get(want)
+    let best = -1
+    for (const i of comp) if (dist[i] >= 0 && (best < 0 || dist[i] < dist[best])) best = i
+    return best < 0 ? -1 : near[best]
+  }
+  const attached = new Map()
+  for (const { comp, cls: c } of islands) {
+    let l = pick(c, comp)
+    if (l < 0) l = pick(-1, comp)
+    if (l < 0) continue
+    for (const i of comp) drawLabel[i] = l
+    attached.set(l, (attached.get(l) ?? 0) + 1)
+  }
+  console.log('острови:', [...attached].map(([l, n]) => `${seeds[l].id} ${n}`).join(', '))
+}
+
 // 5. Суміжність за пікселями
 const counts = new Map()
 const bump = (a, b) => {
@@ -235,54 +307,59 @@ const area = new Int32Array(total)
 for (let i = 0; i < W * H; i++) if (label[i] >= 0) area[label[i]]++
 
 // 6. Контури: ребра пікселів (із міткою сусіда по той бік) у цикли
-const edgesBy = Array.from({ length: total }, () => new Map())
-{
-  const add = (l, ax, ay, bx, by, nb) => {
-    const m = edgesBy[l]
-    const key = ay * (W + 1) + ax
-    const arr = m.get(key)
-    if (arr) arr.push([bx, by, nb])
-    else m.set(key, [[bx, by, nb]])
-  }
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const l = label[y * W + x]
-      if (l < 0) continue
-      const up = y === 0 ? -1 : label[(y - 1) * W + x]
-      const right = x === W - 1 ? -1 : label[y * W + x + 1]
-      const down = y === H - 1 ? -1 : label[(y + 1) * W + x]
-      const left = x === 0 ? -1 : label[y * W + x - 1]
-      if (up !== l) add(l, x, y, x + 1, y, up)
-      if (right !== l) add(l, x + 1, y, x + 1, y + 1, right)
-      if (down !== l) add(l, x + 1, y + 1, x, y + 1, down)
-      if (left !== l) add(l, x, y + 1, x, y, left)
+function traceLoops(lab) {
+  const edgesBy = Array.from({ length: total }, () => new Map())
+  {
+    const add = (l, ax, ay, bx, by, nb) => {
+      const m = edgesBy[l]
+      const key = ay * (W + 1) + ax
+      const arr = m.get(key)
+      if (arr) arr.push([bx, by, nb])
+      else m.set(key, [[bx, by, nb]])
     }
-}
-const loopsRaw = edgesBy.map((m) => {
-  const loops = []
-  for (const [key0] of m) {
-    while (m.get(key0)?.length) {
-      const x0 = key0 % (W + 1)
-      const y0 = (key0 - x0) / (W + 1)
-      const pts = []
-      const nbs = []
-      let cx = x0
-      let cy = y0
-      for (;;) {
-        const outs = m.get(cy * (W + 1) + cx)
-        if (!outs || !outs.length) break
-        const [nx, ny, nb] = outs.pop()
-        pts.push([cx, cy])
-        nbs.push(nb)
-        cx = nx
-        cy = ny
-        if (cx === x0 && cy === y0) break
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const l = lab[y * W + x]
+        if (l < 0) continue
+        const up = y === 0 ? -1 : lab[(y - 1) * W + x]
+        const right = x === W - 1 ? -1 : lab[y * W + x + 1]
+        const down = y === H - 1 ? -1 : lab[(y + 1) * W + x]
+        const left = x === 0 ? -1 : lab[y * W + x - 1]
+        if (up !== l) add(l, x, y, x + 1, y, up)
+        if (right !== l) add(l, x + 1, y, x + 1, y + 1, right)
+        if (down !== l) add(l, x + 1, y + 1, x, y + 1, down)
+        if (left !== l) add(l, x, y + 1, x, y, left)
       }
-      loops.push({ pts, nbs })
-    }
   }
-  return loops
-})
+  return edgesBy.map((m) => {
+    const loops = []
+    for (const [key0] of m) {
+      while (m.get(key0)?.length) {
+        const x0 = key0 % (W + 1)
+        const y0 = (key0 - x0) / (W + 1)
+        const pts = []
+        const nbs = []
+        let cx = x0
+        let cy = y0
+        for (;;) {
+          const outs = m.get(cy * (W + 1) + cx)
+          if (!outs || !outs.length) break
+          const [nx, ny, nb] = outs.pop()
+          pts.push([cx, cy])
+          nbs.push(nb)
+          cx = nx
+          cy = ny
+          if (cx === x0 && cy === y0) break
+        }
+        loops.push({ pts, nbs })
+      }
+    }
+    return loops
+  })
+}
+// Береги рахуються за ігровими мітками, малюнок контурів — з островами
+const loopsRaw = traceLoops(label)
+const drawLoops = traceLoops(drawLabel)
 
 // 7. Берега: ділянки узбережжя провінції, відокремлені сушею, і які з них межують із різними морями
 const GAP = 18
@@ -580,7 +657,7 @@ function simplifyLoop(pts) {
   return [...a.slice(0, -1), ...b.slice(0, -1)]
 }
 const pathD = (l) =>
-  loopsRaw[l]
+  drawLoops[l]
     .map((lp) => simplifyLoop(lp.pts))
     .filter((p) => p.length >= 3)
     .map((p) => 'M' + p.map(([x, y]) => `${x} ${y}`).join('L') + 'Z')
