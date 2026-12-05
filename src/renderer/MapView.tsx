@@ -132,7 +132,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   return (
     <>
     <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label="Карта"
-      style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
+      style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
       <defs>
