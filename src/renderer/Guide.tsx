@@ -1,11 +1,12 @@
 import { Fragment, type ReactNode } from 'react'
 import { t, useLang, type Key } from './i18n'
+import { Examples } from './guide/Examples'
 
 interface Props {
   onBack: () => void
 }
 
-const SECTION_IDS = ['goal', 'map', 'phases', 'orders', 'battles', 'retreat', 'form', 'alliances', 'controls', 'net', 'editor'] as const
+const SECTION_IDS = ['goal', 'map', 'phases', 'orders', 'examples', 'battles', 'retreat', 'form', 'alliances', 'controls', 'net', 'editor'] as const
 type SectionId = (typeof SECTION_IDS)[number]
 
 /** Простий розбір розмітки в рядках словника: **жирний** і `код` */
@@ -75,6 +76,7 @@ export function Guide({ onBack }: Props) {
             <OrderItem id="orders.convoy" color="#27c" />
           </ul>
         </Section>
+        <Section id="examples"><Examples rich={rich} /></Section>
         <Section id="battles"><Items id="battles" count={5} /></Section>
         <Section id="retreat"><Items id="retreat" count={3} /></Section>
         <Section id="form"><Items id="form" count={4} /></Section>
