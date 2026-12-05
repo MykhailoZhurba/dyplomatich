@@ -34,8 +34,17 @@ export interface NetApi {
   onError(cb: (message: string) => void): () => void
 }
 
+/** Файли редактора карт: діалоги відкриває main, шлях renderer не знає */
+export interface MapFileApi {
+  /** saved=false, якщо користувач закрив діалог */
+  save(o: { text: string; name: string }): Promise<Result<{ saved: boolean }>>
+  /** text відсутній, якщо користувач закрив діалог */
+  open(): Promise<Result<{ text?: string }>>
+}
+
 declare global {
   interface Window {
     net?: NetApi
+    mapFiles?: MapFileApi
   }
 }

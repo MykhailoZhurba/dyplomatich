@@ -137,3 +137,25 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .chat-input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
 .admin { margin-top: 10px; }
 .board .zoom-reset { position: absolute; top: 22px; right: 22px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+
+/* Редактор карти */
+.editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: 1px solid var(--line); background: #171d26; }
+.editor-bar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
+.editor-bar .muted, .card .muted { color: var(--muted); font-weight: 400; font-size: 12px; }
+.seg { display: inline-flex; gap: 0; }
+.seg button { border-radius: 0; }
+.seg button:first-child { border-radius: 8px 0 0 8px; }
+.seg button:last-child { border-radius: 0 8px 8px 0; }
+.seg button.active { color: #1a1408; background: linear-gradient(var(--gold-2), var(--gold)); border-color: #b08f43; }
+button:disabled { opacity: 0.45; cursor: default; }
+.form-col { display: flex; flex-direction: column; gap: 8px; }
+.form-col label { display: flex; flex-direction: column; gap: 3px; margin: 0; color: var(--muted); }
+.form-col label.check { flex-direction: row; align-items: center; color: var(--text); }
+.form-col input[type='text'], .form-col input[type='number'] { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
+.form-col select { margin-left: 0; }
+.num-field { display: flex; flex-direction: column; gap: 2px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px; }
+.problems, .coast-list { margin: 0; padding-left: 18px; max-height: 260px; overflow-y: auto; font-size: 13px; color: var(--muted); }
+.ok { color: #7bc67e; font: 600 12px var(--sans); }
+.card h3 .error { font: 600 12px var(--sans); }
