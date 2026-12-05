@@ -17,6 +17,7 @@ const W = {
   /** Втримати свій ЦС, який загрожені, або дочекатися ФОРМУ на чужому ЦС */
   stayOnOwnThreatened: 5,
   stayNoise: 0.5,
+  noise: 0.5,
   retreatOwnSc: 3
 }
 
@@ -32,12 +33,14 @@ function threatMap({ map, power, state }: BotInput): Map<ProvinceId, number> {
 
 interface Ctx {
   input: BotInput
+  /** Випадкова добавка до оцінки ходу: більша дає різноманітніші набори наказів */
+  noise: number
   threat: Map<ProvinceId, number>
   /** Цінність провінції для держави: чужий чи нейтральний ЦС */
   scValue(p: ProvinceId): number
 }
 
-function context(input: BotInput): Ctx {
+function context(input: BotInput, noise = W.noise): Ctx {
   const { map, power, state } = input
   const scValue = (p: ProvinceId): number => {
     if (!map.provinces[p]?.supplyCenter) return 0
@@ -45,7 +48,7 @@ function context(input: BotInput): Ctx {
     if (owner === power || (owner && areFriends(state, power, owner))) return 0
     return owner ? W.enemySc : W.neutralSc
   }
-  return { input, threat: threatMap(input), scValue }
+  return { input, noise, threat: threatMap(input), scValue }
 }
 
 interface Candidate {
@@ -80,7 +83,7 @@ function moveOrders(ctx: Ctx, rng: Rng): Order[] {
       const closer = Number.isFinite(d) && Number.isFinite(here) ? (here - d) * W.closer : 0
       const supporters = mine.filter((o) => o !== u && borders(o, toP)).length
       const attackPenalty = defenderAt(toP) && supporters === 0 ? W.noSupportAttack : 0
-      const score = ctx.scValue(toP) + closer - (ctx.threat.get(toP) ?? 0) * W.threat - attackPenalty - stayCost + rng() * 0.5
+      const score = ctx.scValue(toP) + closer - (ctx.threat.get(toP) ?? 0) * W.threat - attackPenalty - stayCost + rng() * ctx.noise
       return [{ unit: u, order, to: toP, score }]
     })
   })
@@ -157,6 +160,11 @@ function formChoices(ctx: Ctx, rng: Rng): { builds: Build[]; disbands: string[] 
     return { owner: power, type: 'army', at: id }
   })
   return { builds, disbands }
+}
+
+/** Накази ходу «Середнього» з заданим рівнем випадковості: основа для кандидатів «Складного» */
+export function mediumMoveOrders(input: BotInput, seed: number, noise: number): Order[] {
+  return moveOrders(context(input, noise), createRng(seed))
 }
 
 /** Рівень «Середній»: цінує ЦС, обходить загрози, підтримує атаки на зайняті провінції й прикриває свої ЦС */

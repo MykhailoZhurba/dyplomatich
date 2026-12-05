@@ -1,0 +1,104 @@
+import type { GameMap, GameState, Order, PowerId, Unit } from '../core'
+import { applyMovePhase, areFriends, provOf } from '../core'
+import { targetScs } from './common'
+import { distanceToProvinces } from './graph'
+import { mediumBot, mediumMoveOrders } from './medium'
+import type { Bot, BotInput, BotOutput } from './types'
+
+/** Скільки наборів наказів перевіряємо й проти скількох прогнозів ходу суперників */
+const CANDIDATES = 8
+const SCENARIOS = 3
+/** Випадковість кандидатів: перший акуратний, решта різноманітніші */
+const NOISE_WIDE = 7
+
+const W = { enemySc: 14, neutralSc: 10, progress: 1, lost: 20, kill: 6 }
+
+type Dist = Map<string, number>
+
+interface Eval {
+  map: GameMap
+  state: GameState
+  power: PowerId
+  scValue(p: string): number
+  dist: Record<Unit['type'], Dist>
+}
+
+function evaluate(ev: Eval, before: GameState, orders: Order[]): number {
+  const { power } = ev
+  let after
+  try {
+    after = applyMovePhase(ev.map, before, orders)
+  } catch {
+    return -Infinity
+  }
+  const mine = after.state.units.filter((u) => u.owner === power)
+  const capture = mine.reduce((sum, u) => sum + ev.scValue(provOf(u.at)), 0)
+  const progress = mine.reduce((sum, u) => {
+    const was = before.units.find((x) => x.id === u.id)
+    const d0 = was ? (ev.dist[was.type].get(was.at) ?? 30) : 30
+    const d1 = ev.dist[u.type].get(u.at) ?? 30
+    return sum + (d0 - d1) * W.progress
+  }, 0)
+  const lost = after.result.dislodged.filter((d) => d.unit.owner === power).length
+  const kills = after.result.dislodged.filter((d) => d.unit.owner !== power && !areFriends(before, power, d.unit.owner)).length
+  return capture + progress - lost * W.lost + kills * W.kill
+}
+
+/** Прогноз наказів суперників: «Середній» бот за кожного з них, кілька випадкових варіантів */
+function forecast(input: BotInput, scenario: number): Order[] {
+  const { map, power, state } = input
+  return map.powers
+    .filter((p) => p !== power && !state.eliminated.includes(p))
+    .flatMap((p) => {
+      const out = mediumBot.decide({ map, power: p, state, seed: (input.seed * 31 + scenario * 977 + p.length) >>> 0 })
+      return out.phase === 'move' ? out.orders : []
+    })
+}
+
+function chooseOrders(input: BotInput): Order[] {
+  const { map, power, state } = input
+  const owned = state.units.filter((u) => u.owner === power)
+  const holdAll: Order[] = owned.map((u) => ({ type: 'hold', unit: u.id }))
+  const candidates: Order[][] = [
+    holdAll,
+    ...Array.from({ length: CANDIDATES }, (_, i) => mediumMoveOrders(input, input.seed + i * 101, i === 0 ? 0.5 : NOISE_WIDE))
+  ]
+  const targets = targetScs(map, state, power)
+  const ev: Eval = {
+    map,
+    state,
+    power,
+    scValue: (p) => {
+      if (!map.provinces[p]?.supplyCenter) return 0
+      const o = state.owners[p]
+      if (o === power || (o && areFriends(state, power, o))) return 0
+      return o ? W.enemySc : W.neutralSc
+    },
+    dist: { army: distanceToProvinces(map, 'army', targets), fleet: distanceToProvinces(map, 'fleet', targets) }
+  }
+  const scenarios = Array.from({ length: SCENARIOS }, (_, s) => forecast(input, s))
+  let best = candidates[1] ?? holdAll
+  let bestScore = -Infinity
+  for (const c of candidates) {
+    const score = scenarios.reduce((sum, others) => sum + evaluate(ev, state, [...c, ...others]), 0) / SCENARIOS
+    if (score > bestScore) {
+      bestScore = score
+      best = c
+    }
+  }
+  return best
+}
+
+/**
+ * Рівень «Складний»: бере кілька наборів наказів «Середнього», прогнозує ходи суперників його ж логікою,
+ * проганяє кожен набір через справжній рушій і обирає найкращий за очікуваним результатом.
+ * Бачить лише те, що бачить гравець, накази суперників лише вгадує.
+ */
+export const hardBot: Bot = {
+  diplomacy: mediumBot.diplomacy,
+  decide(input: BotInput): BotOutput {
+    if (input.state.phase !== 'move') return mediumBot.decide(input)
+    const medium = mediumBot.decide(input)
+    return { phase: 'move', orders: chooseOrders(input), betray: medium.phase === 'move' ? medium.betray : [] }
+  }
+}

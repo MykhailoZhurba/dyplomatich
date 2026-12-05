@@ -379,7 +379,7 @@ describe('боти', () => {
   it('невідому державу чи непідтримуваний рівень відхиляє', () => {
     const host = new GameHost({ map: testMap, password: 'pw' })
     expect(() => host.setBot('X', 'easy')).toThrow(/Такої держави/)
-    expect(() => host.setBot('Q', 'hard')).toThrow(/ще не готовий/)
+    expect(() => host.setBot('Q', 'nightmare' as never)).toThrow(/Такого рівня/)
   })
 
   it('віддана боту держава звільняє гравця, а зняття бота повертає її до вільних', () => {

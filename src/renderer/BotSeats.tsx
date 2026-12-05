@@ -29,6 +29,7 @@ export function BotSeats({ view, map, mapView }: Props) {
       <label>{t('solo.level')}<select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
         <option value="easy">{t('solo.level.easy')}</option>
         <option value="medium">{t('solo.level.medium')}</option>
+        <option value="hard">{t('solo.level.hard')}</option>
       </select></label>
       {rows.length === 0 && <p className="empty">{t('bots.none')}</p>}
       {rows.map((p) => (

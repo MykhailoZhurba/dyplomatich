@@ -38,6 +38,7 @@ export function SoloSetup({ mapId, onMap, onStart }: Props) {
         <label>{t('solo.level')}<select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
           <option value="easy">{t('solo.level.easy')}</option>
           <option value="medium">{t('solo.level.medium')}</option>
+          <option value="hard">{t('solo.level.hard')}</option>
         </select></label>
         <div className="row">
           <button className="primary" disabled={!power} onClick={() => onStart(power, level)}>{t('solo.start')}</button>
