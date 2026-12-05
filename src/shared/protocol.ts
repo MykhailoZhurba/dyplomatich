@@ -131,19 +131,28 @@ export interface Invite {
   host: string
   port: number
   password: string
+  /** Реле: адреса вебсокет-сервера й кімната. Тоді host і port ігноруються. */
+  relay?: { url: string; room: string }
 }
 
 const PREFIX = 'DYP1-'
+const PREFIX_RELAY = 'DYP2-'
 
-/** Код запрошення: те, що хост надсилає гравцям. Містить адресу, порт і пароль. */
+/** Код запрошення: те, що хост надсилає гравцям. Прямий (DYP1) містить адресу й порт, через реле (DYP2) адресу реле й кімнату. */
 export function encodeInvite(i: Invite): string {
+  if (i.relay) return PREFIX_RELAY + Buffer.from(JSON.stringify([i.relay.url, i.relay.room, i.password])).toString('base64url')
   return PREFIX + Buffer.from(JSON.stringify([i.host, i.port, i.password])).toString('base64url')
 }
 
 export function decodeInvite(code: string): Invite | null {
   const text = code.trim()
-  if (!text.startsWith(PREFIX)) return null
   try {
+    if (text.startsWith(PREFIX_RELAY)) {
+      const [url, room, password] = JSON.parse(Buffer.from(text.slice(PREFIX_RELAY.length), 'base64url').toString('utf8')) as unknown[]
+      if (!isRelayUrl(url) || !isRoomId(room) || typeof password !== 'string') return null
+      return { host: '', port: 0, password, relay: { url, room } }
+    }
+    if (!text.startsWith(PREFIX)) return null
     const [host, port, password] = JSON.parse(Buffer.from(text.slice(PREFIX.length), 'base64url').toString('utf8')) as unknown[]
     if (!isStr(host, 255) || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || typeof password !== 'string') return null
     return { host, port, password }
@@ -152,3 +161,16 @@ export function decodeInvite(code: string): Invite | null {
   }
 }
 
+/** Адреса реле: wss:// (ws:// лише для локальної перевірки), без шляху й параметрів */
+export function isRelayUrl(x: unknown): x is string {
+  if (typeof x !== 'string' || x.length > 200) return false
+  try {
+    const u = new URL(x)
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1'
+    return (u.protocol === 'wss:' || (u.protocol === 'ws:' && local)) && u.pathname === '/' && !u.search && !u.hash && !u.username
+  } catch {
+    return false
+  }
+}
+
+export const isRoomId = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(x)

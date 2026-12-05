@@ -14,7 +14,7 @@ export interface HostInfo {
 
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
-  host(o: { name: string; password?: string; port?: number }): Promise<Result<HostInfo>>
+  host(o: { name: string; password?: string; port?: number; relay?: string }): Promise<Result<HostInfo>>
   join(o: { invite: string; name: string }): Promise<Result>
   claim(power: PowerId): void
   start(): void

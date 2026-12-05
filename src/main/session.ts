@@ -3,9 +3,10 @@ import { networkInterfaces } from 'node:os'
 import { buildMap, type Build, type GameMap, type MapDef, type Order, type PowerId, type RetreatChoice } from '../core'
 import mapDef from '../../maps/demo/map.json'
 import type { HostInfo, Result } from '../shared/api'
-import { decodeInvite, encodeInvite, type ClientMsg, type PlayerView } from '../shared/protocol'
+import { decodeInvite, encodeInvite, isRelayUrl, type ClientMsg, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
 import { GameHost } from './host'
+import { connectRelay, type RelayLink } from './relayHost'
 import { openPort, type PortResult } from './upnp'
 import { listen, type Listening } from './wsHost'
 
@@ -61,6 +62,7 @@ export class NetSession {
   private srv: Listening | null = null
   private release: (() => Promise<void>) | undefined
   private client: GameClient | null = null
+  private relay: RelayLink | null = null
 
   constructor(
     private emit: Emit,
@@ -77,10 +79,11 @@ export class NetSession {
     })
   }
 
-  async hostGame(o: { name: string; password?: string; port?: number }): Promise<Result<HostInfo>> {
+  async hostGame(o: { name: string; password?: string; port?: number; relay?: string }): Promise<Result<HostInfo>> {
     await this.leave()
     const password = o.password || randomBytes(4).toString('hex')
     const port = o.port ?? DEFAULT_PORT
+    if (o.relay) return this.hostViaRelay(o.name, password, o.relay)
     try {
       this.host = new GameHost({ map: this.map, password })
       this.srv = await listen(this.host, port)
@@ -100,6 +103,23 @@ export class NetSession {
             ? `Порт не відкрито автоматично. У коді вказано вашу публічну адресу ${found}, тож відкрийте на роутері проброс порту TCP ${this.srv.port} на цей ПК і дозвольте програму в брандмауері Windows.`
             : `${up.advice ?? ''} Публічну адресу визначити не вдалося, тож код працює лише в локальній мережі (${lanIp()}).`.trim()
       }
+    } catch (e) {
+      await this.leave()
+      return { ok: false, error: `Не вдалося створити гру: ${(e as Error).message}` }
+    }
+  }
+
+  /** Гра через реле: ні UPnP, ні проброс портів не потрібні, хост і гравці лише підключаються назовні */
+  private async hostViaRelay(name: string, password: string, relayUrl: string): Promise<Result<HostInfo>> {
+    if (!isRelayUrl(relayUrl)) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
+    try {
+      this.host = new GameHost({ map: this.map, password })
+      const room = randomBytes(9).toString('base64url')
+      this.relay = await connectRelay(this.host, relayUrl, room, randomBytes(24).toString('base64url'))
+      const invite = { host: '', port: 0, password, relay: { url: relayUrl, room } }
+      this.client = this.newClient()
+      await this.client.connect(invite, name)
+      return { ok: true, invite: encodeInvite(invite), upnp: false }
     } catch (e) {
       await this.leave()
       return { ok: false, error: `Не вдалося створити гру: ${(e as Error).message}` }
@@ -148,6 +168,8 @@ export class NetSession {
   async leave(): Promise<void> {
     this.client?.close()
     this.client = null
+    await this.relay?.close()
+    this.relay = null
     await this.release?.().catch(() => undefined)
     this.release = undefined
     await this.srv?.close()
