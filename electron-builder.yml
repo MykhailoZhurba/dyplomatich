@@ -1,0 +1,28 @@
+# Збірка для Windows: інсталятор (NSIS) і portable .exe без встановлення.
+# Локально: npm run dist (на Windows). У CI: .github/workflows/release.yml
+appId: ua.diplomatych.app
+productName: Diplomatych
+copyright: Diplomatych
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Diplomatych
+  artifactName: Diplomatych-Setup-${version}.exe
+portable:
+  artifactName: Diplomatych-Portable-${version}.exe
+publish: null
