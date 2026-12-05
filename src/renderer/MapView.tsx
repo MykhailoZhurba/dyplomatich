@@ -1,6 +1,8 @@
+import { useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
 import type { MapView as View } from './mapData'
+import { DRAG_THRESHOLD, panBox, zoomAt, type Box } from './mapZoom'
 
 const NEUTRAL = '#e9dcb4'
 const INK = '#4a3b26'
@@ -78,8 +80,58 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     return [{ key: `${o.type}-${o.unit}`, type: o.type, from: a, to: b, color: ARROW_COLORS[o.type] }]
   })
   const provinces = Object.values(map.provinces)
+
+  const full: Box = { x: 0, y: 0, w: view.width, h: view.height }
+  const [box, setBox] = useState<Box>(full)
+  const drag = useRef<{ id: number; sx: number; sy: number; box: Box; moved: boolean } | null>(null)
+  const justDragged = useRef(false)
+  const zoomed = box.w < full.w
+
+  const toMap = (svg: SVGSVGElement, cx: number, cy: number): [number, number] => {
+    const m = svg.getScreenCTM()
+    if (!m) return [box.x, box.y]
+    const p = new DOMPoint(cx, cy).matrixTransform(m.inverse())
+    return [p.x, p.y]
+  }
+  const onWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    setBox((b) => zoomAt(b, full, toMap(e.currentTarget, e.clientX, e.clientY), Math.exp(-e.deltaY * 0.0015)))
+  }
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return
+    drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, box, moved: false }
+    justDragged.current = false
+  }
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    const dx = e.clientX - d.sx
+    const dy = e.clientY - d.sy
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return
+      d.moved = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    const scale = e.currentTarget.getScreenCTM()?.a || 1 // пікселів екрана на одиницю карти
+    setBox(panBox(d.box, full, -dx / scale, -dy / scale))
+  }
+  const onPointerEnd = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.moved) justDragged.current = true
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    drag.current = null
+  }
+  // Після перетягування клік не має ставити наказ
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (!justDragged.current) return
+    justDragged.current = false
+    e.stopPropagation()
+  }
+
   return (
-    <svg viewBox={`0 0 ${view.width} ${view.height}`} role="img" aria-label="Карта" style={{ fontFamily: 'Georgia, Cambria, serif' }}>
+    <>
+    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label="Карта"
+      style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
+      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
+      onClickCapture={onClickCapture}>
       <defs>
         <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#8fb4d4" />
@@ -217,5 +269,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         )
       })}
     </svg>
+    {zoomed && <button type="button" className="zoom-reset" onClick={() => setBox(full)}>Скинути масштаб</button>}
+    </>
   )
 }
