@@ -20,8 +20,9 @@ export interface SimResult {
 
 type Out<P extends BotOutput['phase']> = Extract<BotOutput, { phase: P }>
 
-/** Прогін гри, де за всі держави грає той самий бот. Для тестів і налаштування */
-export function playBotGame(map: GameMap, bot: Bot, opts: SimOptions): SimResult {
+/** Прогін гри ботів: один бот на всіх або свій на кожну державу. Для тестів і налаштування */
+export function playBotGame(map: GameMap, botOf: Bot | ((power: PowerId) => Bot), opts: SimOptions): SimResult {
+  const botFor = (power: PowerId): Bot => ('decide' in botOf ? botOf : botOf(power))
   const rng = createRng(opts.seed)
   let state = createGame(map, opts.victoryMode ?? 'majority')
   let invalidOrders = 0
@@ -29,7 +30,7 @@ export function playBotGame(map: GameMap, bot: Bot, opts: SimOptions): SimResult
     map.powers
       .filter((p) => !state.eliminated.includes(p))
       .map((power, i) => {
-        const out = bot.decide({ map, power, state, seed: (opts.seed * 7919 + state.turn * 131 + i * 17) >>> 0 })
+        const out = botFor(power).decide({ map, power, state, seed: (opts.seed * 7919 + state.turn * 131 + i * 17) >>> 0 })
         if (out.phase !== phase) throw new Error(`Бот ${power} повернув фазу ${out.phase}, а очікувалась ${phase}`)
         return out as Out<P>
       })

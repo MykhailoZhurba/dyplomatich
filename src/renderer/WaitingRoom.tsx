@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { BotLevel } from '../bot'
 import type { GameMap } from '../core'
 import type { HostInfo } from '../shared/api'
 import type { PlayerView } from '../shared/protocol'
@@ -18,6 +19,7 @@ interface Props {
 export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props) {
   useLang()
   const [copied, setCopied] = useState(false)
+  const [level, setLevel] = useState<BotLevel>('easy')
   const taken = new Map(view.players.filter((p) => p.power).map((p) => [p.power as string, p.name]))
   const botPowers = new Set(view.bots.map((b) => b.power))
   const copy = async () => {
@@ -42,6 +44,10 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
           </>
         )}
         <h3>{t('room.pickPower')}</h3>
+        {isHost && <label>{t('solo.level')}<select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
+          <option value="easy">{t('solo.level.easy')}</option>
+          <option value="medium">{t('solo.level.medium')}</option>
+        </select></label>}
         <div className="powers">
           {map.powers.map((p) => {
             const holder = taken.get(p)
@@ -57,7 +63,7 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
                   {isBot && <small> · {t('bots.tag')}</small>}
                 </button>
                 {isHost && isBot && <button className="small danger" onClick={() => window.net?.removeBot(p)}>{t('bots.remove')}</button>}
-                {isHost && !isBot && !holder && <button className="small" onClick={() => window.net?.addBot(p, 'easy')}>{t('bots.add')}</button>}
+                {isHost && !isBot && !holder && <button className="small" onClick={() => window.net?.addBot(p, level)}>{t('bots.add')}</button>}
               </span>
             )
           })}

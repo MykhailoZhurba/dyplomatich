@@ -1,17 +1,19 @@
 import { useState } from 'react'
+import type { BotLevel } from '../bot'
 import { mapTitle, powerName, t, useLang } from './i18n'
 import { MAPS } from './mapData'
 
 interface Props {
   mapId: string
   onMap: (id: string) => void
-  onStart: (power: string) => void
+  onStart: (power: string, level: BotLevel) => void
 }
 
 /** Налаштування одиночної гри: карта, своя держава, сила ботів */
 export function SoloSetup({ mapId, onMap, onStart }: Props) {
   useLang()
   const pack = MAPS[mapId]!
+  const [level, setLevel] = useState<BotLevel>('easy')
   const [power, setPower] = useState<string>(pack.map.powers[0] ?? '')
   const pick = (id: string) => {
     onMap(id)
@@ -33,11 +35,12 @@ export function SoloSetup({ mapId, onMap, onStart }: Props) {
             </button>
           ))}
         </div>
-        <label>{t('solo.level')}<select value="easy" onChange={() => undefined}>
+        <label>{t('solo.level')}<select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
           <option value="easy">{t('solo.level.easy')}</option>
+          <option value="medium">{t('solo.level.medium')}</option>
         </select></label>
         <div className="row">
-          <button className="primary" disabled={!power} onClick={() => onStart(power)}>{t('solo.start')}</button>
+          <button className="primary" disabled={!power} onClick={() => onStart(power, level)}>{t('solo.start')}</button>
         </div>
       </section>
     </div>
