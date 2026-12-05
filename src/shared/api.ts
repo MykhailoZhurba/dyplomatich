@@ -1,5 +1,5 @@
 import type { Build, Order, PowerId, RetreatChoice } from '../core'
-import type { ClientMsg, PlayerView } from './protocol'
+import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
 
@@ -24,9 +24,13 @@ export interface NetApi {
   form(builds: Build[], disbands: string[]): void
   rename(unit: string, name: string): void
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void
+  chat(to: string, text: string): void
+  /** Лише хост: усі приватні розмови (адмін-панель) */
+  adminChats(): Promise<ChatMessage[]>
   leave(): void
   /** Підписка на вигляд гри; null означає, що з'єднання закрито */
   onView(cb: (v: PlayerView | null) => void): () => void
+  onChat(cb: (messages: ChatMessage[]) => void): () => void
   onError(cb: (message: string) => void): () => void
 }
 

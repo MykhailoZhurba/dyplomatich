@@ -1,9 +1,10 @@
 import WebSocket from 'ws'
 import type { Build, Order, PowerId, RetreatChoice } from '../core'
-import { PROTOCOL_VERSION, type ClientMsg, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { PROTOCOL_VERSION, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
 
 export interface ClientEvents {
   onView?: (v: PlayerView) => void
+  onChat?: (messages: ChatMessage[]) => void
   onError?: (code: string, message: string) => void
   onClose?: () => void
 }
@@ -36,6 +37,8 @@ export class GameClient {
         } else if (msg.t === 'view') {
           this.view = msg.view
           this.events.onView?.(msg.view)
+        } else if (msg.t === 'chat') {
+          this.events.onChat?.(msg.messages)
         } else {
           if (!joined) reject(new Error(msg.message))
           this.events.onError?.(msg.code, msg.message)
@@ -69,6 +72,9 @@ export class GameClient {
   }
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.send({ t: 'ally', action, other })
+  }
+  chat(to: string, text: string): void {
+    this.send({ t: 'chat', to, text })
   }
   close(): void {
     this.ws?.close()

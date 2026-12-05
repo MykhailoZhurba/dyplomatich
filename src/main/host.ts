@@ -4,7 +4,7 @@ import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
   buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, renameUnit, visibleAlliances
 } from '../core'
-import { PROTOCOL_VERSION, parseClientMsg, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
+import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
 export interface Conn {
@@ -16,6 +16,9 @@ export interface Conn {
 
 const MAX_FAILS = 10
 const FAIL_WINDOW_MS = 60_000
+const CHAT_LOG_CAP = 500
+const CHAT_BURST = 5
+const CHAT_WINDOW_MS = 5000
 
 interface Player {
   id: string
@@ -39,6 +42,8 @@ export interface HostOptions {
   victoryMode?: VictoryMode
   maxPlayers?: number
   rng?: () => number
+  /** Годинник хоста (для часу повідомлень і захисту від флуду), у тестах підміняється */
+  now?: () => number
 }
 
 const same = (a: string, b: string): boolean => {
@@ -59,6 +64,9 @@ export class GameHost {
   private fails = new Map<string, number[]>()
   private sub: Submissions = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
   private log: string[] = []
+  private chatLog: ChatMessage[] = []
+  private chatSeq = 0
+  private chatTimes = new Map<string, number[]>()
   lastResult: MoveResult | null = null
 
   constructor(private opts: HostOptions) {
@@ -74,6 +82,7 @@ export class GameHost {
     if (msg.t === 'join') return this.join(conn, msg)
     const player = this.playerOf(conn)
     if (!player) return this.fail(conn, 'not_joined', 'Спершу приєднайтесь до гри')
+    if (msg.t === 'chat') return this.chat(player, msg)
     try {
       this.dispatch(player, msg)
     } catch (e) {
@@ -113,6 +122,45 @@ export class GameHost {
     this.byConn.set(conn, p.id)
     conn.send({ t: 'welcome', playerId: p.id, token: p.token })
     this.broadcast()
+    this.sendHistory(p)
+  }
+
+  // ---------- чат ----------
+
+  private now(): number {
+    return (this.opts.now ?? Date.now)()
+  }
+
+  /** Чи може гравець з цією державою бачити повідомлення: загальні всі, приватні лише відправник і отримувач */
+  private canSee(power: PowerId | null, m: ChatMessage): boolean {
+    return m.to === CHAT_ALL || (power !== null && (m.from === power || m.to === power))
+  }
+
+  private chat(p: Player, msg: Extract<ClientMsg, { t: 'chat' }>): void {
+    const conn = p.conn
+    if (!conn) return
+    if (!p.power) return this.fail(conn, 'not_allowed', 'Писати в чат можна після вибору держави')
+    if (msg.to !== CHAT_ALL && (msg.to === p.power || !this.opts.map.powers.includes(msg.to))) return this.fail(conn, 'not_allowed', 'Такого отримувача немає')
+    const now = this.now()
+    const recent = (this.chatTimes.get(p.id) ?? []).filter((t) => now - t < CHAT_WINDOW_MS)
+    if (recent.length >= CHAT_BURST) {
+      this.chatTimes.set(p.id, recent)
+      return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
+    }
+    this.chatTimes.set(p.id, [...recent, now])
+    const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: msg.text }
+    this.chatLog = [...this.chatLog, m].slice(-CHAT_LOG_CAP)
+    for (const x of this.players.values()) if (this.canSee(x.power, m)) x.conn?.send({ t: 'chat', messages: [m] })
+  }
+
+  private sendHistory(p: Player): void {
+    const messages = this.chatLog.filter((m) => this.canSee(p.power, m))
+    if (messages.length) p.conn?.send({ t: 'chat', messages })
+  }
+
+  /** Усі приватні розмови, для адмін-панелі хоста. Гравці цього не бачать. */
+  adminChats(): ChatMessage[] {
+    return this.chatLog.filter((m) => m.to !== CHAT_ALL)
   }
 
   private throttled(conn: Conn): boolean {

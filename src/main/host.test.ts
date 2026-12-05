@@ -223,6 +223,88 @@ describe('захист хоста', () => {
   })
 })
 
+describe('чат', () => {
+  const chats = (c: FakeConn) => c.msgs.flatMap((m) => (m.t === 'chat' ? m.messages : []))
+  const texts = (c: FakeConn) => chats(c).map((m) => m.text)
+  const three = () => {
+    let t = 1_000
+    const host = new GameHost({ map: testMap, password: 'pw', now: () => t })
+    const a = join(host, 'A', 'P')
+    const b = join(host, 'B', 'Q')
+    const c = join(host, 'C', 'R')
+    return { host, a, b, c, tick: (ms: number) => (t += ms) }
+  }
+
+  it('приватне повідомлення бачать лише відправник і отримувач', () => {
+    const { host, a, b, c } = three()
+    host.handle(a, { t: 'chat', to: 'Q', text: ' привіт ' })
+    expect(texts(a)).toEqual(['привіт'])
+    expect(texts(b)).toEqual(['привіт'])
+    expect(chats(c)).toEqual([])
+    expect(JSON.stringify(c.msgs)).not.toContain('привіт')
+    expect(chats(a)[0]).toMatchObject({ from: 'P', to: 'Q', at: 1_000, id: 1 })
+  })
+
+  it('загальний чат бачать усі, а на вході приходить лише дозволена історія', () => {
+    const { host, a, c } = three()
+    host.handle(a, { t: 'chat', to: 'all', text: 'усім' })
+    host.handle(a, { t: 'chat', to: 'Q', text: 'таємно' })
+    expect(texts(c)).toEqual(['усім'])
+    const token = (c.msgs.find((m) => m.t === 'welcome') as Extract<HostMsg, { t: 'welcome' }>).token
+    const again = join(host, 'C', undefined, { token })
+    expect(texts(again)).toEqual(['усім'])
+    const token2 = (a.msgs.find((m) => m.t === 'welcome') as Extract<HostMsg, { t: 'welcome' }>).token
+    expect(texts(join(host, 'A', undefined, { token: token2 }))).toEqual(['усім', 'таємно'])
+  })
+
+  it('адмін бачить усі приватні розмови, а звичайний вигляд хоста лише свої', () => {
+    const { host, a, b, c } = three() // a (P) це гравець-хост
+    host.handle(b, { t: 'chat', to: 'R', text: 'B до C' })
+    host.handle(b, { t: 'chat', to: 'P', text: 'B до A' })
+    host.handle(c, { t: 'chat', to: 'all', text: 'загальне' })
+    expect(texts(a)).toEqual(['B до A', 'загальне'])
+    expect(host.adminChats().map((m) => m.text)).toEqual(['B до C', 'B до A'])
+  })
+
+  it('невалідні повідомлення відхиляються', () => {
+    const { host, a } = three()
+    const spectator = join(host, 'S')
+    for (const bad of [{ to: 'all', text: '   ' }, { to: 'all', text: 'x'.repeat(501) }, { to: 'all', text: 5 }, { to: 7, text: 'a' }]) {
+      host.handle(a, { t: 'chat', ...bad })
+      expect(a.lastError?.code).toBe('bad_message')
+    }
+    host.handle(a, { t: 'chat', to: 'P', text: 'собі' })
+    expect(a.lastError?.code).toBe('not_allowed')
+    host.handle(a, { t: 'chat', to: 'Z', text: 'нікому' })
+    expect(a.lastError?.message).toMatch(/отримувача/)
+    host.handle(spectator, { t: 'chat', to: 'all', text: 'я без держави' })
+    expect(spectator.lastError?.code).toBe('not_allowed')
+    expect(host.adminChats()).toEqual([])
+    expect(chats(a)).toEqual([])
+  })
+
+  it('флуд: не більше 5 повідомлень за 5 секунд', () => {
+    const { host, a, b, tick } = three()
+    for (let i = 0; i < 7; i++) host.handle(a, { t: 'chat', to: 'all', text: `m${i}` })
+    expect(texts(b)).toHaveLength(5)
+    expect(a.lastError?.message).toMatch(/Забагато/)
+    tick(5_001)
+    host.handle(a, { t: 'chat', to: 'all', text: 'знову' })
+    expect(texts(b)).toHaveLength(6)
+  })
+
+  it('журнал обмежений останніми 500', () => {
+    const { host, a, tick } = three()
+    for (let i = 0; i < 520; i++) {
+      tick(6_000)
+      host.handle(a, { t: 'chat', to: 'Q', text: `m${i}` })
+    }
+    const log = host.adminChats()
+    expect(log).toHaveLength(500)
+    expect(log[0]?.text).toBe('m20')
+  })
+})
+
 describe('перейменування юнітів', () => {
   it('гравець перейменовує свій юніт, усі бачать нове ім’я', () => {
     const { host, p, q } = setup()

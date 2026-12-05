@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Build, GameMap, Order, RetreatChoice } from '../core'
 import { areFriends, buildSlots, formStatus, provOf, unitLabel, retreatOptions, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
+import { AdminPanel, ChatPanel, type useChat } from './Chat'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
@@ -14,11 +15,12 @@ interface Props {
   map: GameMap
   mapView: View
   isHost: boolean
+  chat: ReturnType<typeof useChat>
   onLeave: () => void
 }
 
 /** Партія по мережі: гравець бачить лише свої накази, здає їх хосту й чекає на інших */
-export function NetGame({ view, map, mapView, isHost, onLeave }: Props) {
+export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
   const net = window.net
   const state = view.state
   const power = view.yourPower
@@ -208,6 +210,9 @@ export function NetGame({ view, map, mapView, isHost, onLeave }: Props) {
             {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">Союзів поки немає.</p>}
           </section>
         )}
+
+        <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
+        {isHost && <AdminPanel looks={mapView.powers} />}
 
         <section className="card">
           <h3>Журнал</h3>
