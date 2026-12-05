@@ -1,2 +1,2 @@
-/** Адреса загального реле гри (wss://…workers.dev). Порожньо, доки реле не розгорнуто: тоді гравці вводять його самі або граємо напряму. */
-export const DEFAULT_RELAY = ''
+/** Адреса загального реле гри (wss://…workers.dev). */
+export const DEFAULT_RELAY = 'wss://diplomatych-relay.rayankuper2007.workers.dev'
