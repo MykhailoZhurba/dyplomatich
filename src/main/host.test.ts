@@ -66,6 +66,21 @@ describe('приєднання', () => {
     expect(again.view.yourPower).toBe('P')
   })
 
+  it('після 10 невдалих паролів з однієї адреси вхід блокується на хвилину', () => {
+    let now = 0
+    const host = new GameHost({ map: testMap, password: 'pw', now: () => now })
+    const attempt = (password: string) => {
+      const c = new FakeConn()
+      c.ip = '198.51.100.1'
+      host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name: 'x', password })
+      return c
+    }
+    for (let i = 0; i < 10; i++) attempt('bad')
+    expect(attempt('pw').lastError?.message).toMatch(/Забагато/)
+    now += 60_000
+    expect(attempt('pw').lastError).toBeUndefined()
+  })
+
   it('сміттєві повідомлення відхиляються', () => {
     const { host, p } = setup()
     host.handle(p, { t: 'orders', orders: [{ type: 'move' }] })
