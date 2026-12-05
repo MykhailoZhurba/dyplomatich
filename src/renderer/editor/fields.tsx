@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /** Невеликі поля форм редактора. Зміна йде «наживо», а крок скасування фіксується при завершенні (blur, відпускання). */
 interface NumProps {
   label: string
@@ -15,7 +17,7 @@ export function NumField({ label, value, min, max, step = 1, onChange, onSettle 
   return (
     <div className="num-field">
       <label>{label}
-        <input type="number" value={value ?? ''} min={min} max={max} step={step} placeholder="авто"
+        <input type="number" value={value ?? ''} min={min} max={max} step={step} placeholder={t('ed.auto')}
           onChange={(e) => onChange(parse(e.target.value))} onBlur={onSettle} />
       </label>
       <input type="range" aria-label={label} value={value ?? min} min={min} max={max} step={step}

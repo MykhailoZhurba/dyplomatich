@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
-import { provOf, unitLabel } from '../core'
+import { provOf } from '../core'
+import { fitLabel, t, unitName, useLang } from './i18n'
 import type { MapView as View } from './mapData'
 import { DRAG_THRESHOLD, panBox, zoomAt, type Box } from './mapZoom'
 
@@ -39,6 +40,7 @@ export const STAR = (() => {
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
 export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [] }: Props) {
+  useLang()
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
@@ -132,7 +134,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
 
   return (
     <>
-    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label="Карта"
+    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label={t('app.map')}
       style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
@@ -204,11 +206,11 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
 
       {/* Куди можна піти: клік ставить наказ */}
-      {[...new Map(targets.map((t) => [provOf(t), t])).values()].map((t) => {
-        const g = view.geometry[provOf(t)]
+      {[...new Map(targets.map((n) => [provOf(n), n])).values()].map((n) => {
+        const g = view.geometry[provOf(n)]
         return g ? (
-          <path key={t} className="target" d={g.path} fill="#f0d488" fillOpacity={0.28} stroke="#f0d488" strokeWidth={3} strokeDasharray="8 5"
-            style={{ cursor: 'pointer' }} onClick={() => onPickTarget?.(t)} />
+          <path key={n} className="target" d={g.path} fill="#f0d488" fillOpacity={0.28} stroke="#f0d488" strokeWidth={3} strokeDasharray="8 5"
+            style={{ cursor: 'pointer' }} onClick={() => onPickTarget?.(n)} />
         ) : null
       })}
 
@@ -218,13 +220,14 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         if (!g) return null
         const sea = p.type === 'water'
         const owned = !!ownerColor(p.id)
+        const lab = fitLabel(p, g.fs ?? 15, g.tl)
         return (
           <g key={p.id} pointerEvents="none">
-            <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={g.fs ?? 15} fontFamily="'Forum', Georgia, Cambria, serif"
+            <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={lab.fs} fontFamily="'Forum', Georgia, Cambria, serif"
               transform={g.rot ? `rotate(${g.rot} ${g.label[0]} ${g.label[1]})` : undefined}
-              textLength={g.tl} lengthAdjust="spacing" fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.68 : owned ? 0.82 : 0.7}
+              textLength={lab.tl} lengthAdjust="spacing" fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.68 : owned ? 0.82 : 0.7}
               style={owned ? { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.3)', strokeWidth: 2, strokeOpacity: 0.7 } : undefined}>
-              {p.name.toUpperCase()}
+              {lab.text}
             </text>
             {p.supplyCenter && (
               <g transform={`translate(${g.sc[0]} ${g.sc[1]})`} filter="url(#shadow)">
@@ -255,7 +258,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
             onClick={() => onSelectUnit?.(u.id)}>
-            <title>{unitLabel(u)}</title>
+            <title>{unitName(u)}</title>
             {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
             {pickableUnits.includes(u.id) && <circle className="halo" r={29} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <g className="token" filter="url(#shadow)">
@@ -267,14 +270,14 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 : <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={6} transform="rotate(45)" fill="url(#tokenShine)" />}
               <text textAnchor="middle" dy="0.36em" fontSize={19} fontWeight="bold" fill="#fff"
                 style={{ paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.35)', strokeWidth: 2 }}>
-                {u.type === 'army' ? 'А' : 'Ф'}
+                {t(u.type === 'army' ? 'unit.armyLetter' : 'unit.fleetLetter')}
               </text>
             </g>
           </g>
         )
       })}
     </svg>
-    {zoomed && <button type="button" className="zoom-reset" onClick={() => setBox(full)}>Скинути масштаб</button>}
+    {zoomed && <button type="button" className="zoom-reset" onClick={() => setBox(full)}>{t('map.resetZoom')}</button>}
     </>
   )
 }

@@ -19,7 +19,7 @@ export interface ProvinceGeometry {
 export interface MapView {
   width: number
   height: number
-  powers: Record<string, { name: string; color: string }>
+  powers: Record<string, { name: string; nameEn?: string; color: string }>
   geometry: Record<string, ProvinceGeometry>
 }
 

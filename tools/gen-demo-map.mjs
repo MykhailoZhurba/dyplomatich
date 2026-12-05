@@ -27,6 +27,7 @@ for (const r of ORDER) {
     provinces.push({
       id: pid,
       name: t === 'water' ? `Море ${c + 1 + (r === 3 ? COLS : 0)}` : `Прова ${pid}`,
+      nameEn: t === 'water' ? `Sea ${c + 1 + (r === 3 ? COLS : 0)}` : `Prov ${pid}`,
       type: t,
       supplyCenter: pid in scs,
       ...(owner ? { initialOwner: owner } : {})
@@ -69,7 +70,7 @@ const map = {
 const view = {
   width: COLS * SIZE,
   height: ROWS * SIZE,
-  powers: { P: { name: 'Синя', color: '#4f8fe0' }, Q: { name: 'Червона', color: '#e0605a' } },
+  powers: { P: { name: 'Синя', nameEn: 'Blue', color: '#4f8fe0' }, Q: { name: 'Червона', nameEn: 'Red', color: '#e0605a' } },
   geometry
 }
 writeFileSync(new URL('../maps/demo/map.json', import.meta.url), JSON.stringify(map, null, 2) + '\n')

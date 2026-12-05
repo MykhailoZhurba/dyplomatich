@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import type { Build, GameMap, Order, RetreatChoice } from '../core'
-import { areFriends, buildSlots, formStatus, provOf, unitLabel, retreatOptions, validateOrder } from '../core'
+import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
+import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
-
-const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
 
 interface Props {
   view: PlayerView
@@ -21,6 +20,7 @@ interface Props {
 
 /** Партія по мережі: гравець бачить лише свої накази, здає їх хосту й чекає на інших */
 export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
+  useLang()
   const net = window.net
   const state = view.state
   const power = view.yourPower
@@ -33,7 +33,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
   )
   const [disbands, setDisbands] = useState<string[]>(view.myForm?.disbands ?? [])
 
-  const pname = (p: string) => mapView.powers[p]?.name ?? p
+  const pname = (p: string) => powerName(mapView.powers[p], p)
   const pcolor = (p: string) => mapView.powers[p]?.color ?? '#888'
   const unitMap = new Map(state.units.map((u) => [u.id, u]))
   const mine = power ? state.units.filter((u) => u.owner === power) : []
@@ -93,19 +93,19 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
       <aside className="sidebar">
         <section className="card">
           <div className="phase">
-            <span className="turn">Хід {state.turn}</span>
-            <span className="badge">{PHASE_NAMES[state.phase]}</span>
+            <span className="turn">{t('phase.turn', { turn: state.turn })}</span>
+            <span className="badge">{t(`phase.${state.phase}`)}</span>
           </div>
-          <p>{power ? <>Ви граєте за <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : 'Ви спостерігач.'}</p>
-          {over && <div className="winner">🏆 Переможці: {state.winners.map(pname).join(', ')}</div>}
+          <p>{power ? <>{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
+          {over && <div className="winner">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
-            {isHost && !over && <button className="small" onClick={() => net?.force()}>Порахувати зараз</button>}
-            <button className="small ghost" onClick={onLeave}>Вийти</button>
+            {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
+            <button className="small ghost" onClick={onLeave}>{t('common.leave')}</button>
           </div>
         </section>
 
         <section className="card">
-          <h3>Держави</h3>
+          <h3>{t('game.powers')}</h3>
           <div className="scores">
             {map.powers.filter((p) => !state.eliminated.includes(p)).map((p) => (
               <div className="score" key={p}>
@@ -120,74 +120,74 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
 
         {power && !over && state.phase === 'move' && (
           <section className="card">
-            <h3>Накази</h3>
+            <h3>{t('game.orders')}</h3>
             {selectedUnit
               ? <OrderPanel map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>Клікніть свій юніт: підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув.</p>}
-            <button className="primary" onClick={submitOrders}>{done ? 'Оновити накази' : 'Здати накази'}</button>
-            {done && <p className="hint">Накази здано. Чекаємо на інших.</p>}
+              : <p>{t('game.orderHintNet')}</p>}
+            <button className="primary" onClick={submitOrders}>{done ? t('game.updateOrders') : t('game.submitOrders')}</button>
+            {done && <p className="hint">{t('game.submitted')}</p>}
           </section>
         )}
         {power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
           <section className="card">
-            <h3>Відступ</h3>
+            <h3>{t('game.retreat')}</h3>
             {myRetreats.map((r) => (
               <label key={r.unit.id}>
-                {unitLabel(r.unit)} відступає:{' '}
+                {unitName(r.unit)} {t('game.retreats')}{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
-                  <option value="">знищити</option>
-                  {retreatOptions(map, state.units, r, (a, b) => areFriends(state, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
+                  <option value="">{t('game.disband')}</option>
+                  {retreatOptions(map, state.units, r, (a, b) => areFriends(state, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)] ? provinceName(map.provinces[provOf(n)]!) : n}</option>)}
                 </select>
               </label>
             ))}
-            <button className="primary" onClick={submitRetreats}>{done ? 'Оновити' : 'Здати відступ'}</button>
+            <button className="primary" onClick={submitRetreats}>{done ? t('game.update') : t('game.submitRetreat')}</button>
           </section>
         )}
         {power && !over && state.phase === 'form' && st && (
           <section className="card">
-            <h3>Формування</h3>
-            <p>Юнітів {st.units} з {st.limit}.</p>
+            <h3>{t('game.form')}</h3>
+            <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
             {st.excess > 0 && (
-              <div>Прибрати {st.excess}:{' '}
+              <div>{t('game.remove', { n: st.excess })}{' '}
                 {mine.map((u) => (
                   <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                    onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitLabel(u)}</label>
+                    onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitName(u)}</label>
                 ))}
               </div>
             )}
             {slots.map((slot) => (
               <label key={slot}>
-                Збудувати в {map.provinces[slot]?.name}:{' '}
+                {t('game.buildIn', { name: map.provinces[slot] ? provinceName(map.provinces[slot]!) : slot })}{' '}
                 <select value={builds[`${power}:${slot}`] ?? ''} onChange={(e) => setBuilds({ ...builds, [`${power}:${slot}`]: e.target.value })}>
-                  <option value="">нічого</option>
-                  <option value="army">армію</option>
-                  <option value="fleet">флот</option>
+                  <option value="">{t('game.buildNothing')}</option>
+                  <option value="army">{t('game.buildArmy')}</option>
+                  <option value="fleet">{t('game.buildFleet')}</option>
                 </select>
               </label>
             ))}
-            {st.excess <= 0 && slots.length === 0 && <p className="empty">Без змін, здавати нічого.</p>}
-            {(st.excess > 0 || slots.length > 0) && <button className="primary" onClick={submitForm}>{done ? 'Оновити' : 'Здати ФОРМ'}</button>}
+            {st.excess <= 0 && slots.length === 0 && <p className="empty">{t('game.noChangesNet')}</p>}
+            {(st.excess > 0 || slots.length > 0) && <button className="primary" onClick={submitForm}>{done ? t('game.update') : t('game.submitForm')}</button>}
           </section>
         )}
 
         {power && (
           <section className="card">
-            <h3>Союзи</h3>
+            <h3>{t('ally.title')}</h3>
             <div className="row">
               {others.filter((o) => !myAlliances.some((a) => a.a === o || a.b === o)).map((o) => (
                 <button key={o} className="small" disabled={outgoing.some((p) => p.to === o)} onClick={() => net?.ally('propose', o)}>
-                  Запропонувати {pname(o)}
+                  {t('ally.proposeTo', { power: pname(o) })}
                 </button>
               ))}
             </div>
             {incoming.map((p) => (
               <div className="alliance" key={p.from}>
-                <div className="who">{pname(p.from)} пропонує союз</div>
+                <div className="who">{t('ally.proposesAlliance', { power: pname(p.from) })}</div>
                 <div className="row">
-                  <button className="small" onClick={() => net?.ally('accept', p.from)}>Прийняти</button>
-                  <button className="small danger" onClick={() => net?.ally('decline', p.from)}>Відхилити</button>
+                  <button className="small" onClick={() => net?.ally('accept', p.from)}>{t('ally.accept')}</button>
+                  <button className="small danger" onClick={() => net?.ally('decline', p.from)}>{t('ally.decline')}</button>
                 </div>
               </div>
             ))}
@@ -195,19 +195,19 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
               const o = a.a === power ? a.b : a.a
               return (
                 <div className="alliance" key={o}>
-                  <div className="who">{pname(o)} <span className="tag">{a.announced ? 'оголошений' : 'таємний'}</span></div>
+                  <div className="who">{pname(o)} <span className="tag">{a.announced ? t('ally.announced') : t('ally.secret')}</span></div>
                   <div className="row">
-                    {!a.announced && <button className="small" onClick={() => net?.ally('announce', o)}>Оголосити</button>}
-                    <button className="small danger" onClick={() => net?.ally('break', o)}>Розірвати зараз</button>
+                    {!a.announced && <button className="small" onClick={() => net?.ally('announce', o)}>{t('ally.announce')}</button>}
+                    <button className="small danger" onClick={() => net?.ally('break', o)}>{t('ally.breakNow')}</button>
                     {state.phase === 'move' && (
                       <label><input type="checkbox" checked={betray.includes(o)}
-                        onChange={(e) => setBetray(e.target.checked ? [...betray, o] : betray.filter((x) => x !== o))} /> зрадити в цей хід</label>
+                        onChange={(e) => setBetray(e.target.checked ? [...betray, o] : betray.filter((x) => x !== o))} /> {t('ally.betrayThisTurn')}</label>
                     )}
                   </div>
                 </div>
               )
             })}
-            {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">Союзів поки немає.</p>}
+            {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">{t('ally.noneDot')}</p>}
           </section>
         )}
 
@@ -215,8 +215,8 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
         {isHost && <AdminPanel looks={mapView.powers} />}
 
         <section className="card">
-          <h3>Журнал</h3>
-          <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{l}</li>)}</ul>
+          <h3>{t('game.log')}</h3>
+          <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{tr(l)}</li>)}</ul>
         </section>
       </aside>
     </div>
