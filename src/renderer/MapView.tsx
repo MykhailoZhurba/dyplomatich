@@ -94,7 +94,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     return [p.x, p.y]
   }
   const onWheel = (e: React.WheelEvent<SVGSVGElement>) => {
-    setBox((b) => zoomAt(b, full, toMap(e.currentTarget, e.clientX, e.clientY), Math.exp(-e.deltaY * 0.0015)))
+    // Точку й силу беремо одразу: у функції setBox подія вже неактуальна (currentTarget стає null)
+    const at = toMap(e.currentTarget, e.clientX, e.clientY)
+    const factor = Math.exp(-e.deltaY * 0.0015)
+    setBox((b) => zoomAt(b, full, at, factor))
   }
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return
@@ -129,7 +132,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   return (
     <>
     <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label="Карта"
-      style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
+      style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
       <defs>
