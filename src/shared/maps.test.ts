@@ -65,6 +65,16 @@ describe('береги й протоки Європи', () => {
       expect(map.armyAdj[a!], `${a}-${b}`).toContain(b)
   })
 
+  it('Швейцарія непрохідна: без сусідів, а наказ зайти в неї стає Hold', () => {
+    expect(map.provinces['bern']?.impassable).toBe(true)
+    expect(map.armyAdj['bern'] ?? []).toEqual([])
+    expect(Object.values(map.armyAdj).flat()).not.toContain('bern')
+    const state = createGame(map)
+    const unit = state.units.find((u) => u.id && u.type === 'army' && u.at === 'munich')!
+    const { state: next } = applyMovePhase(map, state, [{ type: 'move', unit: unit.id, to: 'bern' }])
+    expect(next.units.find((u) => u.id === unit.id)?.at).toBe('munich')
+  })
+
   it('усі провінції підписані регіонами без повторів назв', () => {
     const names = Object.values(map.provinces).map((p) => p.name)
     expect(new Set(names).size).toBe(names.length)

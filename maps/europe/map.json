@@ -187,7 +187,8 @@
    "id": "bern",
    "name": "Гельвеція",
    "type": "land",
-   "supplyCenter": false
+   "supplyCenter": false,
+   "impassable": true
   },
   {
    "id": "prague",
@@ -907,18 +908,6 @@
    "tyrol"
   ],
   [
-   "munich",
-   "bern"
-  ],
-  [
-   "burgundy",
-   "bern"
-  ],
-  [
-   "bern",
-   "tyrol"
-  ],
-  [
    "kyiv",
    "bucharest"
   ],
@@ -955,20 +944,12 @@
    "bucharest"
   ],
   [
-   "marseille",
-   "bern"
-  ],
-  [
    "tyrol",
    "milan"
   ],
   [
    "milan",
    "venice"
-  ],
-  [
-   "bern",
-   "milan"
   ],
   [
    "marseille",

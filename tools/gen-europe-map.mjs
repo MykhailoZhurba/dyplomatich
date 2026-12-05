@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { URL } from 'node:url'
 import console from 'node:console'
-import { POWERS, CLASS_OF, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES } from './europe-seeds.mjs'
+import { POWERS, CLASS_OF, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES, IMPASSABLE } from './europe-seeds.mjs'
 
 const W = 1700
 const REF_W = 1280
@@ -603,8 +603,9 @@ for (let l = 0; l < total; l++) {
     id: s.id,
     name: s.name,
     type: sea ? 'water' : coastal.has(l) ? 'coast' : 'land',
-    supplyCenter: !sea && s.sc,
-    ...(!sea && s.owner ? { initialOwner: s.owner } : {})
+    supplyCenter: !sea && s.sc && !IMPASSABLE.includes(s.id),
+    ...(!sea && s.owner && !IMPASSABLE.includes(s.id) ? { initialOwner: s.owner } : {}),
+    ...(IMPASSABLE.includes(s.id) ? { impassable: true } : {})
   })
   geometry[s.id] = {
     path: pathD(l),
@@ -622,7 +623,7 @@ for (let l = 0; l < total; l++) {
     startUnits.push({ owner: s.owner, type: s.unit, at: s.unit === 'fleet' ? (wanted ?? list[0])?.node ?? s.id : s.id })
   }
 }
-const known = new Set(provinces.map((p) => p.id))
+const known = new Set(provinces.filter((p) => !p.impassable).map((p) => p.id))
 const provOf = (n) => n.split('/')[0]
 const uniq = (es) => {
   const seen = new Set()

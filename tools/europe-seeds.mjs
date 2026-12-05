@@ -131,6 +131,9 @@ export const SEA = [
   ['marmara', 'Мармурове море', 792, 809]
 ]
 
+/** Непрохідні провінції: без сусідів, без ЦС і власника */
+export const IMPASSABLE = ['bern']
+
 /** Зв'язки, яких не видно з геометрії (протоки, мости), для армій */
 export const EXTRA_ARMY_EDGES = [
   ['copenhagen', 'jutland'],
