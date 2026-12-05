@@ -5,11 +5,13 @@
   "description": "Diplomatych: мережева покрокова стратегія",
   "main": "out/main/index.js",
   "scripts": {
+    "predev": "node scripts/ensure-electron.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "vitest run"
+    "test": "vitest run",
+    "postinstall": "node scripts/ensure-electron.mjs --if-not-ci"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
