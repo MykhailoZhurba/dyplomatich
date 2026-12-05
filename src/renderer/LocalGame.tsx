@@ -3,10 +3,9 @@ import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '.
 import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, unitLabel, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
+import { PHASE_HINTS, PHASE_NAMES } from './gameText'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
-
-const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
 
 interface Props {
   map: GameMap
@@ -108,7 +107,8 @@ export function LocalGame({ map, view }: Props) {
             <span className="turn">Хід {game.turn}</span>
             <span className="badge">{PHASE_NAMES[game.phase]}</span>
           </div>
-          {over && <div className="winner">🏆 Переможці: {game.winners.map(pname).join(', ')}</div>}
+          {!game.winners.length && <p className="phase-hint">{PHASE_HINTS[game.phase]}</p>}
+          {over && <div className="winner" role="status">🏆 Переможці: {game.winners.map(pname).join(', ')}</div>}
         </section>
 
         <section className="card">
@@ -118,9 +118,9 @@ export function LocalGame({ map, view }: Props) {
               const n = scOf(p)
               return (
                 <div className="score" key={p}>
-                  <span className="dot" style={{ background: pcolor(p) }} />
+                  <span className="dot" style={{ background: pcolor(p) }} aria-hidden="true" />
                   <span className="name">{pname(p)}</span>
-                  <span className="bar"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
+                  <span className="bar" aria-hidden="true"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
                   <span className="num">{n} / {totalSc} ЦС</span>
                 </div>
               )
@@ -132,10 +132,10 @@ export function LocalGame({ map, view }: Props) {
           <section className="card">
             <h3>Накази</h3>
             {selectedUnit
-              ? <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+              ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>Клікніть юніта на карті: підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув (конвой для армії додається сам). Без наказу юніт стоїть.</p>}
+              : <p>Клікніть юніта на карті (або оберіть клавішею Tab і Enter): підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув (конвой для армії додається сам). Без наказу юніт стоїть.</p>}
             <button className="primary" onClick={resolveMove}>Порахувати хід</button>
           </section>
         )}
@@ -157,7 +157,6 @@ export function LocalGame({ map, view }: Props) {
         {!over && game.phase === 'paint' && (
           <section className="card">
             <h3>Пофарбування</h3>
-            <p>Провінції без ЦС, де стоять юніти, перейдуть до їхніх держав.</p>
             <button className="primary" onClick={resolvePaint}>Пофарбувати</button>
           </section>
         )}
@@ -233,7 +232,7 @@ export function LocalGame({ map, view }: Props) {
 
         <section className="card">
           <h3>Журнал</h3>
-          {log.length ? <ul className="log">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">Поки порожньо</p>}
+          {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">Поки порожньо</p>}
         </section>
       </aside>
     </div>

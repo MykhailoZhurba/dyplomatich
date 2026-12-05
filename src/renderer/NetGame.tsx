@@ -5,10 +5,9 @@ import type { PlayerView } from '../shared/protocol'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
+import { PHASE_HINTS, PHASE_NAMES } from './gameText'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
-
-const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
 
 interface Props {
   view: PlayerView
@@ -96,8 +95,9 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             <span className="turn">Хід {state.turn}</span>
             <span className="badge">{PHASE_NAMES[state.phase]}</span>
           </div>
+          {!state.winners.length && <p className="phase-hint">{PHASE_HINTS[state.phase]}</p>}
           <p>{power ? <>Ви граєте за <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : 'Ви спостерігач.'}</p>
-          {over && <div className="winner">🏆 Переможці: {state.winners.map(pname).join(', ')}</div>}
+          {over && <div className="winner" role="status">🏆 Переможці: {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
             {isHost && !over && <button className="small" onClick={() => net?.force()}>Порахувати зараз</button>}
             <button className="small ghost" onClick={onLeave}>Вийти</button>
@@ -109,10 +109,10 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <div className="scores">
             {map.powers.filter((p) => !state.eliminated.includes(p)).map((p) => (
               <div className="score" key={p}>
-                <span className="dot" style={{ background: pcolor(p) }} />
+                <span className="dot" style={{ background: pcolor(p) }} aria-hidden="true" />
                 <span className="name">{pname(p)}</span>
-                <span className="bar"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
-                <span className="num">{view.submitted.includes(p) ? '✓ ' : ''}{scOf(p)} / {totalSc}</span>
+                <span className="bar" aria-hidden="true"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
+                <span className="num">{view.submitted.includes(p) && <span className="done" title="Накази здано" aria-label="накази здано">✓ </span>}{scOf(p)} / {totalSc}</span>
               </div>
             ))}
           </div>
@@ -122,12 +122,12 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <section className="card">
             <h3>Накази</h3>
             {selectedUnit
-              ? <OrderPanel map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+              ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>Клікніть свій юніт: підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув.</p>}
+              : <p>Клікніть свій юніт (або оберіть клавішею Tab і Enter): підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув.</p>}
             <button className="primary" onClick={submitOrders}>{done ? 'Оновити накази' : 'Здати накази'}</button>
-            {done && <p className="hint">Накази здано. Чекаємо на інших.</p>}
+            {done && <p className="hint" role="status">Накази здано. Чекаємо на інших.</p>}
           </section>
         )}
         {power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (

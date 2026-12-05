@@ -59,7 +59,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
         ) : (
           <label>Код запрошення від хоста<input value={invite} placeholder="DYP1-… або DYP2-…" onChange={(e) => setInvite(e.target.value)} /></label>
         )}
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="row">
           <button className="primary" disabled={busy} onClick={go}>{busy ? 'Зачекайте…' : mode === 'host' ? 'Створити' : 'Приєднатися'}</button>
           <button className="ghost" disabled={busy} onClick={onBack}>Назад</button>

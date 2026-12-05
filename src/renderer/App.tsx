@@ -6,6 +6,16 @@ import { DEFAULT_MAP_ID, MAPS } from './mapData'
 
 type Mode = 'menu' | 'local' | 'host' | 'join' | 'editor'
 
+/** Пункт головного меню: назва і пояснення одним рядком */
+function MenuItem({ title, note, onClick, disabled, primary }: { title: string; note: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
+  return (
+    <button className={`menu-item${primary ? ' primary' : ''}`} disabled={disabled} onClick={onClick}>
+      <span className="menu-title">{title}</span>
+      <span className="menu-note">{note}</span>
+    </button>
+  )
+}
+
 export function App() {
   const [mode, setMode] = useState<Mode>('menu')
   // Нова сесія = новий key: React скидає весь стан гри (хід, накази, союзи, журнал).
@@ -32,10 +42,10 @@ export function App() {
         <div className="menu">
           <section className="card form-card">
             <h2>Почати</h2>
-            <button className="primary" disabled={!hasNet} onClick={() => setMode('host')}>Створити гру по мережі</button>
-            <button disabled={!hasNet} onClick={() => setMode('join')}>Приєднатися за кодом</button>
-            <button className="ghost" onClick={() => setMode('local')}>Локальна партія на одному ПК</button>
-            <button className="ghost" onClick={() => setMode('editor')}>Редактор карти</button>
+            <MenuItem primary disabled={!hasNet} onClick={() => setMode('host')} title="Створити гру по мережі" note="Ви хост і адмін. Отримаєте код для друзів." />
+            <MenuItem disabled={!hasNet} onClick={() => setMode('join')} title="Приєднатися за кодом" note="Вставте код запрошення від хоста." />
+            <MenuItem onClick={() => setMode('local')} title="Локальна партія" note="Усі держави на одному ПК: спробувати правила." />
+            <MenuItem onClick={() => setMode('editor')} title="Редактор карти" note="Межі, сусіди, підписи провінцій." />
             {!hasNet && <p className="hint">Мережева гра працює лише в застосунку (Electron), не в браузері.</p>}
           </section>
         </div>

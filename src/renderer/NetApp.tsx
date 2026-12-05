@@ -50,7 +50,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   if (!pack) return <div className="menu"><p className="hint">Невідома карта «{view.mapId}»: оновіть застосунок.</p><button onClick={leave}>Вийти</button></div>
   return (
     <>
-      {error && <div className="toast" onClick={() => setError('')}>{error}</div>}
+      {error && <button type="button" className="toast" role="alert" title="Закрити" onClick={() => setError('')}>{error} <span aria-hidden="true">✕</span></button>}
       {view.started
         ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}
