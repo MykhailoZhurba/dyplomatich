@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Build, GameMap, Order, RetreatChoice } from '../core'
-import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrder } from '../core'
+import { areFriends, buildSlots, formStatus, provOf, unitLabel, retreatOptions, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
@@ -121,6 +121,7 @@ export function NetGame({ view, map, mapView, isHost, onLeave }: Props) {
             <h3>Накази</h3>
             {selectedUnit
               ? <OrderPanel map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+                  onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>Клікніть свій юніт: підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув.</p>}
             <button className="primary" onClick={submitOrders}>{done ? 'Оновити накази' : 'Здати накази'}</button>
@@ -132,7 +133,7 @@ export function NetGame({ view, map, mapView, isHost, onLeave }: Props) {
             <h3>Відступ</h3>
             {myRetreats.map((r) => (
               <label key={r.unit.id}>
-                {r.unit.id} відступає:{' '}
+                {unitLabel(r.unit)} відступає:{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
                   <option value="">знищити</option>
                   {retreatOptions(map, state.units, r, (a, b) => areFriends(state, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
@@ -150,7 +151,7 @@ export function NetGame({ view, map, mapView, isHost, onLeave }: Props) {
               <div>Прибрати {st.excess}:{' '}
                 {mine.map((u) => (
                   <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                    onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{u.id}</label>
+                    onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitLabel(u)}</label>
                 ))}
               </div>
             )}

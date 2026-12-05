@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, retreatOptions, validateOrder } from '../core'
+import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, unitLabel, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
@@ -133,6 +133,7 @@ export function LocalGame({ map, view }: Props) {
             <h3>Накази</h3>
             {selectedUnit
               ? <OrderPanel map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+                  onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>Клікніть юніта на карті: підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув (конвой для армії додається сам). Без наказу юніт стоїть.</p>}
             <button className="primary" onClick={resolveMove}>Порахувати хід</button>
@@ -143,7 +144,7 @@ export function LocalGame({ map, view }: Props) {
             <h3>Відступ</h3>
             {game.retreats.map((r) => (
               <label key={r.unit.id}>
-                {r.unit.id} ({pname(r.unit.owner)}) відступає:{' '}
+                {unitLabel(r.unit)} ({pname(r.unit.owner)}) відступає:{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
                   <option value="">знищити</option>
                   {retreatOptions(map, game.units, r, (a, b) => areFriends(game, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
@@ -173,7 +174,7 @@ export function LocalGame({ map, view }: Props) {
                     <div>Прибрати {st.excess}:{' '}
                       {game.units.filter((u) => u.owner === p).map((u) => (
                         <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{u.id}</label>
+                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitLabel(u)}</label>
                       ))}
                     </div>
                   )}

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
-import { provOf } from '../core'
+import { provOf, unitLabel } from '../core'
 import type { MapView as View } from './mapData'
 import { DRAG_THRESHOLD, panBox, zoomAt, type Box } from './mapZoom'
 
@@ -251,6 +251,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
             onClick={() => onSelectUnit?.(u.id)}>
+            <title>{unitLabel(u)}</title>
             {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
             {pickableUnits.includes(u.id) && <circle className="halo" r={29} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <g className="token" filter="url(#shadow)">

@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Build, GameMap, GameState, MoveResult, Order, PowerId, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, visibleAlliances
+  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, renameUnit, visibleAlliances
 } from '../core'
 import { PROTOCOL_VERSION, parseClientMsg, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
 
@@ -157,6 +157,12 @@ export class GameHost {
           builds: msg.builds.filter((b) => b.owner === power),
           disbands: msg.disbands.filter((id) => own.has(id))
         })
+        return
+      }
+      case 'rename': {
+        if (!this.started) throw new Error('Гру ще не розпочато')
+        if (!p.power) throw new Error('У вас немає держави')
+        this.state = renameUnit(s, p.power, msg.unit, msg.name)
         return
       }
       case 'ally': {

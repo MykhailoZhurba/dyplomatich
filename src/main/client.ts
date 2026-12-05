@@ -64,6 +64,9 @@ export class GameClient {
   submitForm(builds: Build[], disbands: string[]): void {
     this.send({ t: 'form', builds, disbands })
   }
+  rename(unit: string, name: string): void {
+    this.send({ t: 'rename', unit, name })
+  }
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.send({ t: 'ally', action, other })
   }

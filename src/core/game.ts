@@ -4,6 +4,7 @@ import { resolveMoves, type MoveResult } from './resolve/move'
 import { areFriends, breakAlliance } from './alliance'
 import { resolveRetreats, type RetreatChoice, type Rng } from './resolve/retreat'
 import { paint } from './resolve/paint'
+import { nextDefaultName } from './unitNames'
 import { form, type FormInput } from './resolve/form'
 
 export function createGame(map: GameMap, victoryMode: VictoryMode = 'majority'): GameState {
@@ -13,7 +14,7 @@ export function createGame(map: GameMap, victoryMode: VictoryMode = 'majority'):
     turn: 1,
     phase: 'move',
     afterMove: 'paint',
-    units: map.startUnits.map((s, i) => ({ id: `u${i + 1}`, ...s })),
+    units: map.startUnits.reduce<GameState['units']>((acc, s, i) => [...acc, { id: `u${i + 1}`, ...s, name: nextDefaultName(acc, s.owner, s.type) }], []),
     owners,
     scSnapshot: Object.fromEntries(map.powers.map((p) => [p, homeScs(map, p).length])),
     eliminated: [],

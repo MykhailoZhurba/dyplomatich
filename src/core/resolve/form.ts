@@ -2,6 +2,7 @@ import type { GameMap, GameState, Node, PowerId, UnitType } from '../types'
 import { homeScs, provOf } from '../map'
 import type { Rng } from './retreat'
 import { findWinner, scCount } from './victory'
+import { nextDefaultName } from '../unitNames'
 
 export interface Build {
   owner: PowerId
@@ -52,7 +53,7 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
         const p = map.provinces[provOf(b.at)]
         const free = !units.some((u) => provOf(u.at) === provOf(b.at))
         if (p?.supplyCenter && p.initialOwner === power && state.owners[p.id] === power && free && canStand(map, b.type, b.at)) {
-          units.push({ id: `u${nextUnitId++}`, owner: power, type: b.type, at: b.at })
+          units.push({ id: `u${nextUnitId++}`, owner: power, type: b.type, at: b.at, name: nextDefaultName(units, power, b.type) })
           room--
         }
       }
