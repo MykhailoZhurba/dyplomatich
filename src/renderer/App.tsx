@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { BotLevel } from '../bot'
 import { Backdrop } from './Backdrop'
 import { Guide } from './Guide'
 import { MapEditor } from './editor/MapEditor'
@@ -28,6 +29,7 @@ export function App() {
   const [session, setSession] = useState(0)
   const [mapId, setMapId] = useState(DEFAULT_MAP_ID)
   const [soloPower, setSoloPower] = useState<string | null>(null)
+  const [soloLevel, setSoloLevel] = useState<BotLevel>('easy')
   const restart = () => {
     if (!window.confirm(t('app.restartConfirm'))) return
     setSession((s) => s + 1)
@@ -64,8 +66,8 @@ export function App() {
         </div>
       )}
       {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} />}
-      {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={setSoloPower} />}
-      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} human={soloPower} />}
+      {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={(power, level) => { setSoloLevel(level); setSoloPower(power) }} />}
+      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} human={soloPower} botLevel={soloLevel} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}

@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { BotLevel } from '../bot'
 import type { GameMap } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { powerName, t, useLang } from './i18n'
@@ -13,6 +15,7 @@ interface Props {
 export function BotSeats({ view, map, mapView }: Props) {
   useLang()
   const net = window.net
+  const [level, setLevel] = useState<BotLevel>('easy')
   const botOf = new Map(view.bots.map((b) => [b.power, b]))
   const away = (power: string) => {
     const holder = view.players.find((p) => p.power === power)
@@ -23,6 +26,10 @@ export function BotSeats({ view, map, mapView }: Props) {
     <section className="card">
       <h3>{t('bots.title')}</h3>
       <p className="hint">{t('bots.hint')}</p>
+      <label>{t('solo.level')}<select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
+        <option value="easy">{t('solo.level.easy')}</option>
+        <option value="medium">{t('solo.level.medium')}</option>
+      </select></label>
       {rows.length === 0 && <p className="empty">{t('bots.none')}</p>}
       {rows.map((p) => (
         <div className="row" key={p}>
@@ -30,7 +37,7 @@ export function BotSeats({ view, map, mapView }: Props) {
           <span>{powerName(mapView.powers[p], p)}</span>
           {botOf.has(p)
             ? <><span className="tag">{t('bots.tag')}</span><button className="small danger" onClick={() => net?.removeBot(p)}>{t('bots.remove')}</button></>
-            : <button className="small" onClick={() => net?.addBot(p, 'easy')}>{t('bots.handover')}</button>}
+            : <button className="small" onClick={() => net?.addBot(p, level)}>{t('bots.handover')}</button>}
         </div>
       ))}
     </section>
