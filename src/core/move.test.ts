@@ -33,18 +33,17 @@ describe('сапмув', () => {
   it('підтримка дає силу 2 і перемагає силу 1', () => {
     const { state } = run(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['a3', 'Q', 'army', 'p3']],
-      [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }, mv('a3', 'p0')]
+      [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1' }, mv('a3', 'p0')]
     )
     expect(at(state, 'a1')).toBe('p0')
     expect(at(state, 'a3')).toBe('p3')
   })
 
   it('підтримка без спільного кордону з ціллю нічого не дає', () => {
-    const { state, result } = run(
+    const { state } = run(
       [['a1', 'P', 'army', 'p3'], ['a2', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p4']],
-      [mv('a1', 'p4'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p4' }]
+      [mv('a1', 'p4'), { type: 'supportMove', unit: 'a2', target: 'a1' }]
     )
-    expect(result.report['a2']?.invalid).toBe(true)
     expect(at(state, 'a1')).toBe('p3')
     expect(at(state, 'q1')).toBe('p4')
   })
@@ -52,25 +51,43 @@ describe('сапмув', () => {
   it('підтримка зі спільним кордоном вибиває захисника', () => {
     const { state, result } = run(
       [['a1', 'P', 'army', 'p3'], ['a2', 'P', 'army', 'p5'], ['q1', 'Q', 'army', 'p4']],
-      [mv('a1', 'p4'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p4' }]
+      [mv('a1', 'p4'), { type: 'supportMove', unit: 'a2', target: 'a1' }]
     )
     expect(at(state, 'a1')).toBe('p4')
     expect(result.dislodged).toEqual([{ unit: expect.objectContaining({ id: 'q1' }), attackFrom: 'p3' }])
     expect(state.phase).toBe('retreat')
   })
 
-  it('чужий юніт може підтримати атаку проти свого', () => {
-    const { state } = run(
+  it('сапмув для ворожого юніта стає Hold і нічого не дає', () => {
+    const { state, result } = run(
       [['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p0'], ['q2', 'Q', 'army', 'p4']],
-      [mv('a1', 'p0'), { type: 'supportMove', unit: 'q2', target: 'a1', to: 'p0' }]
+      [mv('a1', 'p0'), { type: 'supportMove', unit: 'q2', target: 'a1' }]
     )
-    expect(at(state, 'a1')).toBe('p0')
+    expect(result.report['q2']?.invalid).toBe(true)
+    expect(at(state, 'a1')).toBe('p1')
+  })
+
+  it('сапмув для юніта, що стоїть, нічого не дає', () => {
+    const { state } = run(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0'], ['q2', 'Q', 'army', 'p3']],
+      [{ type: 'supportMove', unit: 'a2', target: 'a1' }, mv('q2', 'p2')]
+    )
+    expect(at(state, 'a1')).toBe('p1')
+    expect(at(state, 'q1')).toBe('p0')
+  })
+
+  it('сапмув для юніта з переміщенням не дає бонусу', () => {
+    const { state } = run(
+      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0']],
+      [{ type: 'relocate', unit: 'a1', to: 'p0' }, { type: 'supportMove', unit: 'a2', target: 'a1' }]
+    )
+    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p0'])
   })
 
   it('власний юніт можна вибити', () => {
     const { result } = run(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['a3', 'P', 'army', 'p0']],
-      [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }]
+      [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1' }]
     )
     expect(result.dislodged.map((d) => d.unit.id)).toEqual(['a3'])
   })
@@ -78,7 +95,7 @@ describe('сапмув', () => {
 
 describe('сапхолд', () => {
   const attackers: U[] = [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0']]
-  const attack: Order[] = [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }]
+  const attack: Order[] = [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1' }]
 
   it('без підтримки оборони юніт вибитий', () => {
     expect(run(attackers, attack).result.dislodged).toHaveLength(1)
@@ -104,7 +121,7 @@ describe('збивання наказу атакою', () => {
   it('атакований юніт втрачає підтримку, навіть якщо атака слабка і не проходить', () => {
     const { state, result } = run(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0'], ['q2', 'Q', 'army', 'p3']],
-      [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }, mv('q2', 'p2')]
+      [mv('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1' }, mv('q2', 'p2')]
     )
     expect(result.report['a2']?.cut).toBe(true)
     expect(at(state, 'a1')).toBe('p1')
@@ -137,7 +154,7 @@ describe('зустрічна атака', () => {
     const { state, result } = run(pair, [
       mv('a1', 'p2'),
       mv('a2', 'p1'),
-      { type: 'supportMove', unit: 'a3', target: 'a1', to: 'p2' }
+      { type: 'supportMove', unit: 'a3', target: 'a1' }
     ])
     expect(at(state, 'a1')).toBe('p2')
     expect(result.dislodged.map((d) => d.unit.id)).toEqual(['a2'])
@@ -178,7 +195,7 @@ describe('переміщення і ланцюг', () => {
   it('перший юніт ланцюга може бути мувом, який бере провінцію', () => {
     const { state, result } = run(
       [...line, ['a3', 'P', 'army', 'p0'], ['q1', 'Q', 'army', 'p3']],
-      [rel('a1', 'p2'), mv('a2', 'p3'), { type: 'supportMove', unit: 'a3', target: 'a2', to: 'p3' }]
+      [rel('a1', 'p2'), mv('a2', 'p3'), { type: 'supportMove', unit: 'a3', target: 'a2' }]
     )
     expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
     expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
@@ -194,11 +211,11 @@ describe('переміщення і ланцюг', () => {
 
   it('переміщення в провінцію юніта, що стоїть, автоматично стає атакою', () => {
     const { state, result } = run(
-      [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0']],
-      [rel('a1', 'p0'), { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }]
+      [['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p0'], ['q2', 'Q', 'army', 'p4']],
+      [rel('a1', 'p0'), { type: 'supportHold', unit: 'q1', target: 'q2' }]
     )
-    expect(at(state, 'a1')).toBe('p0')
-    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
+    expect(result.report['q1']?.cut).toBe(true)
+    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p0'])
   })
 
   it('слабке переміщення в юніт, що стоїть, не проходить', () => {
@@ -257,7 +274,7 @@ describe('конвой', () => {
   it('висадку можна підсилити сапмувом', () => {
     const { state, result } = run(
       [...convoy, ['q1', 'Q', 'army', 'p4'], ['a2', 'P', 'army', 'p5']],
-      [...orders, { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p4' }]
+      [...orders, { type: 'supportMove', unit: 'a2', target: 'a1' }]
     )
     expect(at(state, 'a1')).toBe('p4')
     expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])

@@ -60,8 +60,9 @@ export function withConvoys(map: GameMap, units: Unit[], orders: Order[]): Order
   return out
 }
 
-/** Куди можна спрямувати підтримку: провінції, з якими межує підтримуючий юніт */
-export const supportTargets = (map: GameMap, unit: Unit): ProvinceId[] => neighborProvinces(map, unit)
+/** Кого можна підтримати сапмувом: свої й союзні юніти (крім самого підтримуючого) */
+export const supportableUnits = (units: Unit[], unit: Unit, friends: (a: string, b: string) => boolean): Unit[] =>
+  units.filter((u) => u.id !== unit.id && (u.owner === unit.owner || friends(unit.owner, u.owner)))
 
 /** Куди можна висадити армію конвоєм */
 export const convoyDestinations = (map: GameMap): ProvinceId[] =>

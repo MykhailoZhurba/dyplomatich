@@ -11,7 +11,13 @@ export function isConvoyMove(map: GameMap, unit: Unit, order: Extract<Order, { t
  * Статична перевірка наказу (без огляду на інші накази).
  * Повертає текст помилки або null. Невалідний наказ рушій вважає Hold.
  */
-export function validateOrder(map: GameMap, unit: Unit, order: Order, units: Map<string, Unit>): string | null {
+export function validateOrder(
+  map: GameMap,
+  unit: Unit,
+  order: Order,
+  units: Map<string, Unit>,
+  friends: (a: string, b: string) => boolean = (a, b) => a === b
+): string | null {
   switch (order.type) {
     case 'hold':
       return null
@@ -34,8 +40,8 @@ export function validateOrder(map: GameMap, unit: Unit, order: Order, units: Map
     case 'supportMove': {
       const target = units.get(order.target)
       if (!target || target.id === unit.id) return 'Немає кого підтримувати'
-      if (!map.provinces[order.to]) return 'Немає такої провінції'
-      return neighborProvinces(map, unit).includes(order.to) ? null : 'Підтримуючий юніт не межує з ціллю атаки'
+      // Сапмув лише для своїх і союзних юнітів. Куди йде підтримуваний, береться з його мува під час розрахунку
+      return target.owner === unit.owner || friends(unit.owner, target.owner) ? null : 'Сапмув можна дати лише своєму чи союзному юніту'
     }
     case 'supportHold': {
       const target = units.get(order.target)

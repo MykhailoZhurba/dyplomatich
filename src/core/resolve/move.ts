@@ -56,7 +56,7 @@ export function resolveMoves(
   for (const o of rawOrders) {
     const u = byId.get(o.unit)
     if (!u) continue
-    if (validateOrder(map, u, o, byId)) invalid.add(u.id)
+    if (validateOrder(map, u, o, byId, friends)) invalid.add(u.id)
     else {
       orders.set(u.id, o)
       invalid.delete(u.id)
@@ -138,8 +138,8 @@ export function resolveMoves(
       const o = declared(s.id)
       if (o.type !== 'supportMove' || invalid.has(s.id) || cut.has(s.id)) continue
       const so = o as SupportMove
-      const t = declared(so.target)
-      if (so.target === a.unit.id && (t.type === 'move' || t.type === 'relocate') && so.to === provOf(a.order.to)) n++
+      // Підтримка діє лише на мув (не переміщення) підтримуваного, у провінцію, з якою межує підтримуючий
+      if (so.target === a.unit.id && a.order.type === 'move' && neighborProvinces(map, s).includes(provOf(a.order.to))) n++
     }
     return n
   }

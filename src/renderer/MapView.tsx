@@ -16,6 +16,8 @@ interface Props {
   /** Куди може піти вибраний юніт: ці провінції підсвічуються й клікаються */
   targets?: string[]
   onPickTarget?: (node: string) => void
+  /** Юніти, яких можна обрати для сапмува: підсвічуються на карті */
+  pickableUnits?: string[]
 }
 
 const ARROW_COLORS = { move: '#d22', relocate: '#e8832a', supportMove: '#e6c200', supportHold: '#2a2', convoy: '#27c' } as const
@@ -33,7 +35,7 @@ const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [] }: Props) {
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
@@ -51,10 +53,20 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     return u ? placeOf(u) : null
   }
   const provPos = (id: string): [number, number] | null => view.geometry[provOf(id)]?.unit ?? null
+  // Сапмув веде до середини стрілки мува підтримуваного, якщо вона відома, інакше до самого юніта
+  const supportEnd = (targetId: string): [number, number] | null => {
+    const tp = unitPos(targetId)
+    const mv = orders.find((x) => x.unit === targetId && x.type === 'move')
+    const dest = mv && mv.type === 'move' ? provPos(mv.to) : null
+    return tp && dest ? [(tp[0] + dest[0]) / 2, (tp[1] + dest[1]) / 2] : tp
+  }
   const lines = orders.flatMap((o) => {
     if (o.type === 'hold') return []
     const from = unitPos(o.unit)
-    const to = o.type === 'move' || o.type === 'relocate' || o.type === 'supportMove' ? provPos(o.to) : unitPos(o.type === 'convoy' ? o.army : o.target)
+    let to: [number, number] | null
+    if (o.type === 'move' || o.type === 'relocate') to = provPos(o.to)
+    else if (o.type === 'supportMove') to = supportEnd(o.target)
+    else to = unitPos(o.type === 'convoy' ? o.army : o.target)
     if (!from || !to) return []
     // Обрізаємо лінію, щоб вона не залазила під жетони
     const dx = to[0] - from[0]
@@ -188,6 +200,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
             onClick={() => onSelectUnit?.(u.id)}>
             {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
+            {pickableUnits.includes(u.id) && <circle className="halo" r={29} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <g className="token" filter="url(#shadow)">
               {u.type === 'army'
                 ? <circle r={TOKEN_R} fill={color} stroke="#f7efd8" strokeWidth={3} />
