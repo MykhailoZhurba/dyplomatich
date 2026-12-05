@@ -1,0 +1,2774 @@
+{
+ "id": "europe",
+ "powers": [
+  "GBR",
+  "FRA",
+  "GER",
+  "AUH",
+  "ITA",
+  "OTT",
+  "RUS"
+ ],
+ "provinces": [
+  {
+   "id": "london",
+   "name": "Південна Англія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "GBR"
+  },
+  {
+   "id": "liverpool",
+   "name": "Ланкашир",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "GBR"
+  },
+  {
+   "id": "edinburgh",
+   "name": "Лотіан",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "GBR"
+  },
+  {
+   "id": "wales",
+   "name": "Уельс",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "GBR"
+  },
+  {
+   "id": "yorkshire",
+   "name": "Йоркшир",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "GBR"
+  },
+  {
+   "id": "highlands",
+   "name": "Гайленд",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "GBR"
+  },
+  {
+   "id": "dublin",
+   "name": "Ірландія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "paris",
+   "name": "Іль-де-Франс",
+   "type": "land",
+   "supplyCenter": true,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "marseille",
+   "name": "Прованс",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "bordeaux",
+   "name": "Аквітанія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "bretagne",
+   "name": "Бретань",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "normandy",
+   "name": "Нормандія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "picardy",
+   "name": "Пікардія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "burgundy",
+   "name": "Бургундія",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "toulouse",
+   "name": "Окситанія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "FRA"
+  },
+  {
+   "id": "corsica",
+   "name": "Корсика",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "brussels",
+   "name": "Брабант",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "amsterdam",
+   "name": "Голландія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "berlin",
+   "name": "Бранденбург",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "GER"
+  },
+  {
+   "id": "munich",
+   "name": "Баварія",
+   "type": "land",
+   "supplyCenter": true,
+   "initialOwner": "GER"
+  },
+  {
+   "id": "hamburg",
+   "name": "Шлезвіг-Гольштейн",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "GER"
+  },
+  {
+   "id": "rhineland",
+   "name": "Рейнланд",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "GER"
+  },
+  {
+   "id": "hessen",
+   "name": "Гессен",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "GER"
+  },
+  {
+   "id": "saxony",
+   "name": "Саксонія",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "GER"
+  },
+  {
+   "id": "pomerania",
+   "name": "Померанія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "GER"
+  },
+  {
+   "id": "bern",
+   "name": "Гельвеція",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "vienna",
+   "name": "Нижня Австрія",
+   "type": "land",
+   "supplyCenter": true,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "budapest",
+   "name": "Паннонія",
+   "type": "land",
+   "supplyCenter": true,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "prague",
+   "name": "Богемія",
+   "type": "land",
+   "supplyCenter": true,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "tyrol",
+   "name": "Тіроль",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "styria",
+   "name": "Штирія",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "slovakia",
+   "name": "Верхня Угорщина",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "zagreb",
+   "name": "Славонія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "ljubljana",
+   "name": "Країна",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "AUH"
+  },
+  {
+   "id": "dalmatia",
+   "name": "Далмація",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "bosnia",
+   "name": "Боснія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "rome",
+   "name": "Лаціо",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "milan",
+   "name": "Ломбардія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "naples",
+   "name": "Кампанія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "venice",
+   "name": "Венето",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "tuscany",
+   "name": "Тоскана",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "apulia",
+   "name": "Апулія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "sicily",
+   "name": "Сицилія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "sardinia",
+   "name": "Сардинія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "ITA"
+  },
+  {
+   "id": "lisbon",
+   "name": "Лузітанія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "madrid",
+   "name": "Кастилія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "barcelona",
+   "name": "Каталонія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "andalusia",
+   "name": "Андалусія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "galicia",
+   "name": "Галісія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "oslo",
+   "name": "Естланн",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "bergen",
+   "name": "Вестланн",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "trondheim",
+   "name": "Тренделаг",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "stockholm",
+   "name": "Свеаланд",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "skone",
+   "name": "Сконе",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "norrland",
+   "name": "Норрланд",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "copenhagen",
+   "name": "Зеландія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "jutland",
+   "name": "Ютландія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "finland",
+   "name": "Тавастія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "lapland",
+   "name": "Лапландія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "warsaw",
+   "name": "Мазовія",
+   "type": "land",
+   "supplyCenter": true
+  },
+  {
+   "id": "krakow",
+   "name": "Малопольща",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "gdansk",
+   "name": "Пруссія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "lithuania",
+   "name": "Жмудь",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "riga",
+   "name": "Лівонія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "estonia",
+   "name": "Естляндія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "minsk",
+   "name": "Мінщина",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "kyiv",
+   "name": "Київщина",
+   "type": "land",
+   "supplyCenter": true
+  },
+  {
+   "id": "lviv",
+   "name": "Галичина",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "kharkiv",
+   "name": "Слобожанщина",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "dnipro",
+   "name": "Запоріжжя",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "odesa",
+   "name": "Причорномор’я",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "sevastopol",
+   "name": "Крим",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "moldova",
+   "name": "Бессарабія",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "moscow",
+   "name": "Московія",
+   "type": "land",
+   "supplyCenter": true,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "petersburg",
+   "name": "Інгрія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "novgorod",
+   "name": "Новгородщина",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "smolensk",
+   "name": "Смоленщина",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "voronezh",
+   "name": "Чорноземʼя",
+   "type": "land",
+   "supplyCenter": true,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "rostov",
+   "name": "Донщина",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "vologda",
+   "name": "Вологодщина",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "arkhangelsk",
+   "name": "Помор’я",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "kola",
+   "name": "Мурман",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "karelia",
+   "name": "Карелія",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "volga",
+   "name": "Поволжя",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "kuban",
+   "name": "Кубань",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "RUS"
+  },
+  {
+   "id": "belgrade",
+   "name": "Шумадія",
+   "type": "land",
+   "supplyCenter": true
+  },
+  {
+   "id": "nis",
+   "name": "Нішава",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "montenegro",
+   "name": "Зета",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "albania",
+   "name": "Албанія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "macedonia",
+   "name": "Вардарія",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "sofia",
+   "name": "Шопілук",
+   "type": "land",
+   "supplyCenter": true
+  },
+  {
+   "id": "varna",
+   "name": "Мезія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "bucharest",
+   "name": "Валахія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "transylvania",
+   "name": "Трансільванія",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "athens",
+   "name": "Аттика",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "thessaloniki",
+   "name": "Егейська Македонія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "crete",
+   "name": "Крит",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "istanbul",
+   "name": "Фракія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "OTT"
+  },
+  {
+   "id": "ankara",
+   "name": "Галатія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "OTT"
+  },
+  {
+   "id": "izmir",
+   "name": "Іонія",
+   "type": "coast",
+   "supplyCenter": true,
+   "initialOwner": "OTT"
+  },
+  {
+   "id": "konya",
+   "name": "Лікаонія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "OTT"
+  },
+  {
+   "id": "trabzon",
+   "name": "Понт",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "OTT"
+  },
+  {
+   "id": "anatolia_e",
+   "name": "Вірменське нагір’я",
+   "type": "land",
+   "supplyCenter": false,
+   "initialOwner": "OTT"
+  },
+  {
+   "id": "adana",
+   "name": "Кілікія",
+   "type": "coast",
+   "supplyCenter": false,
+   "initialOwner": "OTT"
+  },
+  {
+   "id": "aleppo",
+   "name": "Сирія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "damascus",
+   "name": "Левант",
+   "type": "land",
+   "supplyCenter": false
+  },
+  {
+   "id": "morocco",
+   "name": "Магриб",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "algiers",
+   "name": "Телль",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "constantine",
+   "name": "Нумідія",
+   "type": "coast",
+   "supplyCenter": false
+  },
+  {
+   "id": "tunis",
+   "name": "Ифрикія",
+   "type": "coast",
+   "supplyCenter": true
+  },
+  {
+   "id": "north_sea",
+   "name": "Північне море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "norwegian_sea",
+   "name": "Норвезьке море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "skagerrak",
+   "name": "Скагеррак",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "baltic_s",
+   "name": "Південна Балтика",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "baltic_n",
+   "name": "Центральна Балтика",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "bothnia",
+   "name": "Ботнічна затока",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "gulf_finland",
+   "name": "Фінська затока",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "atlantic_n",
+   "name": "Північна Атлантика",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "atlantic_w",
+   "name": "Західна Атлантика",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "atlantic_s",
+   "name": "Південна Атлантика",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "irish_sea",
+   "name": "Ірландське море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "channel",
+   "name": "Ла-Манш",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "biscay",
+   "name": "Біскайська затока",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "alboran",
+   "name": "Альборанське море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "balearic",
+   "name": "Балеарське море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "lion",
+   "name": "Ліонська затока",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "tyrrhenian",
+   "name": "Тірренське море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "adriatic",
+   "name": "Адріатика",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "ionian",
+   "name": "Іонічне море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "aegean",
+   "name": "Егейське море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "levantine",
+   "name": "Левантійське море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "marmara",
+   "name": "Мармурове море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "black_sea",
+   "name": "Чорне море",
+   "type": "water",
+   "supplyCenter": false
+  },
+  {
+   "id": "azov",
+   "name": "Азовське море",
+   "type": "water",
+   "supplyCenter": false
+  }
+ ],
+ "armyEdges": [
+  [
+   "trondheim",
+   "norrland"
+  ],
+  [
+   "norrland",
+   "lapland"
+  ],
+  [
+   "lapland",
+   "kola"
+  ],
+  [
+   "arkhangelsk",
+   "kola"
+  ],
+  [
+   "lapland",
+   "karelia"
+  ],
+  [
+   "kola",
+   "karelia"
+  ],
+  [
+   "arkhangelsk",
+   "karelia"
+  ],
+  [
+   "finland",
+   "lapland"
+  ],
+  [
+   "finland",
+   "karelia"
+  ],
+  [
+   "bergen",
+   "trondheim"
+  ],
+  [
+   "vologda",
+   "arkhangelsk"
+  ],
+  [
+   "vologda",
+   "karelia"
+  ],
+  [
+   "stockholm",
+   "norrland"
+  ],
+  [
+   "finland",
+   "petersburg"
+  ],
+  [
+   "petersburg",
+   "karelia"
+  ],
+  [
+   "trondheim",
+   "stockholm"
+  ],
+  [
+   "oslo",
+   "trondheim"
+  ],
+  [
+   "oslo",
+   "stockholm"
+  ],
+  [
+   "oslo",
+   "bergen"
+  ],
+  [
+   "novgorod",
+   "karelia"
+  ],
+  [
+   "petersburg",
+   "novgorod"
+  ],
+  [
+   "oslo",
+   "skone"
+  ],
+  [
+   "stockholm",
+   "skone"
+  ],
+  [
+   "novgorod",
+   "vologda"
+  ],
+  [
+   "estonia",
+   "petersburg"
+  ],
+  [
+   "moscow",
+   "vologda"
+  ],
+  [
+   "moscow",
+   "novgorod"
+  ],
+  [
+   "riga",
+   "estonia"
+  ],
+  [
+   "estonia",
+   "novgorod"
+  ],
+  [
+   "vologda",
+   "volga"
+  ],
+  [
+   "riga",
+   "novgorod"
+  ],
+  [
+   "edinburgh",
+   "highlands"
+  ],
+  [
+   "moscow",
+   "volga"
+  ],
+  [
+   "novgorod",
+   "smolensk"
+  ],
+  [
+   "moscow",
+   "smolensk"
+  ],
+  [
+   "lithuania",
+   "riga"
+  ],
+  [
+   "riga",
+   "minsk"
+  ],
+  [
+   "minsk",
+   "smolensk"
+  ],
+  [
+   "lithuania",
+   "minsk"
+  ],
+  [
+   "edinburgh",
+   "yorkshire"
+  ],
+  [
+   "hamburg",
+   "jutland"
+  ],
+  [
+   "liverpool",
+   "edinburgh"
+  ],
+  [
+   "liverpool",
+   "yorkshire"
+  ],
+  [
+   "pomerania",
+   "gdansk"
+  ],
+  [
+   "gdansk",
+   "lithuania"
+  ],
+  [
+   "berlin",
+   "hamburg"
+  ],
+  [
+   "warsaw",
+   "lithuania"
+  ],
+  [
+   "warsaw",
+   "gdansk"
+  ],
+  [
+   "moscow",
+   "voronezh"
+  ],
+  [
+   "voronezh",
+   "volga"
+  ],
+  [
+   "berlin",
+   "pomerania"
+  ],
+  [
+   "warsaw",
+   "minsk"
+  ],
+  [
+   "amsterdam",
+   "hamburg"
+  ],
+  [
+   "smolensk",
+   "voronezh"
+  ],
+  [
+   "liverpool",
+   "wales"
+  ],
+  [
+   "hamburg",
+   "rhineland"
+  ],
+  [
+   "amsterdam",
+   "rhineland"
+  ],
+  [
+   "london",
+   "yorkshire"
+  ],
+  [
+   "london",
+   "liverpool"
+  ],
+  [
+   "kyiv",
+   "smolensk"
+  ],
+  [
+   "london",
+   "wales"
+  ],
+  [
+   "kharkiv",
+   "smolensk"
+  ],
+  [
+   "kyiv",
+   "kharkiv"
+  ],
+  [
+   "minsk",
+   "kyiv"
+  ],
+  [
+   "hamburg",
+   "hessen"
+  ],
+  [
+   "rhineland",
+   "hessen"
+  ],
+  [
+   "berlin",
+   "hessen"
+  ],
+  [
+   "minsk",
+   "lviv"
+  ],
+  [
+   "kharkiv",
+   "voronezh"
+  ],
+  [
+   "berlin",
+   "saxony"
+  ],
+  [
+   "saxony",
+   "pomerania"
+  ],
+  [
+   "kyiv",
+   "lviv"
+  ],
+  [
+   "hessen",
+   "saxony"
+  ],
+  [
+   "warsaw",
+   "krakow"
+  ],
+  [
+   "pomerania",
+   "krakow"
+  ],
+  [
+   "warsaw",
+   "lviv"
+  ],
+  [
+   "brussels",
+   "amsterdam"
+  ],
+  [
+   "picardy",
+   "brussels"
+  ],
+  [
+   "saxony",
+   "prague"
+  ],
+  [
+   "pomerania",
+   "prague"
+  ],
+  [
+   "brussels",
+   "rhineland"
+  ],
+  [
+   "prague",
+   "krakow"
+  ],
+  [
+   "krakow",
+   "lviv"
+  ],
+  [
+   "normandy",
+   "picardy"
+  ],
+  [
+   "munich",
+   "hessen"
+  ],
+  [
+   "munich",
+   "saxony"
+  ],
+  [
+   "paris",
+   "picardy"
+  ],
+  [
+   "slovakia",
+   "krakow"
+  ],
+  [
+   "paris",
+   "normandy"
+  ],
+  [
+   "kyiv",
+   "dnipro"
+  ],
+  [
+   "kharkiv",
+   "dnipro"
+  ],
+  [
+   "munich",
+   "prague"
+  ],
+  [
+   "prague",
+   "slovakia"
+  ],
+  [
+   "voronezh",
+   "rostov"
+  ],
+  [
+   "rostov",
+   "volga"
+  ],
+  [
+   "picardy",
+   "rhineland"
+  ],
+  [
+   "kharkiv",
+   "rostov"
+  ],
+  [
+   "burgundy",
+   "rhineland"
+  ],
+  [
+   "picardy",
+   "burgundy"
+  ],
+  [
+   "burgundy",
+   "hessen"
+  ],
+  [
+   "slovakia",
+   "lviv"
+  ],
+  [
+   "bretagne",
+   "normandy"
+  ],
+  [
+   "vienna",
+   "prague"
+  ],
+  [
+   "paris",
+   "burgundy"
+  ],
+  [
+   "munich",
+   "vienna"
+  ],
+  [
+   "vienna",
+   "styria"
+  ],
+  [
+   "munich",
+   "styria"
+  ],
+  [
+   "vienna",
+   "slovakia"
+  ],
+  [
+   "budapest",
+   "slovakia"
+  ],
+  [
+   "lviv",
+   "moldova"
+  ],
+  [
+   "kyiv",
+   "moldova"
+  ],
+  [
+   "budapest",
+   "lviv"
+  ],
+  [
+   "kyiv",
+   "odesa"
+  ],
+  [
+   "munich",
+   "tyrol"
+  ],
+  [
+   "dnipro",
+   "odesa"
+  ],
+  [
+   "tyrol",
+   "styria"
+  ],
+  [
+   "odesa",
+   "moldova"
+  ],
+  [
+   "lviv",
+   "transylvania"
+  ],
+  [
+   "moldova",
+   "transylvania"
+  ],
+  [
+   "burgundy",
+   "munich"
+  ],
+  [
+   "vienna",
+   "budapest"
+  ],
+  [
+   "budapest",
+   "transylvania"
+  ],
+  [
+   "dnipro",
+   "rostov"
+  ],
+  [
+   "munich",
+   "bern"
+  ],
+  [
+   "burgundy",
+   "bern"
+  ],
+  [
+   "bern",
+   "tyrol"
+  ],
+  [
+   "budapest",
+   "styria"
+  ],
+  [
+   "tyrol",
+   "venice"
+  ],
+  [
+   "bordeaux",
+   "bretagne"
+  ],
+  [
+   "bordeaux",
+   "normandy"
+  ],
+  [
+   "paris",
+   "bordeaux"
+  ],
+  [
+   "tyrol",
+   "milan"
+  ],
+  [
+   "styria",
+   "ljubljana"
+  ],
+  [
+   "budapest",
+   "ljubljana"
+  ],
+  [
+   "bern",
+   "milan"
+  ],
+  [
+   "milan",
+   "venice"
+  ],
+  [
+   "bordeaux",
+   "burgundy"
+  ],
+  [
+   "styria",
+   "venice"
+  ],
+  [
+   "zagreb",
+   "ljubljana"
+  ],
+  [
+   "ljubljana",
+   "venice"
+  ],
+  [
+   "budapest",
+   "zagreb"
+  ],
+  [
+   "bucharest",
+   "transylvania"
+  ],
+  [
+   "moldova",
+   "bucharest"
+  ],
+  [
+   "rostov",
+   "kuban"
+  ],
+  [
+   "odesa",
+   "sevastopol"
+  ],
+  [
+   "dnipro",
+   "sevastopol"
+  ],
+  [
+   "budapest",
+   "belgrade"
+  ],
+  [
+   "belgrade",
+   "transylvania"
+  ],
+  [
+   "burgundy",
+   "milan"
+  ],
+  [
+   "zagreb",
+   "belgrade"
+  ],
+  [
+   "bordeaux",
+   "toulouse"
+  ],
+  [
+   "burgundy",
+   "toulouse"
+  ],
+  [
+   "odesa",
+   "bucharest"
+  ],
+  [
+   "marseille",
+   "burgundy"
+  ],
+  [
+   "zagreb",
+   "bosnia"
+  ],
+  [
+   "marseille",
+   "milan"
+  ],
+  [
+   "marseille",
+   "toulouse"
+  ],
+  [
+   "bosnia",
+   "belgrade"
+  ],
+  [
+   "zagreb",
+   "dalmatia"
+  ],
+  [
+   "dalmatia",
+   "bosnia"
+  ],
+  [
+   "milan",
+   "tuscany"
+  ],
+  [
+   "venice",
+   "tuscany"
+  ],
+  [
+   "nis",
+   "transylvania"
+  ],
+  [
+   "belgrade",
+   "nis"
+  ],
+  [
+   "nis",
+   "sofia"
+  ],
+  [
+   "sofia",
+   "transylvania"
+  ],
+  [
+   "varna",
+   "bucharest"
+  ],
+  [
+   "sofia",
+   "bucharest"
+  ],
+  [
+   "sofia",
+   "varna"
+  ],
+  [
+   "bosnia",
+   "nis"
+  ],
+  [
+   "bosnia",
+   "montenegro"
+  ],
+  [
+   "nis",
+   "montenegro"
+  ],
+  [
+   "madrid",
+   "galicia"
+  ],
+  [
+   "rome",
+   "tuscany"
+  ],
+  [
+   "bordeaux",
+   "barcelona"
+  ],
+  [
+   "madrid",
+   "barcelona"
+  ],
+  [
+   "kuban",
+   "trabzon"
+  ],
+  [
+   "toulouse",
+   "barcelona"
+  ],
+  [
+   "montenegro",
+   "albania"
+  ],
+  [
+   "nis",
+   "macedonia"
+  ],
+  [
+   "montenegro",
+   "macedonia"
+  ],
+  [
+   "macedonia",
+   "sofia"
+  ],
+  [
+   "rome",
+   "naples"
+  ],
+  [
+   "lisbon",
+   "galicia"
+  ],
+  [
+   "albania",
+   "macedonia"
+  ],
+  [
+   "varna",
+   "istanbul"
+  ],
+  [
+   "naples",
+   "apulia"
+  ],
+  [
+   "varna",
+   "thessaloniki"
+  ],
+  [
+   "thessaloniki",
+   "istanbul"
+  ],
+  [
+   "ankara",
+   "trabzon"
+  ],
+  [
+   "sofia",
+   "thessaloniki"
+  ],
+  [
+   "trabzon",
+   "anatolia_e"
+  ],
+  [
+   "macedonia",
+   "thessaloniki"
+  ],
+  [
+   "istanbul",
+   "ankara"
+  ],
+  [
+   "lisbon",
+   "madrid"
+  ],
+  [
+   "albania",
+   "thessaloniki"
+  ],
+  [
+   "istanbul",
+   "izmir"
+  ],
+  [
+   "madrid",
+   "andalusia"
+  ],
+  [
+   "lisbon",
+   "andalusia"
+  ],
+  [
+   "athens",
+   "thessaloniki"
+  ],
+  [
+   "trabzon",
+   "adana"
+  ],
+  [
+   "ankara",
+   "adana"
+  ],
+  [
+   "ankara",
+   "izmir"
+  ],
+  [
+   "anatolia_e",
+   "adana"
+  ],
+  [
+   "ankara",
+   "konya"
+  ],
+  [
+   "izmir",
+   "konya"
+  ],
+  [
+   "konya",
+   "adana"
+  ],
+  [
+   "anatolia_e",
+   "aleppo"
+  ],
+  [
+   "constantine",
+   "tunis"
+  ],
+  [
+   "adana",
+   "aleppo"
+  ],
+  [
+   "algiers",
+   "constantine"
+  ],
+  [
+   "morocco",
+   "algiers"
+  ],
+  [
+   "aleppo",
+   "damascus"
+  ],
+  [
+   "skone",
+   "copenhagen"
+  ],
+  [
+   "sevastopol",
+   "kuban"
+  ],
+  [
+   "apulia",
+   "sicily"
+  ],
+  [
+   "andalusia",
+   "morocco"
+  ],
+  [
+   "copenhagen",
+   "jutland"
+  ],
+  [
+   "corsica",
+   "sardinia"
+  ]
+ ],
+ "fleetEdges": [
+  [
+   "norwegian_sea",
+   "bothnia"
+  ],
+  [
+   "trondheim",
+   "norrland"
+  ],
+  [
+   "norrland",
+   "lapland"
+  ],
+  [
+   "finland",
+   "lapland"
+  ],
+  [
+   "bergen",
+   "trondheim"
+  ],
+  [
+   "norwegian_sea",
+   "atlantic_n"
+  ],
+  [
+   "stockholm",
+   "norrland"
+  ],
+  [
+   "finland",
+   "petersburg"
+  ],
+  [
+   "trondheim",
+   "stockholm"
+  ],
+  [
+   "norwegian_sea",
+   "irish_sea"
+  ],
+  [
+   "atlantic_n",
+   "irish_sea"
+  ],
+  [
+   "oslo",
+   "bergen"
+  ],
+  [
+   "baltic_n",
+   "bothnia"
+  ],
+  [
+   "north_sea",
+   "norwegian_sea"
+  ],
+  [
+   "baltic_n",
+   "gulf_finland"
+  ],
+  [
+   "north_sea",
+   "irish_sea"
+  ],
+  [
+   "oslo",
+   "skone"
+  ],
+  [
+   "stockholm",
+   "skone"
+  ],
+  [
+   "estonia",
+   "petersburg"
+  ],
+  [
+   "north_sea",
+   "skagerrak"
+  ],
+  [
+   "riga",
+   "estonia"
+  ],
+  [
+   "baltic_s",
+   "baltic_n"
+  ],
+  [
+   "edinburgh/ec",
+   "highlands"
+  ],
+  [
+   "edinburgh/wc",
+   "highlands"
+  ],
+  [
+   "skagerrak",
+   "baltic_s"
+  ],
+  [
+   "edinburgh/ec",
+   "yorkshire"
+  ],
+  [
+   "hamburg",
+   "jutland"
+  ],
+  [
+   "liverpool",
+   "edinburgh/wc"
+  ],
+  [
+   "pomerania",
+   "gdansk"
+  ],
+  [
+   "gdansk",
+   "lithuania"
+  ],
+  [
+   "berlin",
+   "hamburg"
+  ],
+  [
+   "berlin",
+   "pomerania"
+  ],
+  [
+   "amsterdam",
+   "hamburg"
+  ],
+  [
+   "liverpool",
+   "wales"
+  ],
+  [
+   "london",
+   "yorkshire"
+  ],
+  [
+   "north_sea",
+   "channel"
+  ],
+  [
+   "london",
+   "wales"
+  ],
+  [
+   "irish_sea",
+   "channel"
+  ],
+  [
+   "brussels",
+   "amsterdam"
+  ],
+  [
+   "picardy",
+   "brussels"
+  ],
+  [
+   "atlantic_n",
+   "channel"
+  ],
+  [
+   "normandy",
+   "picardy"
+  ],
+  [
+   "atlantic_n",
+   "biscay"
+  ],
+  [
+   "channel",
+   "biscay"
+  ],
+  [
+   "atlantic_n",
+   "atlantic_w"
+  ],
+  [
+   "bretagne",
+   "normandy"
+  ],
+  [
+   "atlantic_w",
+   "biscay"
+  ],
+  [
+   "dnipro",
+   "rostov"
+  ],
+  [
+   "bordeaux",
+   "bretagne"
+  ],
+  [
+   "zagreb",
+   "ljubljana"
+  ],
+  [
+   "ljubljana",
+   "venice"
+  ],
+  [
+   "rostov",
+   "kuban"
+  ],
+  [
+   "odesa",
+   "sevastopol"
+  ],
+  [
+   "dnipro",
+   "sevastopol"
+  ],
+  [
+   "odesa",
+   "bucharest"
+  ],
+  [
+   "zagreb",
+   "bosnia"
+  ],
+  [
+   "marseille",
+   "milan"
+  ],
+  [
+   "marseille",
+   "toulouse"
+  ],
+  [
+   "zagreb",
+   "dalmatia"
+  ],
+  [
+   "dalmatia",
+   "bosnia"
+  ],
+  [
+   "black_sea",
+   "azov"
+  ],
+  [
+   "milan",
+   "tuscany/wc"
+  ],
+  [
+   "venice",
+   "tuscany/ec"
+  ],
+  [
+   "varna",
+   "bucharest"
+  ],
+  [
+   "lion",
+   "tyrrhenian"
+  ],
+  [
+   "bosnia",
+   "montenegro"
+  ],
+  [
+   "madrid/nc",
+   "galicia"
+  ],
+  [
+   "rome/ec",
+   "tuscany/ec"
+  ],
+  [
+   "rome/sc",
+   "tuscany/wc"
+  ],
+  [
+   "bordeaux",
+   "barcelona/nc"
+  ],
+  [
+   "madrid/ec",
+   "barcelona/ec"
+  ],
+  [
+   "madrid/nc",
+   "barcelona/nc"
+  ],
+  [
+   "kuban",
+   "trabzon"
+  ],
+  [
+   "toulouse",
+   "barcelona/ec"
+  ],
+  [
+   "montenegro",
+   "albania"
+  ],
+  [
+   "rome/ec",
+   "naples/nc"
+  ],
+  [
+   "rome/sc",
+   "naples/sc"
+  ],
+  [
+   "lisbon",
+   "galicia"
+  ],
+  [
+   "varna",
+   "istanbul/nc"
+  ],
+  [
+   "naples/sc",
+   "apulia"
+  ],
+  [
+   "naples/nc",
+   "apulia"
+  ],
+  [
+   "thessaloniki/ec",
+   "istanbul/wc"
+  ],
+  [
+   "ankara",
+   "trabzon"
+  ],
+  [
+   "balearic",
+   "lion"
+  ],
+  [
+   "istanbul/nc",
+   "ankara"
+  ],
+  [
+   "atlantic_w",
+   "atlantic_s"
+  ],
+  [
+   "adriatic",
+   "ionian"
+  ],
+  [
+   "albania",
+   "thessaloniki/wc"
+  ],
+  [
+   "istanbul/wc",
+   "izmir"
+  ],
+  [
+   "balearic",
+   "tyrrhenian"
+  ],
+  [
+   "tyrrhenian",
+   "ionian"
+  ],
+  [
+   "madrid/ec",
+   "andalusia"
+  ],
+  [
+   "lisbon",
+   "andalusia"
+  ],
+  [
+   "athens",
+   "thessaloniki/ec"
+  ],
+  [
+   "athens",
+   "thessaloniki/wc"
+  ],
+  [
+   "izmir",
+   "konya"
+  ],
+  [
+   "konya",
+   "adana"
+  ],
+  [
+   "alboran",
+   "balearic"
+  ],
+  [
+   "aegean",
+   "levantine"
+  ],
+  [
+   "atlantic_s",
+   "alboran"
+  ],
+  [
+   "constantine",
+   "tunis"
+  ],
+  [
+   "adana",
+   "aleppo"
+  ],
+  [
+   "algiers",
+   "constantine"
+  ],
+  [
+   "ionian",
+   "aegean"
+  ],
+  [
+   "ionian",
+   "levantine"
+  ],
+  [
+   "morocco",
+   "algiers"
+  ],
+  [
+   "london",
+   "north_sea"
+  ],
+  [
+   "london",
+   "channel"
+  ],
+  [
+   "liverpool",
+   "irish_sea"
+  ],
+  [
+   "edinburgh/ec",
+   "north_sea"
+  ],
+  [
+   "edinburgh/wc",
+   "irish_sea"
+  ],
+  [
+   "wales",
+   "irish_sea"
+  ],
+  [
+   "wales",
+   "channel"
+  ],
+  [
+   "yorkshire",
+   "north_sea"
+  ],
+  [
+   "highlands",
+   "north_sea"
+  ],
+  [
+   "highlands",
+   "irish_sea"
+  ],
+  [
+   "dublin",
+   "atlantic_n"
+  ],
+  [
+   "dublin",
+   "irish_sea"
+  ],
+  [
+   "marseille",
+   "lion"
+  ],
+  [
+   "bordeaux",
+   "biscay"
+  ],
+  [
+   "bretagne",
+   "channel"
+  ],
+  [
+   "bretagne",
+   "biscay"
+  ],
+  [
+   "normandy",
+   "channel"
+  ],
+  [
+   "picardy",
+   "channel"
+  ],
+  [
+   "toulouse",
+   "lion"
+  ],
+  [
+   "corsica",
+   "lion"
+  ],
+  [
+   "corsica",
+   "tyrrhenian"
+  ],
+  [
+   "brussels",
+   "channel"
+  ],
+  [
+   "amsterdam",
+   "north_sea"
+  ],
+  [
+   "amsterdam",
+   "channel"
+  ],
+  [
+   "berlin",
+   "baltic_s"
+  ],
+  [
+   "hamburg",
+   "north_sea"
+  ],
+  [
+   "hamburg",
+   "skagerrak"
+  ],
+  [
+   "hamburg",
+   "baltic_s"
+  ],
+  [
+   "pomerania",
+   "baltic_s"
+  ],
+  [
+   "zagreb",
+   "adriatic"
+  ],
+  [
+   "ljubljana",
+   "adriatic"
+  ],
+  [
+   "dalmatia",
+   "adriatic"
+  ],
+  [
+   "bosnia",
+   "adriatic"
+  ],
+  [
+   "rome/ec",
+   "adriatic"
+  ],
+  [
+   "rome/sc",
+   "tyrrhenian"
+  ],
+  [
+   "milan",
+   "lion"
+  ],
+  [
+   "naples/sc",
+   "tyrrhenian"
+  ],
+  [
+   "naples/nc",
+   "adriatic"
+  ],
+  [
+   "venice",
+   "adriatic"
+  ],
+  [
+   "tuscany/ec",
+   "adriatic"
+  ],
+  [
+   "tuscany/wc",
+   "tyrrhenian"
+  ],
+  [
+   "tuscany/wc",
+   "lion"
+  ],
+  [
+   "apulia",
+   "tyrrhenian"
+  ],
+  [
+   "apulia",
+   "adriatic"
+  ],
+  [
+   "apulia",
+   "ionian"
+  ],
+  [
+   "sicily",
+   "tyrrhenian"
+  ],
+  [
+   "sicily",
+   "ionian"
+  ],
+  [
+   "sardinia",
+   "lion"
+  ],
+  [
+   "sardinia",
+   "tyrrhenian"
+  ],
+  [
+   "lisbon",
+   "atlantic_w"
+  ],
+  [
+   "lisbon",
+   "atlantic_s"
+  ],
+  [
+   "madrid/ec",
+   "balearic"
+  ],
+  [
+   "madrid/nc",
+   "biscay"
+  ],
+  [
+   "barcelona/ec",
+   "lion"
+  ],
+  [
+   "barcelona/ec",
+   "balearic"
+  ],
+  [
+   "barcelona/nc",
+   "biscay"
+  ],
+  [
+   "andalusia",
+   "atlantic_s"
+  ],
+  [
+   "andalusia",
+   "alboran"
+  ],
+  [
+   "andalusia",
+   "balearic"
+  ],
+  [
+   "galicia",
+   "atlantic_w"
+  ],
+  [
+   "galicia",
+   "biscay"
+  ],
+  [
+   "oslo",
+   "skagerrak"
+  ],
+  [
+   "bergen",
+   "north_sea"
+  ],
+  [
+   "bergen",
+   "norwegian_sea"
+  ],
+  [
+   "bergen",
+   "skagerrak"
+  ],
+  [
+   "trondheim",
+   "norwegian_sea"
+  ],
+  [
+   "trondheim",
+   "bothnia"
+  ],
+  [
+   "stockholm",
+   "baltic_s"
+  ],
+  [
+   "stockholm",
+   "baltic_n"
+  ],
+  [
+   "stockholm",
+   "bothnia"
+  ],
+  [
+   "skone",
+   "skagerrak"
+  ],
+  [
+   "skone",
+   "baltic_s"
+  ],
+  [
+   "norrland",
+   "bothnia"
+  ],
+  [
+   "copenhagen",
+   "skagerrak"
+  ],
+  [
+   "jutland",
+   "skagerrak"
+  ],
+  [
+   "finland",
+   "baltic_n"
+  ],
+  [
+   "finland",
+   "bothnia"
+  ],
+  [
+   "finland",
+   "gulf_finland"
+  ],
+  [
+   "lapland",
+   "bothnia"
+  ],
+  [
+   "gdansk",
+   "baltic_s"
+  ],
+  [
+   "lithuania",
+   "baltic_s"
+  ],
+  [
+   "riga",
+   "baltic_n"
+  ],
+  [
+   "riga",
+   "gulf_finland"
+  ],
+  [
+   "estonia",
+   "gulf_finland"
+  ],
+  [
+   "dnipro",
+   "azov"
+  ],
+  [
+   "odesa",
+   "black_sea"
+  ],
+  [
+   "sevastopol",
+   "black_sea"
+  ],
+  [
+   "sevastopol",
+   "azov"
+  ],
+  [
+   "petersburg",
+   "gulf_finland"
+  ],
+  [
+   "rostov",
+   "azov"
+  ],
+  [
+   "kuban",
+   "azov"
+  ],
+  [
+   "montenegro",
+   "adriatic"
+  ],
+  [
+   "albania",
+   "adriatic"
+  ],
+  [
+   "albania",
+   "ionian"
+  ],
+  [
+   "varna",
+   "black_sea"
+  ],
+  [
+   "bucharest",
+   "black_sea"
+  ],
+  [
+   "athens",
+   "ionian"
+  ],
+  [
+   "athens",
+   "aegean"
+  ],
+  [
+   "thessaloniki/ec",
+   "aegean"
+  ],
+  [
+   "thessaloniki/wc",
+   "ionian"
+  ],
+  [
+   "crete",
+   "aegean"
+  ],
+  [
+   "crete",
+   "levantine"
+  ],
+  [
+   "istanbul/nc",
+   "black_sea"
+  ],
+  [
+   "istanbul/wc",
+   "aegean"
+  ],
+  [
+   "istanbul/wc",
+   "marmara"
+  ],
+  [
+   "ankara",
+   "black_sea"
+  ],
+  [
+   "izmir",
+   "aegean"
+  ],
+  [
+   "izmir",
+   "levantine"
+  ],
+  [
+   "konya",
+   "levantine"
+  ],
+  [
+   "trabzon",
+   "black_sea"
+  ],
+  [
+   "trabzon",
+   "azov"
+  ],
+  [
+   "adana",
+   "levantine"
+  ],
+  [
+   "aleppo",
+   "levantine"
+  ],
+  [
+   "morocco",
+   "alboran"
+  ],
+  [
+   "algiers",
+   "alboran"
+  ],
+  [
+   "algiers",
+   "balearic"
+  ],
+  [
+   "constantine",
+   "balearic"
+  ],
+  [
+   "constantine",
+   "tyrrhenian"
+  ],
+  [
+   "tunis",
+   "tyrrhenian"
+  ],
+  [
+   "black_sea",
+   "marmara"
+  ],
+  [
+   "marmara",
+   "aegean"
+  ]
+ ],
+ "startUnits": [
+  {
+   "owner": "GBR",
+   "type": "fleet",
+   "at": "london"
+  },
+  {
+   "owner": "GBR",
+   "type": "army",
+   "at": "liverpool"
+  },
+  {
+   "owner": "GBR",
+   "type": "fleet",
+   "at": "edinburgh/ec"
+  },
+  {
+   "owner": "FRA",
+   "type": "army",
+   "at": "paris"
+  },
+  {
+   "owner": "FRA",
+   "type": "fleet",
+   "at": "marseille"
+  },
+  {
+   "owner": "FRA",
+   "type": "army",
+   "at": "bordeaux"
+  },
+  {
+   "owner": "GER",
+   "type": "army",
+   "at": "berlin"
+  },
+  {
+   "owner": "GER",
+   "type": "army",
+   "at": "munich"
+  },
+  {
+   "owner": "GER",
+   "type": "fleet",
+   "at": "hamburg"
+  },
+  {
+   "owner": "AUH",
+   "type": "army",
+   "at": "vienna"
+  },
+  {
+   "owner": "AUH",
+   "type": "army",
+   "at": "budapest"
+  },
+  {
+   "owner": "AUH",
+   "type": "army",
+   "at": "prague"
+  },
+  {
+   "owner": "ITA",
+   "type": "army",
+   "at": "rome"
+  },
+  {
+   "owner": "ITA",
+   "type": "army",
+   "at": "milan"
+  },
+  {
+   "owner": "ITA",
+   "type": "fleet",
+   "at": "naples/sc"
+  },
+  {
+   "owner": "RUS",
+   "type": "army",
+   "at": "moscow"
+  },
+  {
+   "owner": "RUS",
+   "type": "fleet",
+   "at": "petersburg"
+  },
+  {
+   "owner": "RUS",
+   "type": "army",
+   "at": "voronezh"
+  },
+  {
+   "owner": "RUS",
+   "type": "fleet",
+   "at": "kuban"
+  },
+  {
+   "owner": "OTT",
+   "type": "fleet",
+   "at": "istanbul/wc"
+  },
+  {
+   "owner": "OTT",
+   "type": "army",
+   "at": "ankara"
+  },
+  {
+   "owner": "OTT",
+   "type": "army",
+   "at": "izmir"
+  }
+ ]
+}

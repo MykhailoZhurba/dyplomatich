@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { HostInfo } from '../shared/api'
 import { DEFAULT_RELAY } from '../shared/relayDefault'
+import { DEFAULT_MAP_ID, MAPS } from './mapData'
 
 interface Props {
   mode: 'host' | 'join'
@@ -15,6 +16,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
   const [invite, setInvite] = useState('')
   const [password, setPassword] = useState('')
   const [relay, setRelay] = useState(() => localStorage.getItem('relay-url') ?? DEFAULT_RELAY)
+  const [mapId, setMapId] = useState(DEFAULT_MAP_ID)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -27,7 +29,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
     setError('')
     if (mode === 'host') {
       localStorage.setItem('relay-url', relay.trim())
-      const r = await net.host({ name: name.trim(), password: password || undefined, relay: relay.trim() || undefined })
+      const r = await net.host({ name: name.trim(), password: password || undefined, relay: relay.trim() || undefined, mapId })
       setBusy(false)
       if (r.ok) onHosted(r)
       else setError(r.error)
@@ -44,6 +46,11 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
       <section className="card form-card">
         <h2>{mode === 'host' ? 'Створити гру' : 'Приєднатися до гри'}</h2>
         <label>Ваше ім’я<input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>
+        {mode === 'host' && (
+          <label>Карта<select value={mapId} onChange={(e) => setMapId(e.target.value)}>
+            {Object.entries(MAPS).map(([id, m]) => <option key={id} value={id}>{m.title}</option>)}
+          </select></label>
+        )}
         {mode === 'host' ? (
           <>
             <label>Пароль гри (необов’язково, інакше буде створений сам)<input value={password} maxLength={64} onChange={(e) => setPassword(e.target.value)} /></label>

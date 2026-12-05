@@ -1,20 +1,7 @@
-import { buildMap, type GameMap, type MapDef } from '../core'
-import mapDef from '../../maps/demo/map.json'
-import viewData from '../../maps/demo/view.json'
+import { MAPS } from '../shared/maps'
 
-export interface ProvinceGeometry {
-  path: string
-  label: [number, number]
-  unit: [number, number]
-  sc: [number, number]
-}
+export type { ProvinceGeometry, MapView } from '../shared/maps'
+export { MAPS, DEFAULT_MAP_ID } from '../shared/maps'
 
-export interface MapView {
-  width: number
-  height: number
-  powers: Record<string, { name: string; color: string }>
-  geometry: Record<string, ProvinceGeometry>
-}
-
-export const demoMap: GameMap = buildMap(mapDef as MapDef)
-export const demoView = viewData as unknown as MapView
+export const demoMap = MAPS['demo']!.map
+export const demoView = MAPS['demo']!.view

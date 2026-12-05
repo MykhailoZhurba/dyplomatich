@@ -26,6 +26,8 @@ export interface PlayerInfo {
 /** Що бачить гравець: чужих наказів і чужих таємних союзів тут немає */
 export interface PlayerView {
   you: string
+  /** Id карти (src/shared/maps.ts): гравці беруть геометрію зі свого застосунку */
+  mapId: string
   yourPower: PowerId | null
   players: PlayerInfo[]
   started: boolean

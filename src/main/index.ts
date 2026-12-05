@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { NetSession } from './session'
+import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseClientMsg } from '../shared/protocol'
 
 let session: NetSession | null = null
@@ -13,13 +14,13 @@ function registerIpc(win: BrowserWindow): void {
   session = new NetSession(emit)
   const s = session
   const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
-  ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; relay?: unknown }) => {
+  ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown }) => {
     const name = str(o?.name, 32)
     const port = typeof o?.port === 'number' && Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : undefined
     if (!name) return { ok: false, error: 'Вкажіть ім’я' }
     const relay = isRelayUrl(o?.relay) ? o.relay : undefined
     if (o?.relay && !relay) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
-    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay })
+    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) ? o.mapId : undefined })
   })
   ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown }) => {
     const invite = str(o?.invite, 600)

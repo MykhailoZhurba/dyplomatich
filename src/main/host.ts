@@ -34,6 +34,7 @@ interface Submissions {
 
 export interface HostOptions {
   map: GameMap
+  mapId?: string
   password: string
   victoryMode?: VictoryMode
   maxPlayers?: number
@@ -292,6 +293,7 @@ export class GameHost {
     const myForm = power ? (phaseMap.form.get(power) ?? null) : null
     return {
       you: p.id,
+      mapId: this.opts.mapId ?? 'demo',
       yourPower: power,
       players: [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null })),
       started: this.started,
