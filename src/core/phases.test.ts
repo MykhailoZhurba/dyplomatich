@@ -190,6 +190,17 @@ describe('ФОРМ', () => {
     expect(n.owners['p1']).toBe('Q')
   })
 
+  it('вибула держава втрачає всі провінції: ЦС і пофарбовані стають нейтральними, захоплене лишається за захопленим', () => {
+    const owners = { ...createGame(testMap).owners, p3: 'P', p0: 'Q', p6: 'P' }
+    const s = formState([['q1', 'Q', 'army', 'p1'], ['q2', 'Q', 'army', 'p2']], { owners, scSnapshot: { P: 2, Q: 2, R: 1 } })
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    expect(n.eliminated).toEqual(['P'])
+    expect(n.owners['p3']).toBeNull() // пофарбована без ЦС
+    expect(n.owners['p6']).toBeNull() // чужий ЦС у власності вибулої
+    expect(n.owners['p0']).toBe('Q') // захоплене іншою державою
+    expect(n.owners['p1']).toBe('Q')
+  })
+
   describe('перемога', () => {
     const owners = { ...createGame(testMap).owners, p1: 'Q', p2: 'Q', p6: 'Q' }
     // усього ЦС: 6 (p1,p2,p4,p5,p6,r1); у Q: p1,p2,p4,p5,p6 = 5 > 3

@@ -1,0 +1,26 @@
+export interface Box { x: number; y: number; w: number; h: number }
+
+export const MAX_ZOOM = 6
+/** Скільки пікселів курсор може зсунутись, перш ніж клік стає перетягуванням */
+export const DRAG_THRESHOLD = 4
+
+/** Тримає вікно в межах повної карти (не можна витягти карту геть з екрана) */
+export function clampBox(box: Box, full: Box): Box {
+  return {
+    ...box,
+    x: Math.min(Math.max(box.x, full.x), full.x + full.w - box.w),
+    y: Math.min(Math.max(box.y, full.y), full.y + full.h - box.h)
+  }
+}
+
+/** Масштабує вікно в `factor` разів (>1 наближає) навколо точки `at` у координатах карти; точка лишається під курсором */
+export function zoomAt(box: Box, full: Box, at: [number, number], factor: number): Box {
+  const w = Math.min(full.w, Math.max(full.w / MAX_ZOOM, box.w / factor))
+  const k = w / box.w
+  return clampBox({ x: at[0] - (at[0] - box.x) * k, y: at[1] - (at[1] - box.y) * k, w, h: box.h * k }, full)
+}
+
+/** Зсуває вікно на (dx, dy) одиниць карти */
+export function panBox(box: Box, full: Box, dx: number, dy: number): Box {
+  return clampBox({ ...box, x: box.x + dx, y: box.y + dy }, full)
+}
