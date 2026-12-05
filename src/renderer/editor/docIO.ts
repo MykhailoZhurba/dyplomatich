@@ -1,6 +1,7 @@
 import type { MapDef } from '../../core'
 import type { MapView } from '../mapData'
 import type { EditorDoc } from './mapEdit'
+import { t } from '../i18n'
 import { parsePath } from './path'
 
 export { MAP_FILE_MAX_BYTES } from '../../shared/mapFile'
@@ -28,28 +29,28 @@ const isList = (x: unknown, ok: (e: unknown) => boolean): boolean => Array.isArr
 const COLOR = /^#[0-9a-fA-F]{3,8}$/
 
 const isProvince = (p: unknown): boolean =>
-  isObj(p) && isStr(p.id) && isStr(p.name) && ['land', 'coast', 'water'].includes(p.type as string) && typeof p.supplyCenter === 'boolean' &&
+  isObj(p) && isStr(p.id) && isStr(p.name) && (p.nameEn === undefined || isStr(p.nameEn)) && ['land', 'coast', 'water'].includes(p.type as string) && typeof p.supplyCenter === 'boolean' &&
   (p.initialOwner === undefined || isStr(p.initialOwner))
 const isStartUnit = (u: unknown): boolean => isObj(u) && isStr(u.owner) && ['army', 'fleet'].includes(u.type as string) && isStr(u.at)
 const isGeometry = (g: unknown): boolean =>
   isObj(g) && isStr(g.path) && parsePath(g.path) !== null && isPt(g.label) && isPt(g.unit) && isPt(g.sc) &&
   [g.fs, g.rot, g.tl].every((n) => n === undefined || isNum(n))
-const isPower = (p: unknown): boolean => isObj(p) && isStr(p.name) && isStr(p.color) && COLOR.test(p.color)
+const isPower = (p: unknown): boolean => isObj(p) && isStr(p.name) && (p.nameEn === undefined || isStr(p.nameEn)) && isStr(p.color) && COLOR.test(p.color)
 
 function mapShapeError(m: unknown): string | null {
-  if (!isObj(m)) return 'Немає розділу «map»'
-  if (!isStr(m.id) || !isList(m.powers, isStr)) return 'У «map» немає id або списку держав'
-  if (!isList(m.provinces, isProvince)) return 'У «map» помилка в списку провінцій'
-  if (!isList(m.armyEdges, isPair) || !isList(m.fleetEdges, isPair)) return 'У «map» помилка у списку ребер'
-  if (!isList(m.startUnits, isStartUnit)) return 'У «map» помилка у стартових юнітах'
+  if (!isObj(m)) return t('ed.io.noMap')
+  if (!isStr(m.id) || !isList(m.powers, isStr)) return t('ed.io.mapIdPowers')
+  if (!isList(m.provinces, isProvince)) return t('ed.io.mapProvinces')
+  if (!isList(m.armyEdges, isPair) || !isList(m.fleetEdges, isPair)) return t('ed.io.mapEdges')
+  if (!isList(m.startUnits, isStartUnit)) return t('ed.io.mapStartUnits')
   return null
 }
 
 function viewShapeError(v: unknown): string | null {
-  if (!isObj(v)) return 'Немає розділу «view»'
-  if (!isNum(v.width) || !isNum(v.height) || v.width <= 0 || v.height <= 0) return 'У «view» немає розмірів'
-  if (!isObj(v.powers) || !Object.values(v.powers).every(isPower)) return 'У «view» помилка в кольорах держав'
-  if (!isObj(v.geometry) || !Object.values(v.geometry).every(isGeometry)) return 'У «view» помилка в геометрії провінцій'
+  if (!isObj(v)) return t('ed.io.noView')
+  if (!isNum(v.width) || !isNum(v.height) || v.width <= 0 || v.height <= 0) return t('ed.io.viewSize')
+  if (!isObj(v.powers) || !Object.values(v.powers).every(isPower)) return t('ed.io.viewPowers')
+  if (!isObj(v.geometry) || !Object.values(v.geometry).every(isGeometry)) return t('ed.io.viewGeometry')
   return null
 }
 
@@ -59,9 +60,9 @@ export function parseBundle(text: string): Parsed {
   try {
     raw = JSON.parse(text)
   } catch {
-    return { ok: false, error: 'Файл не є коректним JSON' }
+    return { ok: false, error: t('ed.io.badJson') }
   }
-  if (!isObj(raw)) return { ok: false, error: 'Очікується об’єкт { "map": …, "view": … }' }
+  if (!isObj(raw)) return { ok: false, error: t('ed.io.badShape') }
   const error = mapShapeError(raw.map) ?? viewShapeError(raw.view)
   return error ? { ok: false, error } : { ok: true, doc: { map: raw.map as MapDef, view: raw.view as MapView } }
 }

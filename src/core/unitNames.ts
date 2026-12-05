@@ -23,6 +23,15 @@ export function defaultUnitName(type: UnitType, n: number): string {
   return `${n}-${type === 'army' ? 'ша' : 'й'} ${word}`
 }
 
+const DEFAULT_NAME_LIMIT = 200
+
+/** Розпізнає типове ім'я («Друга армія», «31-ша армія»): тип і номер, або null для власного імені */
+export function parseDefaultUnitName(name: string): { type: UnitType; n: number } | null {
+  for (const type of ['army', 'fleet'] as const)
+    for (let n = 1; n <= DEFAULT_NAME_LIMIT; n++) if (defaultUnitName(type, n) === name) return { type, n }
+  return null
+}
+
 /** Найменший додатний номер, який не займає жоден юніт цієї держави й типу з типовим ім'ям */
 export function nextDefaultName(units: readonly Unit[], owner: PowerId, type: UnitType): string {
   const used = new Set<string>(units.filter((u) => u.owner === owner && u.type === type && u.name).map((u) => u.name))

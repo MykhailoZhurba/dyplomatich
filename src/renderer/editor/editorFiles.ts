@@ -1,4 +1,5 @@
 import type { Result } from '../../shared/api'
+import { t } from '../i18n'
 import { MAP_FILE_MAX_BYTES, formatBundle, parseBundle } from './docIO'
 import type { EditorDoc } from './mapEdit'
 
@@ -41,7 +42,7 @@ export async function openBundle(): Promise<Result<{ doc?: EditorDoc }>> {
     text = r.text
   } else {
     const file = await pickBrowserFile()
-    if (file && file.size > MAP_FILE_MAX_BYTES) return { ok: false, error: 'Файл завеликий (понад 20 МБ)' }
+    if (file && file.size > MAP_FILE_MAX_BYTES) return { ok: false, error: t('ed.io.tooBig') }
     text = await file?.text()
   }
   if (text === undefined) return { ok: true }

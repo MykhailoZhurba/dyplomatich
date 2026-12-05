@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { URL } from 'node:url'
 import console from 'node:console'
-import { POWERS, CLASS_OF, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES, IMPASSABLE } from './europe-seeds.mjs'
+import { POWERS, CLASS_OF, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES, IMPASSABLE, EN_NAMES } from './europe-seeds.mjs'
 
 const W = 1700
 const REF_W = 1280
@@ -602,6 +602,7 @@ for (let l = 0; l < total; l++) {
   provinces.push({
     id: s.id,
     name: s.name,
+    nameEn: EN_NAMES[s.id] ?? (() => { throw new Error(`Немає англійської назви для ${s.id}`) })(),
     type: sea ? 'water' : coastal.has(l) ? 'coast' : 'land',
     supplyCenter: !sea && s.sc && !IMPASSABLE.includes(s.id),
     ...(!sea && s.owner && !IMPASSABLE.includes(s.id) ? { initialOwner: s.owner } : {}),
