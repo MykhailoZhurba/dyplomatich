@@ -79,6 +79,13 @@ for _ in range(40):
         nk |= take
     cur, known = new, nk
 cls = cur
+# Точка ЦС стоїть на суходолі. На малому острові (Зеландія) пляма точки більша за сам острів і залилася б морем:
+# віддаємо її частину-море суходолу, що видно поруч
+for cx, cy in DOTS:
+    disk = (xx - cx * S) ** 2 + (yy - cy * S) ** 2 < (9 * S) ** 2
+    near = ((xx - cx * S) ** 2 + (yy - cy * S) ** 2 < (18 * S) ** 2) & ~other & (cls > 0)
+    if near.any():
+        cls[disk & (cls == 0)] = np.bincount(cls[near]).argmax()
 cnt = np.stack([boxsum(cls == c, KW) for c in range(9)])
 cls = np.where(confuse, cnt.argmax(0), cls).astype(np.int16)
 cls[swiss & (other | (cls == 5))] = 9

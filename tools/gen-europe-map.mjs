@@ -19,6 +19,111 @@ for (let i = 0; i < W * H; i++) {
   isLine[i] = raw[i] >> 7
 }
 const LINE_COST = 300
+const nb4 = (i) => {
+  const x = i % W
+  return [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < W * (H - 1) ? i + W : -1]
+}
+function components(inside) {
+  const seen = new Uint8Array(W * H)
+  const out = []
+  for (let s0 = 0; s0 < W * H; s0++) {
+    if (seen[s0] || !inside(s0)) continue
+    const comp = []
+    const stack = [s0]
+    seen[s0] = 1
+    while (stack.length) {
+      const i = stack.pop()
+      comp.push(i)
+      for (const j of nb4(i))
+        if (j >= 0 && !seen[j] && inside(j)) {
+          seen[j] = 1
+          stack.push(j)
+        }
+    }
+    out.push(comp)
+  }
+  return out
+}
+
+// 1б. Острови. Берегова лінія еталона товста, тож у растрі дрібні острови (Данія, Егейське море) майже зникають:
+// половина контуру йде морю, а острів, увесь залитий контуром, стає морем цілком. Повертаємо їм суходіл.
+// Ходи це не змінює: суміжність і береги рахуються за cls, а drawCls лише для малюнка (крок 4б).
+const ISLAND_PX = 3000
+const ISLAND_GROW = 3
+const BLOB_R = 2
+const drawCls = cls.slice()
+const anyClass = new Uint8Array(W * H)
+const grownFrom = new Int32Array(W * H).fill(-1)
+{
+  // а) малий острів забирає собі лінію свого берега
+  for (const comp of components((i) => drawCls[i] !== 0)) {
+    if (comp.length >= ISLAND_PX) continue
+    const c = drawCls[comp[0]]
+    let frontier = comp
+    for (let d = 0; d < ISLAND_GROW; d++) {
+      const next = []
+      for (const i of frontier)
+        for (const j of nb4(i))
+          if (j >= 0 && drawCls[j] === 0 && isLine[j]) {
+            drawCls[j] = c
+            grownFrom[j] = grownFrom[i] >= 0 ? grownFrom[i] : i
+            next.push(j)
+          }
+      frontier = next
+    }
+  }
+  // б) товста пляма лінії посеред моря це острів. Тонкі межі морських зон і береги материка після звуження зникають
+  const seaLine = (i) => drawCls[i] === 0 && isLine[i] === 1
+  const core = new Uint8Array(W * H)
+  const R = BLOB_R
+  for (let y = R; y < H - R; y++)
+    for (let x = R; x < W - R; x++) {
+      let ok = true
+      for (let dy = -R; dy <= R && ok; dy++) for (let dx = -R; dx <= R && ok; dx++) ok = seaLine((y + dy) * W + x + dx)
+      if (ok) core[y * W + x] = 1
+    }
+  for (const comp of components((i) => core[i] === 1)) {
+    if (comp.length < 3 || comp.length >= ISLAND_PX) continue
+    // Розширюємо ядро назад до контуру. Пляма, що торкається суходолу, це товстий берег, а не острів
+    const blob = new Set(comp)
+    let frontier = comp
+    let coast = false
+    for (let d = 0; d < R + 2 && !coast; d++) {
+      const next = []
+      for (const i of frontier)
+        for (const j of nb4(i)) {
+          if (j < 0 || blob.has(j)) continue
+          if (drawCls[j] !== 0 && !anyClass[j]) coast = true
+          else if (seaLine(j)) {
+            blob.add(j)
+            next.push(j)
+          }
+        }
+      frontier = next
+    }
+    if (coast) continue
+    // Довга смуга це межа морських зон, а не острів
+    let x0 = W
+    let x1 = 0
+    let y0 = H
+    let y1 = 0
+    for (const i of blob) {
+      const x = i % W
+      const y = (i - x) / W
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x)
+      y0 = Math.min(y0, y)
+      y1 = Math.max(y1, y)
+    }
+    const bw = x1 - x0 + 1
+    const bh = y1 - y0 + 1
+    if (Math.max(bw, bh) > 3 * Math.min(bw, bh)) continue
+    for (const i of blob) {
+      drawCls[i] = 1
+      anyClass[i] = 1
+    }
+  }
+}
 const at = ([x, y]) => [Math.round(x * SCALE), Math.round(y * SCALE)]
 const warn = []
 // Опорні точки, що трохи не влучили в потрібний клас, зсуваємо до найближчого пікселя цього класу
@@ -220,11 +325,17 @@ fixPieces()
 const MAX_ISLAND_GAP = 45
 const MAX_ISLAND = 3000
 const drawLabel = label.slice()
+// Берег, що наріс на острів-провінцію (Зеландія, Сицилія), лишається за нею, а не за найближчим сусідом
+for (let i = 0; i < W * H; i++) {
+  const src = grownFrom[i]
+  if (src >= 0 && !(label[i] >= 0 && label[i] < NL) && label[src] >= 0 && label[src] < NL) drawLabel[i] = label[src]
+}
+const isDrawLand = (i) => drawLabel[i] >= 0 && drawLabel[i] < NL
 const islands = []
 {
   const seen = new Uint8Array(W * H)
   for (let s0 = 0; s0 < W * H; s0++) {
-    if (seen[s0] || cls[s0] === 0 || landLabel[s0] >= 0) continue
+    if (seen[s0] || drawCls[s0] === 0 || isDrawLand(s0)) continue
     const comp = []
     const stack = [s0]
     seen[s0] = 1
@@ -233,12 +344,12 @@ const islands = []
       comp.push(i)
       const x = i % W
       for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < W * (H - 1) ? i + W : -1])
-        if (j >= 0 && !seen[j] && cls[j] !== 0 && landLabel[j] < 0) {
+        if (j >= 0 && !seen[j] && drawCls[j] !== 0 && !isDrawLand(j)) {
           seen[j] = 1
           stack.push(j)
         }
     }
-    if (comp.length <= MAX_ISLAND) islands.push({ comp, cls: cls[s0] })
+    if (comp.length <= MAX_ISLAND) islands.push({ comp, cls: anyClass[s0] ? -1 : drawCls[s0] })
   }
 }
 // Відстань (у пікселях, хвилею) від суходолу провінцій класу `want` (або будь-якого, якщо want < 0)
@@ -283,6 +394,15 @@ function nearestLand(want) {
     if (l < 0) continue
     for (const i of comp) drawLabel[i] = l
     attached.set(l, (attached.get(l) ?? 0) + 1)
+  }
+  // Вода, яку острів оточив з усіх боків (контур еталона без середини), малюється як острів
+  for (const comp of components((i) => !isDrawLand(i))) {
+    if (comp.length >= 300) continue
+    const inSet = new Set(comp)
+    const around = new Set(comp.flatMap(nb4).filter((j) => j >= 0 && !inSet.has(j)).map((j) => drawLabel[j]))
+    if (around.size !== 1 || comp.some((i) => label[i] >= 0 && label[i] < NL)) continue
+    const [l] = around
+    for (const i of comp) drawLabel[i] = l
   }
   console.log('острови:', [...attached].map(([l, n]) => `${seeds[l].id} ${n}`).join(', '))
 }
