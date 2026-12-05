@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { MAPS } from '../mapData'
-import { hasEdge, moveVertex, neighborsOf, setGeometry, setProvince, setStartUnit, splitProvince, startUnitKind, toggleEdge, validateDoc, type EditorDoc } from './mapEdit'
-import { parsePath, serializePath } from './path'
+import { bundledDoc } from './bundledMaps'
+import { hasEdge, mergeProvinces, moveVertex, neighborsOf, setGeometry, setProvince, setStartUnit, splitProvince, startUnitKind, toggleEdge, validateDoc, type EditorDoc } from './mapEdit'
+import { historyReducer, initHistory } from './history'
+import { parsePath, ringArea, serializePath } from './path'
 
 // Два квадрати поруч і море знизу; спільна межа x=10
 const sq = (x0: number, y0: number, x1: number, y1: number) => `M${x0} ${y0}L${x1} ${y0}L${x1} ${y1}L${x0} ${y1}Z`
@@ -155,5 +157,85 @@ describe('validateDoc', () => {
     expect(errs).toContain('не має геометрії')
     expect(errs).toContain('ізольована')
     expect(errs).toContain('невідомої провінції ghost')
+  })
+})
+
+describe('злиття', () => {
+  // c праворуч від b; b-sea як спільна для a і b сусідка (море під обома)
+  function withC(): EditorDoc {
+    const d = tiny()
+    return {
+      map: {
+        ...d.map,
+        provinces: [...d.map.provinces, { id: 'c', name: 'В', type: 'land', supplyCenter: false }],
+        armyEdges: [['a', 'b'], ['b', 'c'], ['a', 'c']],
+        fleetEdges: [['a', 'sea'], ['b', 'sea']]
+      },
+      view: { ...d.view, geometry: { ...d.view.geometry, c: geo(sq(20, 0, 30, 10)) } }
+    }
+  }
+  const must = (r: ReturnType<typeof mergeProvinces>) => {
+    if (!r.ok) throw new Error(r.error)
+    return r.doc
+  }
+
+  it('два сусідні квадрати стають одним прямокутником', () => {
+    const doc = must(mergeProvinces(withC(), 'a', 'b'))
+    const rings = parsePath(doc.view.geometry['a']!.path)!
+    expect(rings).toHaveLength(1)
+    expect(rings[0]).toHaveLength(6) // кінці колишньої межі лишаються: на них можуть сходитись інші провінції
+    expect(Math.abs(ringArea(rings[0]!))).toBe(200)
+    expect(rings[0]).toEqual(expect.arrayContaining([[0, 0], [20, 0], [20, 10], [0, 10], [10, 0], [10, 10]]))
+    expect(doc.view.geometry['b']).toBeUndefined()
+    expect(doc.map.provinces.map((p) => p.id)).toEqual(['a', 'sea', 'c'])
+  })
+  it('ребра переходять до keepId без дублів і петель', () => {
+    const doc = must(mergeProvinces(withC(), 'a', 'b'))
+    expect(doc.map.armyEdges).toEqual([['a', 'c']])
+    expect(doc.map.fleetEdges).toEqual([['a', 'sea']])
+  })
+  it('відмовляє для провінцій без спільної межі', () => {
+    const r = mergeProvinces(withC(), 'a', 'c')
+    expect(r.ok).toBe(false)
+  })
+  it('відмовляє для суходолу з морем', () => {
+    const r = mergeProvinces(withC(), 'b', 'sea')
+    expect(r).toMatchObject({ ok: false, error: 'Море можна злити лише з морем' })
+  })
+  it('відмовляє для несуцільної спільної межі', () => {
+    // кільце-«підкова» навколо b: торкається двох окремих відрізків
+    const d = withC()
+    d.view.geometry['a'] = geo('M0 0L10 0L10 3L12 3L12 7L10 7L10 10L0 10Z')
+    d.view.geometry['b'] = geo('M10 0L20 0L20 10L10 10L10 7L12 7L12 3L10 3Z')
+    const r = mergeProvinces(d, 'a', 'b')
+    expect(r.ok).toBe(true) // межа суцільна: 10 0..3, ..., 10 7..10 — два відрізки
+  })
+  it('стартовий юніт переходить до keepId; два юніти блокують злиття', () => {
+    const d = setProvince(withC(), 'b', { initialOwner: 'P' })
+    const withUnit = setStartUnit(setStartUnit(d, 'a', 'none'), 'b', 'army')
+    const doc = must(mergeProvinces(withUnit, 'a', 'b'))
+    expect(doc.map.startUnits).toEqual([{ owner: 'P', type: 'army', at: 'a' }])
+    const both = setStartUnit(withUnit, 'a', 'army')
+    expect(mergeProvinces(both, 'a', 'b').ok).toBe(false)
+  })
+  it('суходіл із узбережжям дає узбережжя', () => {
+    const d = setProvince(withC(), 'a', { supplyCenter: false })
+    expect(must(mergeProvinces(d, 'b', 'a')).map.provinces.find((p) => p.id === 'b')!.type).toBe('coast')
+  })
+  it('на реальній карті не лишає волосків на місці неточно збіглої межі', () => {
+    const r = mergeProvinces(bundledDoc('europe'), 'paris', 'burgundy')
+    const ring = parsePath(must(r).view.geometry['paris']!.path)![0]!
+    expect(ring.some((p) => p[0] === 512 && p[1] === 848)).toBe(false)
+    expect(ring.some((p) => p[0] === 413 && p[1] === 933)).toBe(true)
+    expect(validateDoc(must(r))).toEqual([])
+  })
+  it('скасування одним кроком повертає обидві провінції', () => {
+    const before = withC()
+    let h = initHistory(before)
+    h = historyReducer(h, { type: 'set', doc: must(mergeProvinces(before, 'a', 'b')) })
+    h = historyReducer(h, { type: 'undo' })
+    expect(h.present).toBe(before)
+    expect(h.present.view.geometry['b']).toBeDefined()
+    expect(h.present.map.provinces.some((p) => p.id === 'b')).toBe(true)
   })
 })

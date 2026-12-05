@@ -7,13 +7,17 @@ interface Props {
   doc: EditorDoc
   id: string
   cutPicks: VertexPick[] | null
+  merging: boolean
+  mergeError: string
+  onStartMerge: () => void
+  onCancelMerge: () => void
   onStartCut: () => void
   onCancelCut: () => void
   onDone: (doc: EditorDoc) => void
 }
 
 /** Режим «Межі»: перетягування вершин на карті та розрізання провінції між двома вершинами */
-export function BordersPanel({ doc, id, cutPicks, onStartCut, onCancelCut, onDone }: Props) {
+export function BordersPanel({ doc, id, cutPicks, merging, mergeError, onStartMerge, onCancelMerge, onStartCut, onCancelCut, onDone }: Props) {
   const [newId, setNewId] = useState('')
   const [newName, setNewName] = useState('')
   const [error, setError] = useState('')
@@ -33,7 +37,19 @@ export function BordersPanel({ doc, id, cutPicks, onStartCut, onCancelCut, onDon
     <section className="card">
       <h3>Межі: {p.name}</h3>
       <p className="hint">Перетягніть білу вершину: спільна межа сусідніх провінцій рухається разом.</p>
-      {!cutPicks && <button onClick={onStartCut}>Розрізати…</button>}
+      {!cutPicks && !merging && (
+        <div className="row">
+          <button onClick={onStartCut}>Розрізати…</button>
+          <button onClick={onStartMerge}>Злити з…</button>
+        </div>
+      )}
+      {merging && (
+        <div className="form-col">
+          <p>Клікніть на карті сусідню провінцію, яку злити в «{p.name}».</p>
+          <button className="ghost" onClick={onCancelMerge}>Скасувати злиття</button>
+        </div>
+      )}
+      {mergeError && <p className="error">{mergeError}</p>}
       {cutPicks && (
         <div className="form-col">
           <p>{ready ? 'Вершини обрано. Вкажіть id та назву нової частини.' : `Оберіть на карті дві вершини розрізу (${cutPicks.length}/2).`}</p>

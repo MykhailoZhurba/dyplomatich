@@ -5,7 +5,7 @@ import { formatMapJson, formatViewJson } from './docIO'
 import { downloadText, openBundle, saveBundle } from './editorFiles'
 import { EditorCanvas, type EditorMode, type VertexPick } from './EditorCanvas'
 import { historyReducer, initHistory, type History, type HistoryAction } from './history'
-import { toggleEdge, type EditorDoc } from './mapEdit'
+import { mergeProvinces, toggleEdge, type EditorDoc } from './mapEdit'
 import { NeighborsPanel } from './NeighborsPanel'
 import { LabelsPanel, PropertiesPanel } from './PropertiesPanel'
 import { ValidationPanel } from './ValidationPanel'
@@ -21,6 +21,8 @@ export function MapEditor() {
   const [mode, setMode] = useState<EditorMode>('props')
   const [selected, setSelected] = useState<string | null>(null)
   const [cutPicks, setCutPicks] = useState<VertexPick[] | null>(null)
+  const [merging, setMerging] = useState(false)
+  const [mergeError, setMergeError] = useState('')
   const [message, setMessage] = useState('')
   const [canvasKey, setCanvasKey] = useState(0)
   const saved = useRef(h.present)
@@ -50,6 +52,7 @@ export function MapEditor() {
     saved.current = next
     setSelected(null)
     setCutPicks(null)
+    setMerging(false)
     setCanvasKey((k) => k + 1)
   }
   const confirmDiscard = () => !dirty || window.confirm('Незбережені зміни буде втрачено. Продовжити?')
@@ -83,6 +86,7 @@ export function MapEditor() {
   const chooseMode = (m: EditorMode) => {
     setMode(m)
     setCutPicks(null)
+    setMerging(false)
   }
   const onClickProvince = (id: string, shift: boolean) => {
     setMessage('')
@@ -92,8 +96,20 @@ export function MapEditor() {
       if (shift && kinds.includes('land')) return setMessage('Флот не заходить на суходіл')
       return set(toggleEdge(doc, shift ? 'fleet' : 'army', selected, id))
     }
+    if (mode === 'borders' && merging && selected && id !== selected) return mergeInto(selected, id)
     setSelected(id)
     setCutPicks(null)
+    setMerging(false)
+    setMergeError('')
+  }
+  const mergeInto = (keepId: string, removeId: string) => {
+    const name = (x: string) => doc.map.provinces.find((p) => p.id === x)?.name ?? x
+    if (!window.confirm(`Злити «${name(removeId)}» у «${name(keepId)}»? Контур об'єднається, «${name(removeId)}» зникне.`)) return
+    const r = mergeProvinces(doc, keepId, removeId)
+    if (!r.ok) return setMergeError(r.error)
+    setMergeError('')
+    setMerging(false)
+    set(r.doc)
   }
   const onPickVertex = (pick: VertexPick) => {
     setCutPicks((c) => {
@@ -131,7 +147,9 @@ export function MapEditor() {
           {selected && mode === 'labels' && <LabelsPanel doc={doc} id={selected} onLive={live} onSettle={settle} />}
           {selected && mode === 'neighbors' && <NeighborsPanel doc={doc} id={selected} />}
           {selected && mode === 'borders' && (
-            <BordersPanel doc={doc} id={selected} cutPicks={cutPicks} onStartCut={() => setCutPicks([])} onCancelCut={() => setCutPicks(null)}
+            <BordersPanel doc={doc} id={selected} cutPicks={cutPicks} merging={merging} mergeError={mergeError}
+              onStartMerge={() => { setMerging(true); setMergeError(''); setCutPicks(null) }} onCancelMerge={() => setMerging(false)}
+              onStartCut={() => { setCutPicks([]); setMerging(false) }} onCancelCut={() => setCutPicks(null)}
               onDone={(d) => { set(d); setCutPicks(null) }} />
           )}
           <ValidationPanel doc={doc} />
