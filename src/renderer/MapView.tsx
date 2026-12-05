@@ -1,5 +1,5 @@
 import type { GameMap, GameState, Order } from '../core'
-import { provOf } from '../core'
+import { provOf, unitLabel } from '../core'
 import type { MapView as View } from './mapData'
 
 const NEUTRAL = '#e9dcb4'
@@ -187,6 +187,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
             onClick={() => onSelectUnit?.(u.id)}>
+            <title>{unitLabel(u)}</title>
             {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
             <g className="token" filter="url(#shadow)">
               {u.type === 'army'

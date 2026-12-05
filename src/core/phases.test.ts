@@ -101,8 +101,8 @@ describe('відступ', () => {
     stateWith([['a1', 'R', 'army', 'p1']], {
       phase: 'retreat',
       retreats: [
-        { unit: { id: 'q1', owner: 'Q', type: 'army', at: 'p2' }, attackFrom: 'p1' },
-        { unit: { id: 'q2', owner: ownerB, type: 'army', at: 'p4' }, attackFrom: 'p5' }
+        { unit: { id: 'q1', owner: 'Q', type: 'army', at: 'p2', name: 'x' }, attackFrom: 'p1' },
+        { unit: { id: 'q2', owner: ownerB, type: 'army', at: 'p4', name: 'x' }, attackFrom: 'p5' }
       ]
     })
   const both = [{ unit: 'q1', to: 'p0' }, { unit: 'q2', to: 'p0' }]

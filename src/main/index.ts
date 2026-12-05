@@ -46,6 +46,10 @@ function registerIpc(win: BrowserWindow): void {
     const m = parseClientMsg({ t: 'form', builds, disbands })
     if (m?.t === 'form') s.form(m.builds, m.disbands)
   })
+  ipcMain.on('net:rename', (_e, unit: unknown, name: unknown) => {
+    const m = parseClientMsg({ t: 'rename', unit, name })
+    if (m?.t === 'rename') s.rename(m.unit, m.name)
+  })
   ipcMain.on('net:ally', (_e, action: unknown, other: unknown) => {
     const m = parseClientMsg({ t: 'ally', action, other })
     if (m?.t === 'ally') s.ally(m.action, m.other)

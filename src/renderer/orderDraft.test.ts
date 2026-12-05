@@ -44,9 +44,9 @@ describe('чернетка наказів', () => {
 
   describe('автоматичний конвой', () => {
     // Армія Q у c41 (узбережжя). Два моря: c40 межує з c41, c43 межує з c40 і з північним берегом c44
-    const army = { id: 'a', owner: 'Q', type: 'army' as const, at: 'c41' }
-    const fleet = { id: 'f', owner: 'Q', type: 'fleet' as const, at: 'c40' }
-    const fleet2 = { id: 'g', owner: 'Q', type: 'fleet' as const, at: 'c43' }
+    const army = { id: 'a', owner: 'Q', type: 'army' as const, at: 'c41', name: 'x' }
+    const fleet = { id: 'f', owner: 'Q', type: 'fleet' as const, at: 'c40', name: 'x' }
+    const fleet2 = { id: 'g', owner: 'Q', type: 'fleet' as const, at: 'c43', name: 'x' }
     const units = [army, fleet, fleet2]
 
     it('без флотів на шляху далекі прибережні провінції не пропонуються', () => {

@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import type { GameMap, Order, Unit } from '../core'
-import { neighborNodes, provOf } from '../core'
+import { MAX_UNIT_NAME, neighborNodes, provOf, unitLabel } from '../core'
 import { convoyChain, convoyDestinations, moveOptions, supportTargets } from './orderDraft'
 
 interface Props {
@@ -10,12 +11,36 @@ interface Props {
   onChange: (order: Order) => void
   /** Усі чернетки наказів: зайняті флоти не беруть участі в авто-конвої */
   drafts?: Record<string, Order>
+  /** Є лише там, де гравець може перейменувати цей юніт */
+  onRename?: (name: string) => void
 }
 
-const label = (u: Unit) => `${u.type === 'army' ? 'А' : 'Ф'} ${u.id} (${u.owner}, ${u.at})`
+const label = (u: Unit) => `${unitLabel(u)} (${u.owner}, ${u.at})`
+
+/** Назва юніта з вбудованим перейменуванням: Enter зберігає, Esc скасовує */
+function UnitTitle({ unit, onRename }: { unit: Unit; onRename?: (name: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  if (draft === null)
+    return (
+      <>
+        {label(unit)}
+        {onRename && <button className="small" type="button" onClick={() => setDraft(unit.name ?? '')}>Перейменувати</button>}
+      </>
+    )
+  return (
+    <input autoFocus value={draft} maxLength={MAX_UNIT_NAME} placeholder="Порожнє: типова назва"
+      onChange={(e) => setDraft(e.target.value)} onBlur={() => setDraft(null)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          onRename?.(draft)
+          setDraft(null)
+        } else if (e.key === 'Escape') setDraft(null)
+      }} />
+  )
+}
 
 /** Панель наказу вибраного юніта */
-export function OrderPanel({ map, units, unit, order, onChange, drafts }: Props) {
+export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename }: Props) {
   const others = units.filter((u) => u.id !== unit.id)
   const type = order?.type ?? 'hold'
   const first = (xs: string[]) => xs[0] ?? ''
@@ -35,14 +60,14 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts }: Props)
   const name = (id: string) => map.provinces[provOf(id)]?.name ?? id
   return (
     <fieldset>
-      <legend>{label(unit)}</legend>
+      <legend><UnitTitle key={unit.id} unit={unit} onRename={onRename} /></legend>
       <label>Наказ: {pick(type, (['hold', 'move', 'relocate', 'supportMove', 'supportHold', ...(type === 'convoy' ? ['convoy'] : [])] as Order['type'][]),
         (t) => ({ hold: 'Стоїть', move: 'Мув', relocate: 'Переміщення', supportMove: 'Сапмув', supportHold: 'Сапхолд', convoy: 'Конвой' })[t], set)}</label>
       {order?.type === 'move' && (
         <>
           <label> Куди: {pick(order.to, moveOptions(map, unit, units, drafts), name, (to) => onChange({ ...order, to }))}</label>
           {unit.type === 'army' && !(map.armyAdj[unit.at] ?? []).includes(provOf(order.to)) && (
-            <p className="hint">Конвой автоматично: {convoyChain(map, unit, provOf(order.to), units, drafts)?.map((f) => f.id).join(' → ') ?? 'шляху немає'}</p>
+            <p className="hint">Конвой автоматично: {convoyChain(map, unit, provOf(order.to), units, drafts)?.map(unitLabel).join(' → ') ?? 'шляху немає'}</p>
           )}
         </>
       )}

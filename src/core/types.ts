@@ -37,6 +37,8 @@ export interface Unit {
   owner: PowerId
   type: UnitType
   at: Node
+  /** Ім'я юніта (гравець може змінити). У старих станах може бракувати */
+  name: string
 }
 
 export type Order =

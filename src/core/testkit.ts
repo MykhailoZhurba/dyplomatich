@@ -52,7 +52,7 @@ export type U = [string, string, UnitType, Node]
 
 export function stateWith(units: U[], patch: Partial<GameState> = {}): GameState {
   const base = createGame(testMap)
-  const list: Unit[] = units.map(([id, owner, type, at]) => ({ id, owner, type, at }))
+  const list: Unit[] = units.map(([id, owner, type, at]) => ({ id, owner, type, at, name: id }))
   return { ...base, units: list, ...patch }
 }
 
