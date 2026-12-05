@@ -1,10 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { createBot, type BotLevel } from '../bot'
+import { createBot, createRng, phraseFor, type BotLevel, type Lang, type Trigger } from '../bot'
 import type { Build, GameMap, GameState, MoveResult, Order, PowerId, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
   buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, renameUnit, visibleAlliances
 } from '../core'
+import { MAPS } from '../shared/maps'
 import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
@@ -20,6 +21,8 @@ const FAIL_WINDOW_MS = 60_000
 const CHAT_LOG_CAP = 500
 const CHAT_BURST = 5
 const CHAT_WINDOW_MS = 5000
+/** Скільки повідомлень бот пише в чат за один розрахунок, щоб не засмічувати розмову */
+const BOT_TALK_CAP = 3
 
 interface Player {
   id: string
@@ -42,6 +45,8 @@ export interface HostOptions {
   password: string
   victoryMode?: VictoryMode
   maxPlayers?: number
+  /** Мова основних фраз ботів у чаті (мова інтерфейсу хоста) */
+  lang?: Lang
   rng?: () => number
   /** Годинник хоста (для часу повідомлень і захисту від флуду), у тестах підміняється */
   now?: () => number
@@ -70,6 +75,9 @@ export class GameHost {
   private chatTimes = new Map<string, number[]>()
   /** Держави, за які грає бот: накази він здає сам, щойно фаза цього потребує */
   private bots = new Map<PowerId, BotLevel>()
+  private botTalk = new Map<PowerId, number>()
+  /** Хід, у якому бот уже пропонував союз: не частіше одного разу за хід */
+  private proposedTurn = new Map<PowerId, number>()
   lastResult: MoveResult | null = null
 
   constructor(private opts: HostOptions) {
@@ -152,6 +160,10 @@ export class GameHost {
     }
     this.chatTimes.set(p.id, [...recent, now])
     const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: msg.text }
+    this.deliver(m)
+  }
+
+  private deliver(m: ChatMessage): void {
     this.chatLog = [...this.chatLog, m].slice(-CHAT_LOG_CAP)
     for (const x of this.players.values()) if (this.canSee(x.power, m)) x.conn?.send({ t: 'chat', messages: [m] })
   }
@@ -230,6 +242,7 @@ export class GameHost {
         else if (msg.action === 'decline') this.state = declineAlliance(s, me, other)
         else if (msg.action === 'break') this.state = breakAlliance(s, me, other)
         else this.state = announceAlliance(s, me, other)
+        this.botReactsToAlly(me, other, msg.action)
         return
       }
     }
@@ -304,9 +317,11 @@ export class GameHost {
     const s = this.state
     const rng = this.opts.rng
     if (s.winners.length) return
+    this.botTalk.clear()
+    let betrayals: [PowerId, PowerId][] = []
     if (s.phase === 'move') {
       const orders = [...this.sub.orders.values()].flat()
-      const betrayals = [...this.sub.betray].flatMap(([from, others]) =>
+      betrayals = [...this.sub.betray].flatMap(([from, others]) =>
         others.filter((to) => areAllied(s, from, to)).map((to): [PowerId, PowerId] => [from, to])
       )
       // у журнал потрапляють лише оголошені союзи, таємні зради не викриваються
@@ -328,6 +343,7 @@ export class GameHost {
       this.state = applyFormPhase(map, s, { builds: forms.flatMap((f) => f.builds), disbands: forms.flatMap((f) => f.disbands) }, rng)
       this.note(this.state.winners.length ? `Перемога: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
     }
+    this.botsReactToResult(s, betrayals)
     this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
   }
 
@@ -376,15 +392,83 @@ export class GameHost {
     }
   }
 
+  private nextSeed(): number {
+    return Math.floor((this.opts.rng ?? Math.random)() * 4294967296)
+  }
+
+  private powerLabel(power: PowerId): string {
+    const look = MAPS[this.opts.mapId ?? '']?.view.powers[power]
+    return (this.opts.lang === 'en' ? look?.nameEn : undefined) ?? look?.name ?? power
+  }
+
+  /** Бот пише в чат готову фразу-реакцію: приватно людині чи всім. Боту боту не пишемо */
+  private say(from: PowerId, to: PowerId | typeof CHAT_ALL, trigger: Trigger, other?: PowerId): void {
+    if (to !== CHAT_ALL && ![...this.players.values()].some((p) => p.power === to)) return
+    const n = this.botTalk.get(from) ?? 0
+    if (n >= BOT_TALK_CAP) return
+    this.botTalk.set(from, n + 1)
+    const text = phraseFor(trigger, from, this.opts.lang ?? 'uk', createRng(this.nextSeed()), other ? this.powerLabel(other) : '')
+    this.deliver({ id: ++this.chatSeq, from, to, at: this.now(), text })
+  }
+
+  /** Боти відповідають на пропозиції союзу й самі пропонують сусідам (не частіше одного разу за хід) */
+  private botsDiplomacy(): void {
+    if (!this.started || this.state.winners.length) return
+    for (const [power, level] of this.bots) {
+      if (this.state.eliminated.includes(power)) continue
+      const actions = createBot(level).diplomacy({ map: this.opts.map, power, state: this.stateFor(power), seed: this.nextSeed() })
+      for (const a of actions) {
+        try {
+          if (a.action === 'accept') {
+            this.state = acceptAlliance(this.state, power, a.other)
+            this.say(power, a.other, 'allyAccepted', a.other)
+          } else if (a.action === 'decline') {
+            this.state = declineAlliance(this.state, power, a.other)
+            this.say(power, a.other, 'allyDeclined', a.other)
+          } else if (this.proposedTurn.get(power) !== this.state.turn) {
+            this.state = proposeAlliance(this.state, power, a.other)
+            this.proposedTurn.set(power, this.state.turn)
+          }
+        } catch {
+          // пропозиція вже втратила сенс (союз є, держава вибула): бот просто пропускає її
+        }
+      }
+    }
+  }
+
+  /** Людина відповіла на пропозицію бота або розірвала союз із ним */
+  private botReactsToAlly(me: PowerId, other: PowerId, action: Extract<ClientMsg, { t: 'ally' }>['action']): void {
+    if (!this.bots.has(other)) return
+    if (action === 'accept') this.say(other, me, 'allyAccepted', me)
+    else if (action === 'decline') this.say(other, me, 'allyDeclined', me)
+    else if (action === 'break') this.say(other, me, 'allyBroken', me)
+  }
+
+  /** Після розрахунку боти реагують: зрада, вибитий юніт, втрачені й захоплені центри, вибування, кінець гри */
+  private botsReactToResult(prev: GameState, betrayals: [PowerId, PowerId][]): void {
+    const next = this.state
+    for (const [from, to] of betrayals) if (this.bots.has(to)) this.say(to, from, 'betrayed', from)
+    for (const r of next.retreats) if (this.bots.has(r.unit.owner)) this.say(r.unit.owner, CHAT_ALL, 'unitDislodged')
+    for (const [id, now] of Object.entries(next.owners)) {
+      const before = prev.owners[id]
+      if (before === now || !this.opts.map.provinces[id]?.supplyCenter) continue
+      if (before && now && this.bots.has(before)) this.say(before, now, 'centreLost', now)
+      if (before && now && this.bots.has(now)) this.say(now, before, 'centreTaken', before)
+    }
+    for (const p of next.eliminated) if (!prev.eliminated.includes(p) && this.bots.has(p)) this.say(p, CHAT_ALL, 'eliminated')
+    if (next.winners.length && !prev.winners.length) for (const p of this.bots.keys()) this.say(p, CHAT_ALL, next.winners.includes(p) ? 'win' : 'lose')
+  }
+
   /** Боти здають накази тим самим шляхом, що й гравці: лише для своїх юнітів і лише в потрібній фазі */
   private botsAct(): void {
+    this.botsDiplomacy()
     const { phase } = this.state
     if (this.state.winners.length || (phase !== 'move' && phase !== 'retreat' && phase !== 'form')) return
     const done = this.submittedPowers()
     const need = this.required()
     for (const [power, level] of this.bots) {
       if (done.includes(power) || !need.includes(power)) continue
-      const seed = Math.floor((this.opts.rng ?? Math.random)() * 4294967296)
+      const seed = this.nextSeed()
       const out = createBot(level).decide({ map: this.opts.map, power, state: this.stateFor(power), seed })
       if (out.phase === 'move') {
         const own = new Set(this.state.units.filter((u) => u.owner === power).map((u) => u.id))

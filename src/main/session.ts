@@ -81,14 +81,14 @@ export class NetSession {
     })
   }
 
-  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string }): Promise<Result<HostInfo>> {
+  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en' }): Promise<Result<HostInfo>> {
     await this.leave()
     const password = o.password || randomBytes(4).toString('hex')
     const port = o.port ?? DEFAULT_PORT
-    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID)
+    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID, o.lang)
     try {
       const mapId = isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID
-      this.host = new GameHost({ map: this.map ?? MAPS[mapId]!.map, mapId, password })
+      this.host = new GameHost({ map: this.map ?? MAPS[mapId]!.map, mapId, password, lang: o.lang })
       this.srv = await listen(this.host, port)
       const up = await this.open(this.srv.port)
       this.release = up.release
@@ -113,10 +113,10 @@ export class NetSession {
   }
 
   /** Гра через реле: ні UPnP, ні проброс портів не потрібні, хост і гравці лише підключаються назовні */
-  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string): Promise<Result<HostInfo>> {
+  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, lang?: 'uk' | 'en'): Promise<Result<HostInfo>> {
     if (!isRelayUrl(relayUrl)) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
     try {
-      this.host = new GameHost({ map: this.map ?? MAPS[mapId]!.map, mapId, password })
+      this.host = new GameHost({ map: this.map ?? MAPS[mapId]!.map, mapId, password, lang })
       const room = randomBytes(9).toString('base64url')
       this.relay = await connectRelay(this.host, relayUrl, room, randomBytes(24).toString('base64url'))
       const invite = { host: '', port: 0, password, relay: { url: relayUrl, room } }

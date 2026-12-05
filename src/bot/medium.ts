@@ -1,6 +1,7 @@
 import type { Build, Order, ProvinceId, RetreatChoice, Unit } from '../core'
 import { areFriends, buildSlots, formStatus, neighborNodes, neighborProvinces, provOf, retreatOptions, validateOrder } from '../core'
 import { fleetNode, targetScs } from './common'
+import { decideAllyActions, decideBetrayals, MEDIUM_STYLE } from './diplomacy'
 import { distanceToProvinces } from './graph'
 import { createRng, shuffle, type Rng } from './rng'
 import type { Bot, BotInput, BotOutput } from './types'
@@ -160,12 +161,13 @@ function formChoices(ctx: Ctx, rng: Rng): { builds: Build[]; disbands: string[] 
 
 /** Рівень «Середній»: цінує ЦС, обходить загрози, підтримує атаки на зайняті провінції й прикриває свої ЦС */
 export const mediumBot: Bot = {
+  diplomacy: (input) => decideAllyActions(input, MEDIUM_STYLE, createRng(input.seed)),
   decide(input: BotInput): BotOutput {
     const rng = createRng(input.seed)
     const ctx = context(input)
     switch (input.state.phase) {
       case 'move':
-        return { phase: 'move', orders: moveOrders(ctx, rng), betray: [] }
+        return { phase: 'move', orders: moveOrders(ctx, rng), betray: decideBetrayals(input, MEDIUM_STYLE) }
       case 'retreat':
         return { phase: 'retreat', choices: retreatChoices(ctx, rng) }
       case 'form':
