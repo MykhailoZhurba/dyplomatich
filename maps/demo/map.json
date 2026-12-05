@@ -8,6 +8,7 @@
     {
       "id": "c04",
       "name": "Прова c04",
+      "nameEn": "Prov c04",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "P"
@@ -15,6 +16,7 @@
     {
       "id": "c14",
       "name": "Прова c14",
+      "nameEn": "Prov c14",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "P"
@@ -22,12 +24,14 @@
     {
       "id": "c24",
       "name": "Прова c24",
+      "nameEn": "Prov c24",
       "type": "coast",
       "supplyCenter": true
     },
     {
       "id": "c34",
       "name": "Прова c34",
+      "nameEn": "Prov c34",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -35,6 +39,7 @@
     {
       "id": "c44",
       "name": "Прова c44",
+      "nameEn": "Prov c44",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -42,6 +47,7 @@
     {
       "id": "c54",
       "name": "Прова c54",
+      "nameEn": "Prov c54",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -49,6 +55,7 @@
     {
       "id": "c64",
       "name": "Прова c64",
+      "nameEn": "Prov c64",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -56,90 +63,105 @@
     {
       "id": "c03",
       "name": "Море 8",
+      "nameEn": "Sea 8",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c13",
       "name": "Море 9",
+      "nameEn": "Sea 9",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c23",
       "name": "Море 10",
+      "nameEn": "Sea 10",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c33",
       "name": "Море 11",
+      "nameEn": "Sea 11",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c43",
       "name": "Море 12",
+      "nameEn": "Sea 12",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c53",
       "name": "Море 13",
+      "nameEn": "Sea 13",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c63",
       "name": "Море 14",
+      "nameEn": "Sea 14",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c00",
       "name": "Море 1",
+      "nameEn": "Sea 1",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c10",
       "name": "Море 2",
+      "nameEn": "Sea 2",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c20",
       "name": "Море 3",
+      "nameEn": "Sea 3",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c30",
       "name": "Море 4",
+      "nameEn": "Sea 4",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c40",
       "name": "Море 5",
+      "nameEn": "Sea 5",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c50",
       "name": "Море 6",
+      "nameEn": "Sea 6",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c60",
       "name": "Море 7",
+      "nameEn": "Sea 7",
       "type": "water",
       "supplyCenter": false
     },
     {
       "id": "c01",
       "name": "Прова c01",
+      "nameEn": "Prov c01",
       "type": "coast",
       "supplyCenter": true,
       "initialOwner": "P"
@@ -147,6 +169,7 @@
     {
       "id": "c11",
       "name": "Прова c11",
+      "nameEn": "Prov c11",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "P"
@@ -154,12 +177,14 @@
     {
       "id": "c21",
       "name": "Прова c21",
+      "nameEn": "Prov c21",
       "type": "coast",
       "supplyCenter": true
     },
     {
       "id": "c31",
       "name": "Прова c31",
+      "nameEn": "Prov c31",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -167,6 +192,7 @@
     {
       "id": "c41",
       "name": "Прова c41",
+      "nameEn": "Prov c41",
       "type": "coast",
       "supplyCenter": true,
       "initialOwner": "Q"
@@ -174,6 +200,7 @@
     {
       "id": "c51",
       "name": "Прова c51",
+      "nameEn": "Prov c51",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -181,6 +208,7 @@
     {
       "id": "c61",
       "name": "Прова c61",
+      "nameEn": "Prov c61",
       "type": "coast",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -188,6 +216,7 @@
     {
       "id": "c02",
       "name": "Прова c02",
+      "nameEn": "Prov c02",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "P"
@@ -195,6 +224,7 @@
     {
       "id": "c12",
       "name": "Прова c12",
+      "nameEn": "Prov c12",
       "type": "land",
       "supplyCenter": true,
       "initialOwner": "P"
@@ -202,12 +232,14 @@
     {
       "id": "c22",
       "name": "Прова c22",
+      "nameEn": "Prov c22",
       "type": "land",
       "supplyCenter": false
     },
     {
       "id": "c32",
       "name": "Прова c32",
+      "nameEn": "Prov c32",
       "type": "land",
       "supplyCenter": true,
       "initialOwner": "Q"
@@ -215,6 +247,7 @@
     {
       "id": "c42",
       "name": "Прова c42",
+      "nameEn": "Prov c42",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -222,6 +255,7 @@
     {
       "id": "c52",
       "name": "Прова c52",
+      "nameEn": "Prov c52",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -229,6 +263,7 @@
     {
       "id": "c62",
       "name": "Прова c62",
+      "nameEn": "Prov c62",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -236,12 +271,14 @@
     {
       "id": "c05",
       "name": "Прова c05",
+      "nameEn": "Prov c05",
       "type": "land",
       "supplyCenter": true
     },
     {
       "id": "c15",
       "name": "Прова c15",
+      "nameEn": "Prov c15",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "P"
@@ -249,12 +286,14 @@
     {
       "id": "c25",
       "name": "Прова c25",
+      "nameEn": "Prov c25",
       "type": "land",
       "supplyCenter": true
     },
     {
       "id": "c35",
       "name": "Прова c35",
+      "nameEn": "Prov c35",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -262,6 +301,7 @@
     {
       "id": "c45",
       "name": "Прова c45",
+      "nameEn": "Prov c45",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -269,6 +309,7 @@
     {
       "id": "c55",
       "name": "Прова c55",
+      "nameEn": "Prov c55",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -276,12 +317,14 @@
     {
       "id": "c65",
       "name": "Прова c65",
+      "nameEn": "Prov c65",
       "type": "land",
       "supplyCenter": true
     },
     {
       "id": "c06",
       "name": "Прова c06",
+      "nameEn": "Prov c06",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "P"
@@ -289,6 +332,7 @@
     {
       "id": "c16",
       "name": "Прова c16",
+      "nameEn": "Prov c16",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "P"
@@ -296,12 +340,14 @@
     {
       "id": "c26",
       "name": "Прова c26",
+      "nameEn": "Prov c26",
       "type": "land",
       "supplyCenter": true
     },
     {
       "id": "c36",
       "name": "Прова c36",
+      "nameEn": "Prov c36",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -309,6 +355,7 @@
     {
       "id": "c46",
       "name": "Прова c46",
+      "nameEn": "Prov c46",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -316,6 +363,7 @@
     {
       "id": "c56",
       "name": "Прова c56",
+      "nameEn": "Prov c56",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"
@@ -323,6 +371,7 @@
     {
       "id": "c66",
       "name": "Прова c66",
+      "nameEn": "Prov c66",
       "type": "land",
       "supplyCenter": false,
       "initialOwner": "Q"

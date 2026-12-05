@@ -1,0 +1,87 @@
+import { useSyncExternalStore } from 'react'
+import { en } from './en'
+import { translateMessage } from './messages'
+import { uk, type Key } from './uk'
+import { parseDefaultUnitName } from '../../core/unitNames'
+
+export type Lang = 'uk' | 'en'
+export type { Key }
+export const LANGS: readonly Lang[] = ['uk', 'en']
+const STORAGE_KEY = 'lang'
+
+const DICTS: Record<Lang, Record<Key, string>> = { uk, en }
+
+const readStored = (): Lang => {
+  try {
+    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY)
+    return v === 'en' ? 'en' : 'uk'
+  } catch {
+    return 'uk'
+  }
+}
+
+let current: Lang = readStored()
+const listeners = new Set<() => void>()
+
+export const getLang = (): Lang => current
+
+export function setLang(lang: Lang): void {
+  if (lang === current) return
+  current = lang
+  try {
+    localStorage.setItem(STORAGE_KEY, lang)
+  } catch {
+    // сховище недоступне: мова діє лише до закриття
+  }
+  if (typeof document !== 'undefined') document.documentElement.lang = lang
+  listeners.forEach((l) => l())
+}
+
+/** Підписка на зміну мови: компонент перемальовується одразу, без перезапуску */
+export function useLang(): Lang {
+  return useSyncExternalStore((cb) => {
+    listeners.add(cb)
+    return () => listeners.delete(cb)
+  }, getLang, () => 'uk' as Lang)
+}
+
+/** Переклад за ключем; `{name}` у рядку замінюється значенням із params */
+export function t(key: Key, params?: Record<string, string | number>): string {
+  const text = DICTS[current][key] ?? DICTS.uk[key]
+  return params ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m)) : text
+}
+
+/** Назва вбудованої карти за id */
+export const mapTitle = (id: string): string => DICTS[current][`map.${id}` as Key] ?? id
+
+/** Назва провінції в поточній мові; без англійської назви лишається українська */
+export const provinceName = (p: { name: string; nameEn?: string }): string => (current === 'en' && p.nameEn) || p.name
+
+/** Назва держави з view.json: `look` може бути відсутній (невідома держава) */
+export const powerName = (look: { name: string; nameEn?: string } | undefined, id: string): string =>
+  look ? (current === 'en' && look.nameEn) || look.name : id
+
+/** Підпис провінції на карті: англійська назва інакше за довжиною, тож шрифт і ширину тексту підганяємо під українську рамку */
+export function fitLabel(p: { name: string; nameEn?: string }, fs: number, tl: number | undefined): { text: string; fs: number; tl: number | undefined } {
+  const text = provinceName(p).toUpperCase()
+  if (text.length === p.name.length || tl === undefined) return { text, fs, tl }
+  const ratio = text.length / p.name.length
+  return ratio > 1 ? { text, fs: Math.round((fs / ratio) * 10) / 10, tl } : { text, fs, tl: Math.round(tl * ratio) }
+}
+
+const ordinalEn = (n: number): string => {
+  const mod100 = n % 100
+  const suffix = mod100 >= 11 && mod100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'
+  return `${n}${suffix}`
+}
+
+/** Ім'я юніта для показу: типове українське ім'я в англійському режимі стає «1st Army», власні імена лишаються як є */
+export function unitName(u: { name?: string; type: 'army' | 'fleet'; id: string }): string {
+  if (!u.name) return `${t(u.type === 'army' ? 'unit.army' : 'unit.fleet')} ${u.id}`
+  if (current !== 'en') return u.name
+  const d = parseDefaultUnitName(u.name)
+  return d ? `${ordinalEn(d.n)} ${t(d.type === 'army' ? 'unit.army' : 'unit.fleet')}` : u.name
+}
+
+/** Повідомлення рушія й хоста приходять українською: в англійському режимі підставляємо переклад, якщо він відомий */
+export const tr = (text: string): string => (current === 'en' ? translateMessage(text) : text)

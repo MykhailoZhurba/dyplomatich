@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { BordersPanel } from './BordersPanel'
 import { bundledDoc, bundledMapTitles } from './bundledMaps'
 import { formatMapJson, formatViewJson } from './docIO'
+import { provinceName, t, tr, useLang } from '../i18n'
 import { downloadText, openBundle, saveBundle } from './editorFiles'
 import { EditorCanvas, type EditorMode, type VertexPick } from './EditorCanvas'
 import { historyReducer, initHistory, type History, type HistoryAction } from './history'
@@ -10,12 +11,13 @@ import { NeighborsPanel } from './NeighborsPanel'
 import { LabelsPanel, PropertiesPanel } from './PropertiesPanel'
 import { ValidationPanel } from './ValidationPanel'
 
-const MODES: [EditorMode, string][] = [['props', 'Властивості'], ['labels', 'Підписи'], ['neighbors', 'Сусіди'], ['borders', 'Межі']]
+const MODES: EditorMode[] = ['props', 'labels', 'neighbors', 'borders']
 const START_MAP = 'europe'
 const reducer = (h: History<EditorDoc>, a: HistoryAction<EditorDoc>) => historyReducer(h, a)
 
 /** Редактор карти: правки зберігаються в пам'яті, у файл потрапляють через «Зберегти як…» */
 export function MapEditor() {
+  useLang()
   const [h, dispatch] = useReducer(reducer, START_MAP, (id) => initHistory(bundledDoc(id)))
   const [mapId, setMapId] = useState(START_MAP)
   const [mode, setMode] = useState<EditorMode>('props')
@@ -55,7 +57,7 @@ export function MapEditor() {
     setMerging(false)
     setCanvasKey((k) => k + 1)
   }
-  const confirmDiscard = () => !dirty || window.confirm('Незбережені зміни буде втрачено. Продовжити?')
+  const confirmDiscard = () => !dirty || window.confirm(t('ed.discard'))
 
   const changeMap = (id: string) => {
     if (!confirmDiscard()) return
@@ -65,17 +67,17 @@ export function MapEditor() {
   }
   const open = async () => {
     const r = await openBundle()
-    if (!r.ok) return setMessage(`Не вдалося відкрити: ${r.error}`)
+    if (!r.ok) return setMessage(t('ed.openFail', { error: tr(r.error) }))
     if (!r.doc || !confirmDiscard()) return
     replaceDoc(r.doc)
-    setMessage('Файл відкрито')
+    setMessage(t('ed.opened'))
   }
   const save = async () => {
     const r = await saveBundle(doc)
-    if (!r.ok) return setMessage(`Не вдалося зберегти: ${r.error}`)
+    if (!r.ok) return setMessage(t('ed.saveFail', { error: tr(r.error) }))
     if (r.saved) {
       saved.current = doc
-      setMessage('Збережено')
+      setMessage(t('ed.saved'))
     }
   }
   const exportRepo = () => {
@@ -92,8 +94,8 @@ export function MapEditor() {
     setMessage('')
     if (mode === 'neighbors' && selected && id !== selected) {
       const kinds = [selected, id].map((x) => doc.map.provinces.find((p) => p.id === x)?.type)
-      if (!shift && kinds.includes('water')) return setMessage('Армія не ходить морем: для моря використовуйте Shift+клік (флот)')
-      if (shift && kinds.includes('land')) return setMessage('Флот не заходить на суходіл')
+      if (!shift && kinds.includes('water')) return setMessage(t('ed.armyNoSea'))
+      if (shift && kinds.includes('land')) return setMessage(t('ed.fleetNoLand'))
       return set(toggleEdge(doc, shift ? 'fleet' : 'army', selected, id))
     }
     if (mode === 'borders' && merging && selected && id !== selected) return mergeInto(selected, id)
@@ -103,8 +105,8 @@ export function MapEditor() {
     setMergeError('')
   }
   const mergeInto = (keepId: string, removeId: string) => {
-    const name = (x: string) => doc.map.provinces.find((p) => p.id === x)?.name ?? x
-    if (!window.confirm(`Злити «${name(removeId)}» у «${name(keepId)}»? Контур об'єднається, «${name(removeId)}» зникне.`)) return
+    const name = (x: string) => { const f = doc.map.provinces.find((p) => p.id === x); return f ? provinceName(f) : x }
+    if (!window.confirm(t('ed.mergeConfirm', { from: name(removeId), to: name(keepId) }))) return
     const r = mergeProvinces(doc, keepId, removeId)
     if (!r.ok) return setMergeError(r.error)
     setMergeError('')
@@ -121,20 +123,20 @@ export function MapEditor() {
   return (
     <div className="editor">
       <div className="editor-bar">
-        <label>Карта <select value={mapId} onChange={(e) => changeMap(e.target.value)}>
+        <label>{t('ed.map')} <select value={mapId} onChange={(e) => changeMap(e.target.value)}>
           {bundledMapTitles().map(([id, t]) => <option key={id} value={id}>{t}</option>)}
         </select></label>
-        <button onClick={() => void open()}>Відкрити файл…</button>
-        <button onClick={() => void save()}>Зберегти як…</button>
-        <button onClick={exportRepo}>Експорт для репозиторію</button>
+        <button onClick={() => void open()}>{t('ed.open')}</button>
+        <button onClick={() => void save()}>{t('ed.saveAs')}</button>
+        <button onClick={exportRepo}>{t('ed.export')}</button>
         <span className="sep" />
-        <div className="seg" role="tablist" aria-label="Режим">
-          {MODES.map(([m, t]) => <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''} onClick={() => chooseMode(m)}>{t}</button>)}
+        <div className="seg" role="tablist" aria-label={t('ed.mode')}>
+          {MODES.map((m) => <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''} onClick={() => chooseMode(m)}>{t(`ed.mode.${m}`)}</button>)}
         </div>
         <span className="sep" />
-        <button disabled={h.past.length === 0} title="Ctrl+Z" onClick={() => dispatch({ type: 'undo' })}>↶ Назад</button>
-        <button disabled={h.future.length === 0} title="Ctrl+Y" onClick={() => dispatch({ type: 'redo' })}>↷ Вперед</button>
-        <span className="muted">{dirty ? 'є незбережені зміни' : ''}{message ? ` ${message}` : ''}</span>
+        <button disabled={h.past.length === 0} title="Ctrl+Z" onClick={() => dispatch({ type: 'undo' })}>↶ {t('ed.undo')}</button>
+        <button disabled={h.future.length === 0} title="Ctrl+Y" onClick={() => dispatch({ type: 'redo' })}>↷ {t('ed.redo')}</button>
+        <span className="muted">{dirty ? t('ed.dirty') : ''}{message ? ` ${message}` : ''}</span>
       </div>
       <div className="game">
         <div className="board">
@@ -142,7 +144,7 @@ export function MapEditor() {
             onClickProvince={onClickProvince} onPickVertex={onPickVertex} onLive={live} onSettle={settle} />
         </div>
         <aside className="sidebar">
-          {!selected && <section className="card"><p>Оберіть провінцію кліком по карті. Колесо миші — масштаб, перетягування порожнього місця — зсув.</p></section>}
+          {!selected && <section className="card"><p>{t('ed.selectHint')}</p></section>}
           {selected && mode === 'props' && <PropertiesPanel doc={doc} id={selected} onLive={live} onSet={set} onSettle={settle} />}
           {selected && mode === 'labels' && <LabelsPanel doc={doc} id={selected} onLive={live} onSettle={settle} />}
           {selected && mode === 'neighbors' && <NeighborsPanel doc={doc} id={selected} />}

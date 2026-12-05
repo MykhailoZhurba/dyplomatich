@@ -1,4 +1,5 @@
 import type { MapDef } from '../../core'
+import { provinceName, t, tr } from '../i18n'
 import { provOf, buildMap, validateMap } from '../../core'
 import type { MapView, ProvinceGeometry } from '../mapData'
 import { centroid, parsePath, ringArea, samePt, serializePath, type Pt, type Ring } from './path'
@@ -11,7 +12,7 @@ export interface EditorDoc {
 
 export type EdgeKind = 'army' | 'fleet'
 export type StartUnitKind = 'none' | 'army' | 'fleet'
-export type ProvincePatch = Partial<Pick<MapDef['provinces'][number], 'name' | 'type' | 'supplyCenter' | 'initialOwner'>>
+export type ProvincePatch = Partial<Pick<MapDef['provinces'][number], 'name' | 'nameEn' | 'type' | 'supplyCenter' | 'initialOwner'>>
 export type EditResult = { ok: true; doc: EditorDoc } | { ok: false; error: string }
 
 const edgesOf = (doc: EditorDoc, kind: EdgeKind) => (kind === 'army' ? doc.map.armyEdges : doc.map.fleetEdges)
@@ -26,6 +27,7 @@ export function setProvince(doc: EditorDoc, id: string, patch: ProvincePatch): E
     const next = { ...p, ...patch }
     if (next.type === 'water') next.supplyCenter = false
     if (next.initialOwner === undefined || next.type === 'water') delete next.initialOwner
+    if (!next.nameEn) delete next.nameEn
     return next
   })
   const water = provinces.find((p) => p.id === id)?.type === 'water'
@@ -131,17 +133,17 @@ function geometryFor(base: ProvinceGeometry, ring: Ring): ProvinceGeometry {
  * Розрізає провінцію прямою між двома вершинами її контуру (i < j) на дві.
  * Більша половина лишає id, друга стає новою провінцією того ж типу без ЦС.
  */
-export function splitProvince(doc: EditorDoc, id: string, ringIdx: number, i: number, j: number, newId: string, newName: string): EditResult {
+export function splitProvince(doc: EditorDoc, id: string, ringIdx: number, i: number, j: number, newId: string, newName: string, newNameEn = ''): EditResult {
   const prov = doc.map.provinces.find((p) => p.id === id)
   const g = doc.view.geometry[id]
   const rings = g ? parsePath(g.path) : null
   const ring = rings?.[ringIdx]
-  if (!prov || !g || !rings || !ring) return { ok: false, error: 'У провінції немає геометрії' }
-  if (!/^[a-z0-9_]+$/.test(newId)) return { ok: false, error: 'Id: лише малі латинські літери, цифри й _' }
-  if (doc.map.provinces.some((p) => p.id === newId) || newId in doc.view.geometry) return { ok: false, error: `Id «${newId}» уже зайнято` }
-  if (!newName.trim()) return { ok: false, error: 'Вкажіть назву нової провінції' }
+  if (!prov || !g || !rings || !ring) return { ok: false, error: t('ed.err.noGeometry') }
+  if (!/^[a-z0-9_]+$/.test(newId)) return { ok: false, error: t('ed.err.idFormat') }
+  if (doc.map.provinces.some((p) => p.id === newId) || newId in doc.view.geometry) return { ok: false, error: t('ed.err.idTaken', { id: newId }) }
+  if (!newName.trim()) return { ok: false, error: t('ed.err.needName') }
   const [lo, hi] = i < j ? [i, j] : [j, i]
-  if (lo === hi || hi - lo < 2 || ring.length - (hi - lo) < 2) return { ok: false, error: 'Оберіть дві вершини, між якими є ще вершини з обох боків' }
+  if (lo === hi || hi - lo < 2 || ring.length - (hi - lo) < 2) return { ok: false, error: t('ed.err.vertices') }
   const [a, b] = splitHalves(ring, lo, hi)
   const keepA = Math.abs(ringArea(a)) >= Math.abs(ringArea(b))
   const [keep, fresh] = keepA ? [a, b] : [b, a]
@@ -151,7 +153,7 @@ export function splitProvince(doc: EditorDoc, id: string, ringIdx: number, i: nu
   const joinArmy = prov.type !== 'water'
   const joinFleet = prov.type !== 'land'
   const keptGeometry = { ...g, path: serializePath(keepRings) }
-  const provinces = [...doc.map.provinces, { id: newId, name: newName.trim(), type: prov.type, supplyCenter: false }]
+  const provinces = [...doc.map.provinces, { id: newId, name: newName.trim(), ...(newNameEn.trim() ? { nameEn: newNameEn.trim() } : {}), type: prov.type, supplyCenter: false }]
   return {
     ok: true,
     doc: {
@@ -251,18 +253,18 @@ export function mergeProvinces(doc: EditorDoc, keepId: string, removeId: string)
   const gr = doc.view.geometry[removeId]
   const rk = gk ? parsePath(gk.path) : null
   const rr = gr ? parsePath(gr.path) : null
-  if (keepId === removeId || !keep || !gone || !gk || !gr || !rk || !rr) return { ok: false, error: 'Оберіть дві різні провінції з геометрією' }
+  if (keepId === removeId || !keep || !gone || !gk || !gr || !rk || !rr) return { ok: false, error: t('ed.err.pickTwo') }
   const water = keep.type === 'water' && gone.type === 'water'
   const type = water ? 'water' : mergedType(keep.type, gone.type)
-  if (!type) return { ok: false, error: 'Море можна злити лише з морем' }
-  if (gone.supplyCenter) return { ok: false, error: `У провінції «${gone.name}» є ЦС: зніміть його або зіллейте в протилежному напрямку` }
+  if (!type) return { ok: false, error: t('ed.err.seaOnly') }
+  if (gone.supplyCenter) return { ok: false, error: t('ed.err.hasSc', { name: provinceName(gone) }) }
   const touches = (e: [string, string]) => e.some((n) => provOf(n) === removeId && n.includes('/'))
   if ([...doc.map.armyEdges, ...doc.map.fleetEdges].some(touches) || doc.map.startUnits.some((u) => provOf(u.at) === removeId && u.at.includes('/'))) {
-    return { ok: false, error: `Провінція «${gone.name}» має розділені береги: злиття не підтримується` }
+    return { ok: false, error: t('ed.err.splitCoasts', { name: provinceName(gone) }) }
   }
   const unitsA = doc.map.startUnits.filter((u) => provOf(u.at) === keepId)
   const unitsB = doc.map.startUnits.filter((u) => provOf(u.at) === removeId)
-  if (unitsA.length && unitsB.length) return { ok: false, error: 'В обох провінціях є стартові юніти: приберіть один' }
+  if (unitsA.length && unitsB.length) return { ok: false, error: t('ed.err.bothUnits') }
   // Спільна межа: рівно одна пара контурів із єдиним суцільним відрізком
   const pairs: [number, number, Ring][] = []
   let broken = false
@@ -271,9 +273,9 @@ export function mergeProvinces(doc: EditorDoc, keepId: string, removeId: string)
     if (joined === 'broken') broken = true
     else if (joined) pairs.push([i, j, joined])
   }))
-  if (broken || pairs.length > 1) return { ok: false, error: 'Спільна межа не суцільна: злиття неможливе' }
+  if (broken || pairs.length > 1) return { ok: false, error: t('ed.err.brokenBorder') }
   const [i, j, ring] = pairs[0] ?? []
-  if (i === undefined || j === undefined || !ring) return { ok: false, error: 'Провінції не межують: немає спільної межі' }
+  if (i === undefined || j === undefined || !ring) return { ok: false, error: t('ed.err.notAdjacent') }
   const path = serializePath([...rk.map((r, k) => (k === i ? ring : r)), ...rr.filter((_, k) => k !== j)])
   const { [removeId]: _dropped, ...geometry } = doc.view.geometry
   void _dropped
@@ -292,29 +294,29 @@ export function mergeProvinces(doc: EditorDoc, keepId: string, removeId: string)
   }
 }
 
-/** Перевірка карти: правила рушія плюс геометрія та ізольовані провінції (повідомлення українською) */
+/** Перевірка карти: правила рушія плюс геометрія та ізольовані провінції (повідомлення в мові інтерфейсу) */
 export function validateDoc(doc: EditorDoc): string[] {
   const errors: string[] = []
   const ids = doc.map.provinces.map((p) => p.id)
   const known = new Set(ids)
-  for (const id of ids) if (ids.indexOf(id) !== ids.lastIndexOf(id)) errors.push(`Id «${id}» повторюється`)
+  for (const id of ids) if (ids.indexOf(id) !== ids.lastIndexOf(id)) errors.push(t('ed.val.dupId', { id }))
   for (const p of doc.map.provinces) {
     const g = doc.view.geometry[p.id]
-    if (!g) errors.push(`Провінція «${p.name}» (${p.id}) не має геометрії`)
-    else if (!parsePath(g.path)) errors.push(`Контур провінції ${p.id} не розпізнано`)
+    if (!g) errors.push(t('ed.val.noGeometry', { name: provinceName(p), id: p.id }))
+    else if (!parsePath(g.path)) errors.push(t('ed.val.badPath', { id: p.id }))
   }
-  for (const id of Object.keys(doc.view.geometry)) if (!known.has(id)) errors.push(`Геометрія «${id}» не належить жодній провінції`)
+  for (const id of Object.keys(doc.view.geometry)) if (!known.has(id)) errors.push(t('ed.val.orphanGeometry', { id }))
   const connected = new Set<string>()
   for (const [a, b] of [...doc.map.armyEdges, ...doc.map.fleetEdges]) {
     for (const n of [a, b]) {
-      if (!known.has(provOf(n))) errors.push(`Ребро ${a}–${b} веде до невідомої провінції ${provOf(n)}`)
+      if (!known.has(provOf(n))) errors.push(t('ed.val.unknownEdge', { a, b, prov: provOf(n) }))
       connected.add(provOf(n))
     }
   }
-  for (const p of doc.map.provinces) if (!p.impassable && !connected.has(p.id)) errors.push(`Провінція «${p.name}» (${p.id}) ізольована: немає жодного сусіда`)
+  for (const p of doc.map.provinces) if (!p.impassable && !connected.has(p.id)) errors.push(t('ed.val.isolated', { name: provinceName(p), id: p.id }))
   for (const u of doc.map.startUnits) {
-    const t = doc.map.provinces.find((p) => p.id === provOf(u.at))?.type
-    if ((u.type === 'army' && t === 'water') || (u.type === 'fleet' && t === 'land')) errors.push(`Стартовий юніт ${u.type === 'army' ? 'армія' : 'флот'} у ${u.at} стояти не може`)
+    const kind = doc.map.provinces.find((p) => p.id === provOf(u.at))?.type
+    if ((u.type === 'army' && kind === 'water') || (u.type === 'fleet' && kind === 'land')) errors.push(t('ed.val.badStartUnit', { unit: t(u.type === 'army' ? 'unit.armyLower' : 'unit.fleetLower'), at: u.at }))
   }
-  return [...new Set([...errors, ...validateMap(buildMap(doc.map))])]
+  return [...new Set([...errors, ...validateMap(buildMap(doc.map)).map(tr)])]
 }

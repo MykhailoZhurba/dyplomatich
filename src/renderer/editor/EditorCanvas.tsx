@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { fitLabel, t, useLang } from '../i18n'
 import { STAR } from '../MapView'
 import { DRAG_THRESHOLD, panBox, zoomAt, type Box } from '../mapZoom'
 import { moveVertex, neighborsOf, setGeometry, type EditorDoc } from './mapEdit'
@@ -29,6 +30,7 @@ interface Gesture { id: number; base: EditorDoc; apply: (base: EditorDoc, at: Pt
 
 /** Полотно редактора: карта, підписи, оверлеї режимів, ручки перетягування, зум і зсув колесом/мишею */
 export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, onPickVertex, onLive, onSettle }: Props) {
+  useLang()
   const view = doc.view
   const full: Box = { x: 0, y: 0, w: view.width, h: view.height }
   const [box, setBox] = useState<Box>(full)
@@ -105,7 +107,7 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, o
 
   return (
     <>
-      <svg ref={setSvg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label="Карта редактора"
+      <svg ref={setSvg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label={t('ed.canvas')}
         style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
         onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
         onClickCapture={onClickCapture}>
@@ -133,11 +135,12 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, o
           if (!g) return null
           const water = p.type === 'water'
           const start = doc.map.startUnits.find((u) => u.at === p.id)
+          const lab = fitLabel(p, g.fs ?? 15, g.tl)
           return (
             <g key={p.id} pointerEvents="none">
-              <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={g.fs ?? 15} fontFamily="'Forum', Georgia, serif"
-                transform={g.rot ? `rotate(${g.rot} ${g.label[0]} ${g.label[1]})` : undefined} textLength={g.tl} lengthAdjust="spacing"
-                fill={water ? '#eaf3fb' : INK} fillOpacity={0.8}>{p.name.toUpperCase()}</text>
+              <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={lab.fs} fontFamily="'Forum', Georgia, serif"
+                transform={g.rot ? `rotate(${g.rot} ${g.label[0]} ${g.label[1]})` : undefined} textLength={lab.tl} lengthAdjust="spacing"
+                fill={water ? '#eaf3fb' : INK} fillOpacity={0.8}>{lab.text}</text>
               {p.supplyCenter && (
                 <g transform={`translate(${g.sc[0]} ${g.sc[1]})`}>
                   <circle r={11} fill="#f7efd8" stroke={INK} strokeWidth={1.2} />
@@ -147,7 +150,7 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, o
               {start && (
                 <g transform={`translate(${g.unit[0]} ${g.unit[1]})`}>
                   <circle r={13} fill={view.powers[start.owner]?.color ?? '#888'} stroke="#f7efd8" strokeWidth={2.5} />
-                  <text textAnchor="middle" dy="0.36em" fontSize={14} fontWeight="bold" fill="#fff">{start.type === 'army' ? 'А' : 'Ф'}</text>
+                  <text textAnchor="middle" dy="0.36em" fontSize={14} fontWeight="bold" fill="#fff">{t(start.type === 'army' ? 'unit.armyLetter' : 'unit.fleetLetter')}</text>
                 </g>
               )}
             </g>
@@ -174,7 +177,7 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, o
             onPointerDown={(e) => startGesture(e, (base, at) => setGeometry(base, selected, { [k]: [Math.round(at[0]), Math.round(at[1])] as Pt }))} />
         ))}
       </svg>
-      {box.w < full.w && <button type="button" className="zoom-reset" onClick={() => setBox(full)}>Скинути масштаб</button>}
+      {box.w < full.w && <button type="button" className="zoom-reset" onClick={() => setBox(full)}>{t('map.resetZoom')}</button>}
     </>
   )
 }
