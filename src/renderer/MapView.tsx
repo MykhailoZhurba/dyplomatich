@@ -5,6 +5,7 @@ import type { MapView as View } from './mapData'
 import { DRAG_THRESHOLD, panBox, zoomAt, type Box } from './mapZoom'
 
 const NEUTRAL = '#e9dcb4'
+const IMPASSABLE = '#a9a79c'
 const INK = '#4a3b26'
 
 interface Props {
@@ -188,7 +189,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         const c = ownerColor(p.id)
         return (
           <g key={p.id}>
-            <path d={g.path} fill={NEUTRAL} />
+            <path d={g.path} fill={p.impassable ? IMPASSABLE : NEUTRAL} />
             {c && <path d={g.path} fill={c} fillOpacity={0.78} />}
             <path d={g.path} fill="url(#paper)" />
             <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />

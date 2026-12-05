@@ -60,9 +60,19 @@ describe('береги й протоки Європи', () => {
     expect(map.fleetAdj['marmara']).toContain('aegean')
   })
 
-  it('армія переходить вузькі протоки: Гібралтар, Ересунн, Мессіна, Керч', () => {
-    for (const [a, b] of [['andalusia', 'morocco'], ['copenhagen', 'skone'], ['apulia', 'sicily'], ['sevastopol', 'kuban']])
+  it('армія переходить вузькі протоки: Гібралтар, Ересунн, Мессіна, Босфор', () => {
+    for (const [a, b] of [['madrid', 'algiers'], ['copenhagen', 'sweden'], ['calabria', 'sicily'], ['istanbul', 'bursa']])
       expect(map.armyAdj[a!], `${a}-${b}`).toContain(b)
+  })
+
+  it('Швейцарія непрохідна: без сусідів, а наказ зайти в неї стає Hold', () => {
+    expect(map.provinces['bern']?.impassable).toBe(true)
+    expect(map.armyAdj['bern'] ?? []).toEqual([])
+    expect(Object.values(map.armyAdj).flat()).not.toContain('bern')
+    const state = createGame(map)
+    const unit = state.units.find((u) => u.id && u.type === 'army' && u.at === 'munich')!
+    const { state: next } = applyMovePhase(map, state, [{ type: 'move', unit: unit.id, to: 'bern' }])
+    expect(next.units.find((u) => u.id === unit.id)?.at).toBe('munich')
   })
 
   it('усі провінції підписані регіонами без повторів назв', () => {

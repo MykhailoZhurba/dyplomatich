@@ -222,12 +222,13 @@ describe('злиття', () => {
     const d = setProvince(withC(), 'a', { supplyCenter: false })
     expect(must(mergeProvinces(d, 'b', 'a')).map.provinces.find((p) => p.id === 'b')!.type).toBe('coast')
   })
-  it('на реальній карті не лишає волосків на місці неточно збіглої межі', () => {
-    const r = mergeProvinces(bundledDoc('europe'), 'paris', 'burgundy')
-    const ring = parsePath(must(r).view.geometry['paris']!.path)![0]!
-    expect(ring.some((p) => p[0] === 512 && p[1] === 848)).toBe(false)
-    expect(ring.some((p) => p[0] === 413 && p[1] === 933)).toBe(true)
-    expect(validateDoc(must(r))).toEqual([])
+  it('на реальній карті злиття сусідів дає коректну карту', () => {
+    const before = bundledDoc('europe')
+    const doc = must(mergeProvinces(before, 'picardy', 'burgundy'))
+    expect(doc.map.provinces).toHaveLength(before.map.provinces.length - 1)
+    expect(doc.view.geometry['burgundy']).toBeUndefined()
+    expect(parsePath(doc.view.geometry['picardy']!.path)).not.toBeNull()
+    expect(validateDoc(doc)).toEqual([])
   })
   it('скасування одним кроком повертає обидві провінції', () => {
     const before = withC()

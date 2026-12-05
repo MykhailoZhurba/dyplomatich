@@ -311,7 +311,7 @@ export function validateDoc(doc: EditorDoc): string[] {
       connected.add(provOf(n))
     }
   }
-  for (const p of doc.map.provinces) if (!connected.has(p.id)) errors.push(`Провінція «${p.name}» (${p.id}) ізольована: немає жодного сусіда`)
+  for (const p of doc.map.provinces) if (!p.impassable && !connected.has(p.id)) errors.push(`Провінція «${p.name}» (${p.id}) ізольована: немає жодного сусіда`)
   for (const u of doc.map.startUnits) {
     const t = doc.map.provinces.find((p) => p.id === provOf(u.at))?.type
     if ((u.type === 'army' && t === 'water') || (u.type === 'fleet' && t === 'land')) errors.push(`Стартовий юніт ${u.type === 'army' ? 'армія' : 'флот'} у ${u.at} стояти не може`)
