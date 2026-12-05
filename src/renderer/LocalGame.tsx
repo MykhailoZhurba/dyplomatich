@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, unitLabel, retreatOptions, validateOrder } from '../core'
+import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
+import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { PHASE_HINTS, PHASE_NAMES } from './gameText'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
@@ -14,6 +14,7 @@ interface Props {
 
 /** Локальна гра на одному ПК (для розробки): усі накази вводить одна людина */
 export function LocalGame({ map, view }: Props) {
+  useLang()
   const [game, setGame] = useState<GameState>(() => createGame(map))
   const [drafts, setDrafts] = useState<Record<string, Order>>({})
   const [selected, setSelected] = useState<string | null>(null)
@@ -52,7 +53,7 @@ export function LocalGame({ map, view }: Props) {
     const pairs = betrayals.map((k) => k.split('|') as [string, string])
     const { state, result } = applyMovePhase(map, game, orders, pairs)
     const moved = Object.values(result.report).filter((r) => r.moved).length
-    note(`Хід ${game.turn}: рухнулось ${moved}, вибито ${result.dislodged.length}`)
+    note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
     setGame(state)
     setDrafts({})
     setSelected(null)
@@ -62,11 +63,11 @@ export function LocalGame({ map, view }: Props) {
   const resolveRetreat = () => {
     const choices: RetreatChoice[] = Object.entries(retreats).filter(([, to]) => to).map(([unit, to]) => ({ unit, to }))
     setGame(applyRetreatPhase(map, game, choices))
-    note('Відступ виконано')
+    note(t('log.retreatDone'))
   }
   const resolvePaint = () => {
     setGame(applyPaintPhase(map, game))
-    note('Пофарбування виконано')
+    note(t('log.paintDone'))
   }
   const resolveForm = () => {
     const list: Build[] = Object.entries(builds).filter(([, t]) => t).map(([key, type]) => {
@@ -74,7 +75,7 @@ export function LocalGame({ map, view }: Props) {
       return { owner, type: type as 'army' | 'fleet', at: type === 'fleet' ? (fleetNodes(map, at)[0] ?? at) : at }
     })
     const next = applyFormPhase(map, game, { builds: list, disbands })
-    note(next.winners.length ? `Перемога: ${next.winners.join(', ')}` : 'ФОРМ виконано')
+    note(next.winners.length ? t('log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
     setGame(next)
     setBuilds({})
     setDisbands([])
@@ -85,10 +86,10 @@ export function LocalGame({ map, view }: Props) {
       setGame(f())
       note(text)
     } catch (e) {
-      note(`Помилка: ${(e as Error).message}`)
+      note(t('log.error', { message: tr((e as Error).message) }))
     }
   }
-  const pname = (p: string) => view.powers[p]?.name ?? p
+  const pname = (p: string) => powerName(view.powers[p], p)
   const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
   const [offer, setOffer] = useState<{ from: string; to: string }>({ from: map.powers[0] ?? '', to: map.powers[1] ?? '' })
 
@@ -104,15 +105,15 @@ export function LocalGame({ map, view }: Props) {
       <aside className="sidebar">
         <section className="card">
           <div className="phase">
-            <span className="turn">Хід {game.turn}</span>
-            <span className="badge">{PHASE_NAMES[game.phase]}</span>
+            <span className="turn">{t('phase.turn', { turn: game.turn })}</span>
+            <span className="badge">{t(`phase.${game.phase}`)}</span>
           </div>
-          {!game.winners.length && <p className="phase-hint">{PHASE_HINTS[game.phase]}</p>}
-          {over && <div className="winner" role="status">🏆 Переможці: {game.winners.map(pname).join(', ')}</div>}
+          {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
+          {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
         </section>
 
         <section className="card">
-          <h3>Держави</h3>
+          <h3>{t('game.powers')}</h3>
           <div className="scores">
             {powers.map((p) => {
               const n = scOf(p)
@@ -121,7 +122,7 @@ export function LocalGame({ map, view }: Props) {
                   <span className="dot" style={{ background: pcolor(p) }} aria-hidden="true" />
                   <span className="name">{pname(p)}</span>
                   <span className="bar" aria-hidden="true"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
-                  <span className="num">{n} / {totalSc} ЦС</span>
+                  <span className="num">{n} / {totalSc} {t('game.sc')}</span>
                 </div>
               )
             })}
@@ -130,73 +131,74 @@ export function LocalGame({ map, view }: Props) {
 
         {!over && game.phase === 'move' && (
           <section className="card">
-            <h3>Накази</h3>
+            <h3>{t('game.orders')}</h3>
             {selectedUnit
               ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>Клікніть юніта на карті (або оберіть клавішею Tab і Enter): підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув (конвой для армії додається сам). Без наказу юніт стоїть.</p>}
-            <button className="primary" onClick={resolveMove}>Порахувати хід</button>
+              : <p>{t('game.orderHintLocal')}</p>}
+            <button className="primary" onClick={resolveMove}>{t('game.resolve')}</button>
           </section>
         )}
         {!over && game.phase === 'retreat' && (
           <section className="card">
-            <h3>Відступ</h3>
+            <h3>{t('game.retreat')}</h3>
             {game.retreats.map((r) => (
               <label key={r.unit.id}>
-                {unitLabel(r.unit)} ({pname(r.unit.owner)}) відступає:{' '}
+                {unitName(r.unit)} ({pname(r.unit.owner)}) {t('game.retreats')}{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
-                  <option value="">знищити</option>
-                  {retreatOptions(map, game.units, r, (a, b) => areFriends(game, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
+                  <option value="">{t('game.disband')}</option>
+                  {retreatOptions(map, game.units, r, (a, b) => areFriends(game, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)] ? provinceName(map.provinces[provOf(n)]!) : n}</option>)}
                 </select>
               </label>
             ))}
-            <button className="primary" onClick={resolveRetreat}>Виконати відступ</button>
+            <button className="primary" onClick={resolveRetreat}>{t('game.doRetreat')}</button>
           </section>
         )}
         {!over && game.phase === 'paint' && (
           <section className="card">
-            <h3>Пофарбування</h3>
-            <button className="primary" onClick={resolvePaint}>Пофарбувати</button>
+            <h3>{t('game.paint')}</h3>
+            <p>{t('game.paintHint')}</p>
+            <button className="primary" onClick={resolvePaint}>{t('game.doPaint')}</button>
           </section>
         )}
         {!over && game.phase === 'form' && (
           <section className="card">
-            <h3>Формування</h3>
+            <h3>{t('game.form')}</h3>
             {powers.map((p) => {
               const st = formStatus(game, p)
               const slots = st.room > 0 ? buildSlots(map, game, p) : []
               return (
                 <fieldset key={p}>
-                  <legend style={{ color: pcolor(p) }}>{pname(p)}: юнітів {st.units} з {st.limit}</legend>
+                  <legend style={{ color: pcolor(p) }}>{t('game.formStatus', { power: pname(p), units: st.units, limit: st.limit })}</legend>
                   {st.excess > 0 && (
-                    <div>Прибрати {st.excess}:{' '}
+                    <div>{t('game.remove', { n: st.excess })}{' '}
                       {game.units.filter((u) => u.owner === p).map((u) => (
                         <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitLabel(u)}</label>
+                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitName(u)}</label>
                       ))}
                     </div>
                   )}
                   {slots.map((slot) => (
                     <label key={slot}>
-                      Збудувати в {map.provinces[slot]?.name}:{' '}
+                      {t('game.buildIn', { name: map.provinces[slot] ? provinceName(map.provinces[slot]!) : slot })}{' '}
                       <select value={builds[`${p}:${slot}`] ?? ''} onChange={(e) => setBuilds({ ...builds, [`${p}:${slot}`]: e.target.value })}>
-                        <option value="">нічого</option>
-                        <option value="army">армію</option>
-                        <option value="fleet">флот</option>
+                        <option value="">{t('game.buildNothing')}</option>
+                        <option value="army">{t('game.buildArmy')}</option>
+                        <option value="fleet">{t('game.buildFleet')}</option>
                       </select>
                     </label>
                   ))}
-                  {st.excess <= 0 && slots.length === 0 && <span className="empty">Без змін</span>}
+                  {st.excess <= 0 && slots.length === 0 && <span className="empty">{t('game.noChanges')}</span>}
                 </fieldset>
               )
             })}
-            <button className="primary" onClick={resolveForm}>Виконати ФОРМ</button>
+            <button className="primary" onClick={resolveForm}>{t('game.doForm')}</button>
           </section>
         )}
 
         <section className="card">
-          <h3>Союзи</h3>
+          <h3>{t('ally.title')}</h3>
           <div className="row">
             <select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
               {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
@@ -205,34 +207,34 @@ export function LocalGame({ map, view }: Props) {
             <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
               {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
             </select>
-            <button className="small" onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), `${pname(offer.from)} пропонує союз ${pname(offer.to)}`)}>Запропонувати</button>
+            <button className="small" onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), t('log.proposes', { from: pname(offer.from), to: pname(offer.to) }))}>{t('ally.propose')}</button>
           </div>
           {game.proposals.map((p) => (
             <div className="alliance" key={`${p.from}-${p.to}`}>
-              <div className="who">{pname(p.from)} → {pname(p.to)} <span className="tag">пропозиція</span></div>
+              <div className="who">{pname(p.from)} → {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
               <div className="row">
-                <button className="small" onClick={() => act(() => acceptAlliance(game, p.to, p.from), 'Союз укладено')}>Прийняти</button>
-                <button className="small danger" onClick={() => act(() => declineAlliance(game, p.to, p.from), 'Пропозицію відхилено')}>Відхилити</button>
+                <button className="small" onClick={() => act(() => acceptAlliance(game, p.to, p.from), t('log.allianceMade'))}>{t('ally.accept')}</button>
+                <button className="small danger" onClick={() => act(() => declineAlliance(game, p.to, p.from), t('log.declined'))}>{t('ally.decline')}</button>
               </div>
             </div>
           ))}
           {game.alliances.map((s) => (
             <div className="alliance" key={`${s.a}-${s.b}`}>
-              <div className="who">{pname(s.a)} ⇄ {pname(s.b)} <span className="tag">{s.announced ? 'оголошений' : 'таємний'}</span></div>
+              <div className="who">{pname(s.a)} ⇄ {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
               <div className="row">
-                {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), 'Союз оголошено')}>Оголосити</button>}
-                <button className="small danger" onClick={() => act(() => breakAlliance(game, s.a, s.b), 'Союз розірвано')}>Розірвати зараз</button>
+                {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), t('log.announced'))}>{t('ally.announce')}</button>}
+                <button className="small danger" onClick={() => act(() => breakAlliance(game, s.a, s.b), t('log.broken'))}>{t('ally.breakNow')}</button>
                 <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
-                  onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} />зрадити в цей хід</label>
+                  onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} />{t('ally.betrayThisTurn')}</label>
               </div>
             </div>
           ))}
-          {!game.proposals.length && !game.alliances.length && <p className="empty">Союзів поки немає</p>}
+          {!game.proposals.length && !game.alliances.length && <p className="empty">{t('ally.none')}</p>}
         </section>
 
         <section className="card">
-          <h3>Журнал</h3>
-          {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">Поки порожньо</p>}
+          <h3>{t('game.log')}</h3>
+          {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">{t('game.logEmpty')}</p>}
         </section>
       </aside>
     </div>

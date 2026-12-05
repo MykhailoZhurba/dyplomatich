@@ -5,10 +5,12 @@ import { useChat } from './Chat'
 import { Lobby } from './Lobby'
 import { NetGame } from './NetGame'
 import { WaitingRoom } from './WaitingRoom'
+import { t, tr, useLang } from './i18n'
 import { MAPS } from './mapData'
 
 /** Мережева гра: лобі → кімната очікування → партія */
 export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => void }) {
+  useLang()
   const [connected, setConnected] = useState(false)
   const [info, setInfo] = useState<HostInfo | null>(null)
   const [view, setView] = useState<PlayerView | null>(null)
@@ -45,12 +47,12 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
         onJoined={() => setConnected(true)} />
     )
   }
-  if (!view) return <div className="menu"><p className="hint">З’єднання…</p></div>
+  if (!view) return <div className="menu"><p className="hint">{t('net.connecting')}</p></div>
   const pack = MAPS[view.mapId]
-  if (!pack) return <div className="menu"><p className="hint">Невідома карта «{view.mapId}»: оновіть застосунок.</p><button onClick={leave}>Вийти</button></div>
+  if (!pack) return <div className="menu"><p className="hint">{t('net.unknownMap', { id: view.mapId })}</p><button onClick={leave}>{t('common.leave')}</button></div>
   return (
     <>
-      {error && <button type="button" className="toast" role="alert" title="Закрити" onClick={() => setError('')}>{error} <span aria-hidden="true">✕</span></button>}
+      {error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <span aria-hidden="true">✕</span></button>}
       {view.started
         ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}

@@ -13,6 +13,7 @@
   {
    "id": "highlands",
    "name": "Гайленд",
+   "nameEn": "Highlands",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "GBR"
@@ -20,6 +21,7 @@
   {
    "id": "edinburgh",
    "name": "Лотіан",
+   "nameEn": "Lothian",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "GBR"
@@ -27,6 +29,7 @@
   {
    "id": "liverpool",
    "name": "Ланкашир",
+   "nameEn": "Lancashire",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "GBR"
@@ -34,6 +37,7 @@
   {
    "id": "yorkshire",
    "name": "Йоркшир",
+   "nameEn": "Yorkshire",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "GBR"
@@ -41,6 +45,7 @@
   {
    "id": "midlands",
    "name": "Мерсія",
+   "nameEn": "Mercia",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "GBR"
@@ -48,6 +53,7 @@
   {
    "id": "wales",
    "name": "Уельс",
+   "nameEn": "Wales",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "GBR"
@@ -55,6 +61,7 @@
   {
    "id": "london",
    "name": "Південна Англія",
+   "nameEn": "Southern England",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "GBR"
@@ -62,6 +69,7 @@
   {
    "id": "dublin",
    "name": "Ірландія",
+   "nameEn": "Ireland",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "GBR"
@@ -69,6 +77,7 @@
   {
    "id": "bretagne",
    "name": "Бретань",
+   "nameEn": "Brittany",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "FRA"
@@ -76,6 +85,7 @@
   {
    "id": "picardy",
    "name": "Пікардія",
+   "nameEn": "Picardy",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "FRA"
@@ -83,6 +93,7 @@
   {
    "id": "paris",
    "name": "Іль-де-Франс",
+   "nameEn": "Île-de-France",
    "type": "land",
    "supplyCenter": true,
    "initialOwner": "FRA"
@@ -90,6 +101,7 @@
   {
    "id": "burgundy",
    "name": "Бургундія",
+   "nameEn": "Burgundy",
    "type": "land",
    "supplyCenter": false,
    "initialOwner": "FRA"
@@ -97,6 +109,7 @@
   {
    "id": "bordeaux",
    "name": "Аквітанія",
+   "nameEn": "Aquitaine",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "FRA"
@@ -104,6 +117,7 @@
   {
    "id": "toulouse",
    "name": "Окситанія",
+   "nameEn": "Occitania",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "FRA"
@@ -111,6 +125,7 @@
   {
    "id": "marseille",
    "name": "Прованс",
+   "nameEn": "Provence",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "FRA"
@@ -118,6 +133,7 @@
   {
    "id": "corsica",
    "name": "Корсика",
+   "nameEn": "Corsica",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "FRA"
@@ -125,18 +141,21 @@
   {
    "id": "amsterdam",
    "name": "Голландія",
+   "nameEn": "Holland",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "brussels",
    "name": "Брабант",
+   "nameEn": "Brabant",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "hamburg",
    "name": "Нижня Саксонія",
+   "nameEn": "Lower Saxony",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "GER"
@@ -144,6 +163,7 @@
   {
    "id": "pomerania",
    "name": "Померанія",
+   "nameEn": "Pomerania",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "GER"
@@ -151,6 +171,7 @@
   {
    "id": "prussia",
    "name": "Пруссія",
+   "nameEn": "Prussia",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "GER"
@@ -158,6 +179,7 @@
   {
    "id": "silesia",
    "name": "Сілезія",
+   "nameEn": "Silesia",
    "type": "land",
    "supplyCenter": false,
    "initialOwner": "GER"
@@ -165,6 +187,7 @@
   {
    "id": "berlin",
    "name": "Бранденбург",
+   "nameEn": "Brandenburg",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "GER"
@@ -172,6 +195,7 @@
   {
    "id": "rhineland",
    "name": "Рейнланд",
+   "nameEn": "Rhineland",
    "type": "land",
    "supplyCenter": false,
    "initialOwner": "GER"
@@ -179,6 +203,7 @@
   {
    "id": "munich",
    "name": "Баварія",
+   "nameEn": "Bavaria",
    "type": "land",
    "supplyCenter": true,
    "initialOwner": "GER"
@@ -186,6 +211,7 @@
   {
    "id": "bern",
    "name": "Гельвеція",
+   "nameEn": "Helvetia",
    "type": "land",
    "supplyCenter": false,
    "impassable": true
@@ -193,6 +219,7 @@
   {
    "id": "prague",
    "name": "Богемія",
+   "nameEn": "Bohemia",
    "type": "land",
    "supplyCenter": true,
    "initialOwner": "AUH"
@@ -200,6 +227,7 @@
   {
    "id": "lviv",
    "name": "Галичина",
+   "nameEn": "Galicia",
    "type": "land",
    "supplyCenter": false,
    "initialOwner": "AUH"
@@ -207,6 +235,7 @@
   {
    "id": "vienna",
    "name": "Нижня Австрія",
+   "nameEn": "Lower Austria",
    "type": "land",
    "supplyCenter": true,
    "initialOwner": "AUH"
@@ -214,6 +243,7 @@
   {
    "id": "tyrol",
    "name": "Тіроль",
+   "nameEn": "Tyrol",
    "type": "land",
    "supplyCenter": false,
    "initialOwner": "AUH"
@@ -221,6 +251,7 @@
   {
    "id": "budapest",
    "name": "Паннонія",
+   "nameEn": "Pannonia",
    "type": "land",
    "supplyCenter": true,
    "initialOwner": "AUH"
@@ -228,6 +259,7 @@
   {
    "id": "zagreb",
    "name": "Хорватія",
+   "nameEn": "Croatia",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "AUH"
@@ -235,6 +267,7 @@
   {
    "id": "milan",
    "name": "Ломбардія",
+   "nameEn": "Lombardy",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "ITA"
@@ -242,6 +275,7 @@
   {
    "id": "venice",
    "name": "Венето",
+   "nameEn": "Veneto",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "ITA"
@@ -249,6 +283,7 @@
   {
    "id": "tuscany",
    "name": "Тоскана",
+   "nameEn": "Tuscany",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "ITA"
@@ -256,6 +291,7 @@
   {
    "id": "romagna",
    "name": "Романья",
+   "nameEn": "Romagna",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "ITA"
@@ -263,6 +299,7 @@
   {
    "id": "rome",
    "name": "Лаціо",
+   "nameEn": "Latium",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "ITA"
@@ -270,6 +307,7 @@
   {
    "id": "apulia",
    "name": "Апулія",
+   "nameEn": "Apulia",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "ITA"
@@ -277,6 +315,7 @@
   {
    "id": "naples",
    "name": "Кампанія",
+   "nameEn": "Campania",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "ITA"
@@ -284,6 +323,7 @@
   {
    "id": "calabria",
    "name": "Калабрія",
+   "nameEn": "Calabria",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "ITA"
@@ -291,6 +331,7 @@
   {
    "id": "sicily",
    "name": "Сицилія",
+   "nameEn": "Sicily",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "ITA"
@@ -298,6 +339,7 @@
   {
    "id": "sardinia",
    "name": "Сардинія",
+   "nameEn": "Sardinia",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "ITA"
@@ -305,48 +347,56 @@
   {
    "id": "lisbon",
    "name": "Лузітанія",
+   "nameEn": "Lusitania",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "madrid",
    "name": "Кастилія",
+   "nameEn": "Castile",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "norway",
    "name": "Норвегія",
+   "nameEn": "Norway",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "sweden",
    "name": "Свеаланд",
+   "nameEn": "Svealand",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "copenhagen",
    "name": "Зеландія",
+   "nameEn": "Zealand",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "jutland",
    "name": "Ютландія",
+   "nameEn": "Jutland",
    "type": "coast",
    "supplyCenter": false
   },
   {
    "id": "iceland",
    "name": "Ісландія",
+   "nameEn": "Iceland",
    "type": "coast",
    "supplyCenter": false
   },
   {
    "id": "finland",
    "name": "Фінляндія",
+   "nameEn": "Finland",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "RUS"
@@ -354,6 +404,7 @@
   {
    "id": "riga",
    "name": "Лівонія",
+   "nameEn": "Livonia",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "RUS"
@@ -361,6 +412,7 @@
   {
    "id": "warsaw",
    "name": "Мазовія",
+   "nameEn": "Masovia",
    "type": "land",
    "supplyCenter": true,
    "initialOwner": "RUS"
@@ -368,6 +420,7 @@
   {
    "id": "petersburg",
    "name": "Інгрія",
+   "nameEn": "Ingria",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "RUS"
@@ -375,6 +428,7 @@
   {
    "id": "moscow",
    "name": "Московія",
+   "nameEn": "Muscovy",
    "type": "land",
    "supplyCenter": true,
    "initialOwner": "RUS"
@@ -382,6 +436,7 @@
   {
    "id": "kyiv",
    "name": "Київщина",
+   "nameEn": "Kyiv Land",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "RUS"
@@ -389,6 +444,7 @@
   {
    "id": "rostov",
    "name": "Донщина",
+   "nameEn": "Don Land",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "RUS"
@@ -396,42 +452,49 @@
   {
    "id": "belgrade",
    "name": "Шумадія",
+   "nameEn": "Sumadija",
    "type": "land",
    "supplyCenter": true
   },
   {
    "id": "albania",
    "name": "Албанія",
+   "nameEn": "Albania",
    "type": "coast",
    "supplyCenter": false
   },
   {
    "id": "sofia",
    "name": "Фракія",
+   "nameEn": "Thrace",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "bucharest",
    "name": "Валахія",
+   "nameEn": "Wallachia",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "athens",
    "name": "Еллада",
+   "nameEn": "Hellas",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "crete",
    "name": "Крит",
+   "nameEn": "Crete",
    "type": "coast",
    "supplyCenter": false
   },
   {
    "id": "istanbul",
    "name": "Східна Фракія",
+   "nameEn": "Eastern Thrace",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "OTT"
@@ -439,6 +502,7 @@
   {
    "id": "bursa",
    "name": "Віфінія",
+   "nameEn": "Bithynia",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "OTT"
@@ -446,6 +510,7 @@
   {
    "id": "izmir",
    "name": "Іонія",
+   "nameEn": "Ionia",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "OTT"
@@ -453,6 +518,7 @@
   {
    "id": "ankara",
    "name": "Галатія",
+   "nameEn": "Galatia",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "OTT"
@@ -460,6 +526,7 @@
   {
    "id": "konya",
    "name": "Лікаонія",
+   "nameEn": "Lycaonia",
    "type": "coast",
    "supplyCenter": true,
    "initialOwner": "OTT"
@@ -467,6 +534,7 @@
   {
    "id": "anatolia_e",
    "name": "Вірменське нагір’я",
+   "nameEn": "Armenian Highlands",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "OTT"
@@ -474,6 +542,7 @@
   {
    "id": "aleppo",
    "name": "Сирія",
+   "nameEn": "Syria",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "OTT"
@@ -481,6 +550,7 @@
   {
    "id": "cyprus",
    "name": "Кіпр",
+   "nameEn": "Cyprus",
    "type": "coast",
    "supplyCenter": false,
    "initialOwner": "OTT"
@@ -488,156 +558,182 @@
   {
    "id": "algiers",
    "name": "Магриб",
+   "nameEn": "Maghreb",
    "type": "coast",
    "supplyCenter": false
   },
   {
    "id": "tunis",
    "name": "Ифрикія",
+   "nameEn": "Ifriqiya",
    "type": "coast",
    "supplyCenter": true
   },
   {
    "id": "norwegian_sea",
    "name": "Норвезьке море",
+   "nameEn": "Norwegian Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "barents",
    "name": "Баренцове море",
+   "nameEn": "Barents Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "atlantic_n",
    "name": "Північна Атлантика",
+   "nameEn": "North Atlantic",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "north_sea",
    "name": "Північне море",
+   "nameEn": "North Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "skagerrak",
    "name": "Скагеррак",
+   "nameEn": "Skagerrak",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "heligoland",
    "name": "Гельґоландська затока",
+   "nameEn": "Heligoland Bight",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "baltic_s",
    "name": "Південна Балтика",
+   "nameEn": "Southern Baltic",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "baltic_n",
    "name": "Центральна Балтика",
+   "nameEn": "Central Baltic",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "bothnia",
    "name": "Ботнічна затока",
+   "nameEn": "Gulf of Bothnia",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "irish_sea",
    "name": "Ірландське море",
+   "nameEn": "Irish Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "channel",
    "name": "Ла-Манш",
+   "nameEn": "English Channel",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "biscay",
    "name": "Біскайська затока",
+   "nameEn": "Bay of Biscay",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "atlantic_w",
    "name": "Західна Атлантика",
+   "nameEn": "Western Atlantic",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "atlantic_s",
    "name": "Південна Атлантика",
+   "nameEn": "Southern Atlantic",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "alboran",
    "name": "Альборанське море",
+   "nameEn": "Alboran Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "balearic",
    "name": "Балеарське море",
+   "nameEn": "Balearic Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "lion",
    "name": "Ліонська затока",
+   "nameEn": "Gulf of Lion",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "tyrrhenian",
    "name": "Тірренське море",
+   "nameEn": "Tyrrhenian Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "adriatic",
    "name": "Адріатика",
+   "nameEn": "Adriatic Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "ionian",
    "name": "Іонічне море",
+   "nameEn": "Ionian Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "aegean",
    "name": "Егейське море",
+   "nameEn": "Aegean Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "levantine",
    "name": "Левантійське море",
+   "nameEn": "Levantine Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "black_sea",
    "name": "Чорне море",
+   "nameEn": "Black Sea",
    "type": "water",
    "supplyCenter": false
   },
   {
    "id": "marmara",
    "name": "Мармурове море",
+   "nameEn": "Sea of Marmara",
    "type": "water",
    "supplyCenter": false
   }

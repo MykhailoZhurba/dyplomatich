@@ -9,6 +9,8 @@ export type Node = string
 export interface Province {
   id: ProvinceId
   name: string
+  /** Англійська назва для англійського інтерфейсу; без неї показується `name` */
+  nameEn?: string
   type: ProvinceType
   supplyCenter: boolean
   /** Початковий власник. ЦС з початковим власником є його рідним ЦС */

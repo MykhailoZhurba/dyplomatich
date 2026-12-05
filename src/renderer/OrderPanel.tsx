@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { GameMap, Order, Unit } from '../core'
-import { MAX_UNIT_NAME, neighborNodes, provOf, unitLabel } from '../core'
+import { MAX_UNIT_NAME, neighborNodes, provOf } from '../core'
+import { provinceName, t, unitName, useLang } from './i18n'
 import { convoyChain, convoyDestinations, moveOptions } from './orderDraft'
-import { ORDER_LOOK } from './gameText'
+import { ORDER_COLORS, ORDER_TYPES } from './orderLook'
 
 interface Props {
   map: GameMap
@@ -25,14 +26,14 @@ function UnitTitle({ unit, where, onRename }: { unit: Unit; where: string; onRen
     return (
       <div className="unit-title">
         <div>
-          <strong>{unitLabel(unit)}</strong>
+          <strong>{unitName(unit)}</strong>
           <small>{where}</small>
         </div>
-        {onRename && <button className="small ghost" type="button" onClick={() => setDraft(unit.name ?? '')}>Перейменувати</button>}
+        {onRename && <button className="small ghost" type="button" onClick={() => setDraft(unit.name ?? '')}>{t('order.rename')}</button>}
       </div>
     )
   return (
-    <input className="text-input" autoFocus value={draft} maxLength={MAX_UNIT_NAME} placeholder="Порожнє: типова назва" aria-label="Нова назва юніта"
+    <input className="text-input" aria-label={t('order.newName')} autoFocus value={draft} maxLength={MAX_UNIT_NAME} placeholder={t('order.renamePlaceholder')}
       onChange={(e) => setDraft(e.target.value)} onBlur={() => setDraft(null)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -45,15 +46,16 @@ function UnitTitle({ unit, where, onRename }: { unit: Unit; where: string; onRen
 
 /** Панель наказу вибраного юніта */
 export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename, powerName = (p) => p }: Props) {
+  useLang()
   const others = units.filter((u) => u.id !== unit.id)
   const type = order?.type ?? 'hold'
   const first = (xs: string[]) => xs[0] ?? ''
-  const set = (t: Order['type']) => {
-    if (t === 'hold') onChange({ type: 'hold', unit: unit.id })
-    else if (t === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit, units, drafts)) })
-    else if (t === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(neighborNodes(map, unit)) })
-    else if (t === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: '' })
-    else if (t === 'supportHold') onChange({ type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) })
+  const set = (kind: Order['type']) => {
+    if (kind === 'hold') onChange({ type: 'hold', unit: unit.id })
+    else if (kind === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit, units, drafts)) })
+    else if (kind === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(neighborNodes(map, unit)) })
+    else if (kind === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: '' })
+    else if (kind === 'supportHold') onChange({ type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) })
     else onChange({ type: 'convoy', unit: unit.id, army: first(others.filter((u) => u.type === 'army').map((u) => u.id)), to: first(convoyDestinations(map)) })
   }
   const pick = <T extends string>(value: T, options: T[], text: (v: T) => string, on: (v: T) => void) => (
@@ -61,46 +63,46 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
       {options.map((o) => <option key={o} value={o}>{text(o)}</option>)}
     </select>
   )
-  const name = (id: string) => map.provinces[provOf(id)]?.name ?? id
-  const label = (u: Unit) => `${unitLabel(u)} (${powerName(u.owner)}, ${name(u.at)})`
-  const kinds: Order['type'][] = ['hold', 'move', 'relocate', 'supportMove', 'supportHold', ...(type === 'convoy' ? ['convoy' as const] : [])]
+  const name = (id: string) => (map.provinces[provOf(id)] ? provinceName(map.provinces[provOf(id)]!) : id)
+  const label = (u: Unit) => `${unitName(u)} (${powerName(u.owner)}, ${name(u.at)})`
+  const kinds = ORDER_TYPES.filter((k) => k !== 'convoy' || type === 'convoy')
   return (
     <div className="order-panel">
       <UnitTitle key={unit.id} unit={unit} where={`${powerName(unit.owner)} · ${name(unit.at)}`} onRename={onRename} />
-      <div className="order-kinds" role="group" aria-label="Наказ">
-        {kinds.map((t) => (
-          <button key={t} type="button" aria-pressed={type === t} className={type === t ? 'active' : undefined}
-            title={ORDER_LOOK[t].hint} onClick={() => type !== t && set(t)}>
-            <span className="swatch" style={{ background: ORDER_LOOK[t].color }} aria-hidden="true" />{ORDER_LOOK[t].name}
+      <div className="order-kinds" role="group" aria-label={t('order.label')}>
+        {kinds.map((k) => (
+          <button key={k} type="button" aria-pressed={type === k} className={type === k ? 'active' : undefined}
+            title={t(`order.hint.${k}`)} onClick={() => type !== k && set(k)}>
+            <span className="swatch" style={{ background: ORDER_COLORS[k] }} aria-hidden="true" />{t(`order.type.${k}`)}
           </button>
         ))}
       </div>
-      <p className="hint order-hint">{ORDER_LOOK[type].hint}.</p>
+      <p className="hint order-hint">{t(`order.hint.${type}`)}</p>
       {order?.type === 'move' && (
         <>
-          <label> Куди: {pick(order.to, moveOptions(map, unit, units, drafts), name, (to) => onChange({ ...order, to }))}</label>
+          <label> {t('order.to')} {pick(order.to, moveOptions(map, unit, units, drafts), name, (to) => onChange({ ...order, to }))}</label>
           {unit.type === 'army' && !(map.armyAdj[unit.at] ?? []).includes(provOf(order.to)) && (
-            <p className="hint">Конвой автоматично: {convoyChain(map, unit, provOf(order.to), units, drafts)?.map(unitLabel).join(' → ') ?? 'шляху немає'}</p>
+            <p className="hint">{t('order.autoConvoy')} {convoyChain(map, unit, provOf(order.to), units, drafts)?.map(unitName).join(' → ') ?? t('order.noPath')}</p>
           )}
         </>
       )}
       {order?.type === 'relocate' && (
-        <label> Куди: {pick(order.to, neighborNodes(map, unit), name, (to) => onChange({ ...order, to }))}</label>
+        <label> {t('order.to')} {pick(order.to, neighborNodes(map, unit), name, (to) => onChange({ ...order, to }))}</label>
       )}
       {order?.type === 'supportMove' && (
         <>
           {order.target
-            ? <p>Підтримуєте: {label(others.find((u) => u.id === order.target) ?? unit)} <button className="small" onClick={() => onChange({ ...order, target: '' })}>Обрати іншого</button></p>
-            : <p className="hint">Клікніть на карті юніта (свого чи союзного), якого підтримуєте.</p>}
+            ? <p>{t('order.supporting')} {label(others.find((u) => u.id === order.target) ?? unit)} <button className="small" onClick={() => onChange({ ...order, target: '' })}>{t('order.pickOther')}</button></p>
+            : <p className="hint">{t('order.pickHint')}</p>}
         </>
       )}
       {order?.type === 'supportHold' && (
-        <label> Кого: {pick(order.target, others.map((u) => u.id), (id) => label(others.find((u) => u.id === id) as Unit), (target) => onChange({ ...order, target }))}</label>
+        <label> {t('order.whom')} {pick(order.target, others.map((u) => u.id), (id) => label(others.find((u) => u.id === id) as Unit), (target) => onChange({ ...order, target }))}</label>
       )}
       {order?.type === 'convoy' && (
         <>
-          <label> Армія: {pick(order.army, others.filter((u) => u.type === 'army').map((u) => u.id), (id) => label(others.find((u) => u.id === id) as Unit), (army) => onChange({ ...order, army }))}</label>
-          <label> Висадка: {pick(order.to, convoyDestinations(map), name, (to) => onChange({ ...order, to }))}</label>
+          <label> {t('order.army')} {pick(order.army, others.filter((u) => u.type === 'army').map((u) => u.id), (id) => label(others.find((u) => u.id === id) as Unit), (army) => onChange({ ...order, army }))}</label>
+          <label> {t('order.landing')} {pick(order.to, convoyDestinations(map), name, (to) => onChange({ ...order, to }))}</label>
         </>
       )}
     </div>

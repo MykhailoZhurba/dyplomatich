@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
-import { provOf, unitLabel } from '../core'
+import { provOf } from '../core'
+import { fitLabel, powerName, provinceName, t, unitName, useLang } from './i18n'
+import { ORDER_COLORS } from './orderLook'
 import type { MapView as View } from './mapData'
 import { DRAG_THRESHOLD, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
-import { ORDER_LOOK } from './gameText'
 
 const NEUTRAL = '#e9dcb4'
 const IMPASSABLE = '#a9a79c'
@@ -26,9 +27,16 @@ interface Props {
 
 type ArrowType = Exclude<Order['type'], 'hold'>
 const ARROW_TYPES: ArrowType[] = ['move', 'relocate', 'supportMove', 'supportHold', 'convoy']
-const ARROW_COLORS = Object.fromEntries(ARROW_TYPES.map((t) => [t, ORDER_LOOK[t].color])) as Record<ArrowType, string>
+const ARROW_COLORS = Object.fromEntries(ARROW_TYPES.map((k) => [k, ORDER_COLORS[k]])) as Record<ArrowType, string>
 /** Крок масштабу кнопок «+» і «−» та клавіш */
 const ZOOM_STEP = 1.5
+
+/** Enter чи пробіл на сфокусованому елементі карти діє як клік */
+const onActivate = (action: () => void) => (e: React.KeyboardEvent) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  action()
+}
 const TOKEN_R = 21
 
 /** Зірка ЦС з центром у (0,0) */
@@ -42,15 +50,9 @@ export const STAR = (() => {
   return pts.join(' ')
 })()
 
-/** Enter чи пробіл на сфокусованому елементі карти діє як клік */
-const onActivate = (action: () => void) => (e: React.KeyboardEvent) => {
-  if (e.key !== 'Enter' && e.key !== ' ') return
-  e.preventDefault()
-  action()
-}
-
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
 export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [] }: Props) {
+  useLang()
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
@@ -93,7 +95,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     return [{ key: `${o.type}-${o.unit}`, type: o.type, from: a, to: b, color: ARROW_COLORS[o.type] }]
   })
   const provinces = Object.values(map.provinces)
-  const provName = (id: string) => map.provinces[provOf(id)]?.name ?? id
+  const provName = (id: string) => (map.provinces[provOf(id)] ? provinceName(map.provinces[provOf(id)]!) : id)
 
   const full: Box = { x: 0, y: 0, w: view.width, h: view.height }
   const [box, setBox] = useState<Box>(full)
@@ -157,8 +159,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
 
   return (
     <>
-    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown}
-      aria-label="Карта. Стрілки зсувають, плюс і мінус змінюють масштаб, нуль скидає. Tab переходить між юнітами."
+    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
       style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
@@ -230,12 +231,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
 
       {/* Куди можна піти: клік ставить наказ */}
-      {[...new Map(targets.map((t) => [provOf(t), t])).values()].map((t) => {
-        const g = view.geometry[provOf(t)]
+      {[...new Map(targets.map((n) => [provOf(n), n])).values()].map((n) => {
+        const g = view.geometry[provOf(n)]
         return g ? (
-          <path key={t} className="target" d={g.path} fill="#f0d488" fillOpacity={0.28} stroke="#f0d488" strokeWidth={3} strokeDasharray="8 5"
-            role="button" tabIndex={0} aria-label={`Мув: ${provName(t)}`}
-            style={{ cursor: 'pointer' }} onClick={() => onPickTarget?.(t)} onKeyDown={onActivate(() => onPickTarget?.(t))} />
+          <path key={n} className="target" d={g.path} fill="#f0d488" fillOpacity={0.28} stroke="#f0d488" strokeWidth={3} strokeDasharray="8 5"
+            role="button" tabIndex={0} aria-label={t('map.moveTo', { name: provName(n) })}
+            style={{ cursor: 'pointer' }} onClick={() => onPickTarget?.(n)} onKeyDown={onActivate(() => onPickTarget?.(n))} />
         ) : null
       })}
 
@@ -245,13 +246,14 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         if (!g) return null
         const sea = p.type === 'water'
         const owned = !!ownerColor(p.id)
+        const lab = fitLabel(p, g.fs ?? 15, g.tl)
         return (
           <g key={p.id} pointerEvents="none">
-            <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={g.fs ?? 15} fontFamily="'Forum', Georgia, Cambria, serif"
+            <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={lab.fs} fontFamily="'Forum', Georgia, Cambria, serif"
               transform={g.rot ? `rotate(${g.rot} ${g.label[0]} ${g.label[1]})` : undefined}
-              textLength={g.tl} lengthAdjust="spacing" fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.8 : owned ? 0.92 : 0.85}
+              textLength={lab.tl} lengthAdjust="spacing" fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.8 : owned ? 0.92 : 0.85}
               style={owned ? { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.45)', strokeWidth: 2.5 } : undefined}>
-              {p.name.toUpperCase()}
+              {lab.text}
             </text>
             {p.supplyCenter && (
               <g transform={`translate(${g.sc[0]} ${g.sc[1]})`} filter="url(#shadow)">
@@ -279,7 +281,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         if (!pos) return null
         const color = view.powers[u.owner]?.color ?? '#888'
         const isSel = selected === u.id
-        const name = `${unitLabel(u)}, ${view.powers[u.owner]?.name ?? u.owner}, ${provName(u.at)}`
+        const name = `${unitName(u)}, ${powerName(view.powers[u.owner], u.owner)}, ${provName(u.at)}`
         const pick = () => onSelectUnit?.(u.id)
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
@@ -298,23 +300,23 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 : <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={6} transform="rotate(45)" fill="url(#tokenShine)" />}
               <text textAnchor="middle" dy="0.36em" fontSize={19} fontWeight="bold" fill="#fff"
                 style={{ paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.35)', strokeWidth: 2 }}>
-                {u.type === 'army' ? 'А' : 'Ф'}
+                {t(u.type === 'army' ? 'unit.armyLetter' : 'unit.fleetLetter')}
               </text>
             </g>
           </g>
         )
       })}
     </svg>
-    <div className="map-zoom" role="group" aria-label="Масштаб карти">
-      <button type="button" onClick={() => zoomCenter(ZOOM_STEP)} disabled={box.w <= full.w / MAX_ZOOM + 0.5} aria-label="Наблизити" title="Наблизити (+)">+</button>
-      <button type="button" onClick={() => zoomCenter(1 / ZOOM_STEP)} disabled={!zoomed} aria-label="Віддалити" title="Віддалити (−)">−</button>
-      <button type="button" onClick={() => setBox(full)} disabled={!zoomed} aria-label="Скинути масштаб" title="Скинути масштаб (0)">⤢</button>
+    <div className="map-zoom" role="group" aria-label={t('map.zoom')}>
+      <button type="button" onClick={() => zoomCenter(ZOOM_STEP)} disabled={box.w <= full.w / MAX_ZOOM + 0.5} aria-label={t('map.zoomIn')} title={`${t('map.zoomIn')} (+)`}>+</button>
+      <button type="button" onClick={() => zoomCenter(1 / ZOOM_STEP)} disabled={!zoomed} aria-label={t('map.zoomOut')} title={`${t('map.zoomOut')} (−)`}>−</button>
+      <button type="button" onClick={() => setBox(full)} disabled={!zoomed} aria-label={t('map.resetZoom')} title={`${t('map.resetZoom')} (0)`}>⤢</button>
     </div>
     {orders.some((o) => o.type !== 'hold') && (
-      <ul className="map-legend" aria-label="Легенда наказів">
-        {ARROW_TYPES.map((t) => (
-          <li key={t}><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke={ARROW_COLORS[t]} strokeWidth="4" strokeLinecap="round"
-            strokeDasharray={t === 'move' || t === 'relocate' ? undefined : '5 3'} /></svg>{ORDER_LOOK[t].name}</li>
+      <ul className="map-legend" aria-label={t('map.legend')}>
+        {ARROW_TYPES.map((k) => (
+          <li key={k}><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke={ARROW_COLORS[k]} strokeWidth="4" strokeLinecap="round"
+            strokeDasharray={k === 'move' || k === 'relocate' ? undefined : '5 3'} /></svg>{t(`order.type.${k}`)}</li>
         ))}
       </ul>
     )}

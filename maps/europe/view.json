@@ -1,7 +1,7 @@
 {
 "width":1700,
 "height":1307,
-"powers":{"GBR":{"name":"Велика Британія","color":"#3f6fd0"},"FRA":{"name":"Франція","color":"#6cc3e6"},"GER":{"name":"Німеччина","color":"#8a8a8a"},"AUH":{"name":"Австро-Угорщина","color":"#d9534f"},"ITA":{"name":"Італія","color":"#4caf6a"},"OTT":{"name":"Османи","color":"#e0b23a"},"RUS":{"name":"Росія","color":"#9b59b6"}},
+"powers":{"GBR":{"name":"Велика Британія","nameEn":"Great Britain","color":"#3f6fd0"},"FRA":{"name":"Франція","nameEn":"France","color":"#6cc3e6"},"GER":{"name":"Німеччина","nameEn":"Germany","color":"#8a8a8a"},"AUH":{"name":"Австро-Угорщина","nameEn":"Austria-Hungary","color":"#d9534f"},"ITA":{"name":"Італія","nameEn":"Italy","color":"#4caf6a"},"OTT":{"name":"Османи","nameEn":"Ottoman Empire","color":"#e0b23a"},"RUS":{"name":"Росія","nameEn":"Russia","color":"#9b59b6"}},
 "geometry":{
 "highlands":{"path":"M433 390L446 397L458 397L464 401L464 403L461 403L462 405L456 406L452 411L448 411L439 417L439 440L442 447L444 447L445 452L445 480L431 479L431 474L423 466L400 465L397 463L397 460L404 454L403 446L400 445L398 440L400 437L403 438L410 434L410 428L408 426L410 423L409 421L411 421L409 419L410 416L412 413L422 414L424 412L424 408L421 405L424 403L428 392Z","label":[424,448],"rot":30,"tl":32,"unit":[423,453],"sc":[436,458],"fs":7.4},
 "edinburgh":{"path":"M402 465L423 466L431 474L431 482L429 484L434 486L438 499L441 498L443 501L450 501L450 503L453 504L452 516L454 520L405 519L405 515L399 513L399 511L397 513L393 513L392 511L388 511L386 509L391 500L402 492L402 479L407 474L409 475L407 470L401 469Z","label":[417,499],"rot":0,"tl":30,"unit":[418,505],"sc":[438,498],"fs":8},
