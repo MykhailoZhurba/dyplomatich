@@ -1,5 +1,5 @@
 import type { BotLevel } from '../bot'
-import { MAX_UNIT_NAME, type Build, type GameState, type Order, type PowerId, type RetreatChoice } from '../core'
+import { MAX_UNIT_NAME, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
 
 /** Версія протоколу: хост відхиляє клієнтів з іншою */
 export const PROTOCOL_VERSION = 1
@@ -59,6 +59,8 @@ export interface PlayerView {
   myRetreats: RetreatChoice[]
   myForm: { builds: Build[]; disbands: string[] } | null
   log: string[]
+  /** Запис усієї партії: приходить лише після кінця гри */
+  replay?: ReplayFrame[]
 }
 
 export type HostMsg =

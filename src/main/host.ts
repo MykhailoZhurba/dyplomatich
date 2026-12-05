@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { applyBotDiplomacy, botReactions, createBot, createRng, phraseFor, playerState, type BotLevel, type Lang, type Trigger } from '../bot'
-import type { Build, GameMap, GameState, MoveResult, Order, PowerId, RetreatChoice, VictoryMode } from '../core'
+import type { Build, GameMap, GameState, MoveResult, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, renameUnit
+  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, recordFrame, renameUnit
 } from '../core'
 import { MAPS } from '../shared/maps'
 import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
@@ -79,6 +79,8 @@ export class GameHost {
   /** Хід, у якому бот уже пропонував союз: не частіше одного разу за хід */
   private proposedTurn = new Map<PowerId, number>()
   lastResult: MoveResult | null = null
+  /** Запис партії: карта на початку кожної фази. Гравцям іде лише після кінця гри */
+  frames: ReplayFrame[] = []
 
   constructor(private opts: HostOptions) {
     this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
@@ -317,6 +319,8 @@ export class GameHost {
     const s = this.state
     const rng = this.opts.rng
     if (s.winners.length) return
+    // Фази, що минають самі (ПОФАРБУВАННЯ), теж мають бути в записі
+    this.frames = recordFrame(this.frames, s)
     this.botTalk.clear()
     let betrayals: [PowerId, PowerId][] = []
     if (s.phase === 'move') {
@@ -360,6 +364,7 @@ export class GameHost {
         if (!ready || waiting) break
         this.resolveCurrent()
       }
+      this.frames = recordFrame(this.frames, this.state)
     }
     this.broadcast()
   }
@@ -471,7 +476,8 @@ export class GameHost {
       myBetray: power ? (phaseMap.betray.get(power) ?? []) : [],
       myRetreats: power ? (phaseMap.retreats.get(power) ?? []) : [],
       myForm,
-      log: this.log.slice(-30)
+      log: this.log.slice(-30),
+      ...(this.state.winners.length ? { replay: this.frames } : {})
     }
   }
 

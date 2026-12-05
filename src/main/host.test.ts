@@ -458,3 +458,17 @@ describe('дипломатія і фрази ботів', () => {
     expect(/[а-яіїєґ]/i.test(text)).toBe(false)
   })
 })
+
+describe('запис партії', () => {
+  it('пише кадр кожної фази й віддає запис гравцям лише після кінця гри', () => {
+    const { host, p, q } = setup()
+    host.start()
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'u1', to: 'p0' }] })
+    host.handle(q, { t: 'orders', orders: [] })
+    expect(host.frames.map((f) => `${f.turn}${f.phase}`)).toEqual(['1move', '1paint', '2move'])
+    expect(p.view.replay).toBeUndefined()
+    host.setState({ ...host.state, winners: ['P'] })
+    expect(p.view.replay?.map((f) => f.turn)).toEqual([1, 1, 2])
+    expect(p.view.replay?.at(-1)?.winners).toEqual(['P'])
+  })
+})
