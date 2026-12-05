@@ -35,6 +35,12 @@ function registerIpc(win: BrowserWindow): void {
   })
   ipcMain.on('net:start', () => s.start())
   ipcMain.on('net:force', () => s.force())
+  ipcMain.on('net:addBot', (_e, power: unknown, level: unknown) => {
+    if (typeof power === 'string' && power.length <= 64 && level === 'easy') s.addBot(power, level)
+  })
+  ipcMain.on('net:removeBot', (_e, power: unknown) => {
+    if (typeof power === 'string' && power.length <= 64) s.removeBot(power)
+  })
   ipcMain.on('net:orders', (_e, orders: unknown, betray: unknown) => {
     const m = parseClientMsg({ t: 'orders', orders, betray })
     if (m?.t === 'orders') s.orders(m.orders, m.betray ?? [])

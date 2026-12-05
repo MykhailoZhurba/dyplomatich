@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
+import type { BotLevel } from '../bot'
 import type { Build, GameMap, Order, PowerId, RetreatChoice } from '../core'
 import type { HostInfo, Result } from '../shared/api'
 import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
@@ -153,6 +154,17 @@ export class NetSession {
   /** Лише хост: порахувати поточну фазу, не чекаючи інших */
   force(): void {
     this.host?.forceResolve()
+  }
+  /** Лише хост: віддати державу боту. Помилку (напр. рівень ще не готовий) показуємо як будь-яку іншу */
+  addBot(power: PowerId, level: BotLevel): void {
+    try {
+      this.host?.setBot(power, level)
+    } catch (e) {
+      this.emit('net:error', (e as Error).message)
+    }
+  }
+  removeBot(power: PowerId): void {
+    this.host?.removeBot(power)
   }
   orders(orders: Order[], betray: PowerId[]): void {
     this.client?.submitOrders(orders, betray)

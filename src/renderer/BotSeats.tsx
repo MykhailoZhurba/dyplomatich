@@ -1,0 +1,38 @@
+import type { GameMap } from '../core'
+import type { PlayerView } from '../shared/protocol'
+import { powerName, t, useLang } from './i18n'
+import type { MapView } from './mapData'
+
+interface Props {
+  view: PlayerView
+  map: GameMap
+  mapView: MapView
+}
+
+/** Хост у грі: віддати державу боту, якщо гравець пішов, або забрати її в бота */
+export function BotSeats({ view, map, mapView }: Props) {
+  useLang()
+  const net = window.net
+  const botOf = new Map(view.bots.map((b) => [b.power, b]))
+  const away = (power: string) => {
+    const holder = view.players.find((p) => p.power === power)
+    return !holder || !holder.connected
+  }
+  const rows = map.powers.filter((p) => !view.state.eliminated.includes(p) && (botOf.has(p) || away(p)))
+  return (
+    <section className="card">
+      <h3>{t('bots.title')}</h3>
+      <p className="hint">{t('bots.hint')}</p>
+      {rows.length === 0 && <p className="empty">{t('bots.none')}</p>}
+      {rows.map((p) => (
+        <div className="row" key={p}>
+          <span className="dot" style={{ background: mapView.powers[p]?.color }} aria-hidden="true" />
+          <span>{powerName(mapView.powers[p], p)}</span>
+          {botOf.has(p)
+            ? <><span className="tag">{t('bots.tag')}</span><button className="small danger" onClick={() => net?.removeBot(p)}>{t('bots.remove')}</button></>
+            : <button className="small" onClick={() => net?.addBot(p, 'easy')}>{t('bots.handover')}</button>}
+        </div>
+      ))}
+    </section>
+  )
+}

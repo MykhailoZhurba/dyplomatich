@@ -19,13 +19,14 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
   useLang()
   const [copied, setCopied] = useState(false)
   const taken = new Map(view.players.filter((p) => p.power).map((p) => [p.power as string, p.name]))
+  const botPowers = new Set(view.bots.map((b) => b.power))
   const copy = async () => {
     if (!info) return
     await navigator.clipboard.writeText(info.invite).catch(() => undefined)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
-  const ready = [...taken.keys()].length > 0
+  const ready = taken.size > 0 || botPowers.size > 0
   return (
     <div className="menu">
       <section className="card form-card">
@@ -45,13 +46,19 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
           {map.powers.map((p) => {
             const holder = taken.get(p)
             const mine = view.yourPower === p
+            const isBot = botPowers.has(p)
             return (
-              <button key={p} className={mine ? 'power mine' : 'power'} disabled={!!holder && !mine} onClick={() => window.net?.claim(p)}
-                style={{ borderColor: mapView.powers[p]?.color }}>
-                <span className="dot" style={{ background: mapView.powers[p]?.color }} />
-                {powerName(mapView.powers[p], p)}
-                {holder && <small> · {holder}</small>}
-              </button>
+              <span key={p} className="row">
+                <button className={mine ? 'power mine' : 'power'} disabled={(!!holder && !mine) || isBot} onClick={() => window.net?.claim(p)}
+                  style={{ borderColor: mapView.powers[p]?.color }}>
+                  <span className="dot" style={{ background: mapView.powers[p]?.color }} />
+                  {powerName(mapView.powers[p], p)}
+                  {holder && <small> · {holder}</small>}
+                  {isBot && <small> · {t('bots.tag')}</small>}
+                </button>
+                {isHost && isBot && <button className="small danger" onClick={() => window.net?.removeBot(p)}>{t('bots.remove')}</button>}
+                {isHost && !isBot && !holder && <button className="small" onClick={() => window.net?.addBot(p, 'easy')}>{t('bots.add')}</button>}
+              </span>
             )
           })}
         </div>

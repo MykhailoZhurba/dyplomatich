@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Build, GameMap, Order, RetreatChoice } from '../core'
 import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
+import { BotSeats } from './BotSeats'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
 import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
@@ -213,6 +214,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
         )}
 
         <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
+        {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
         {isHost && <AdminPanel looks={mapView.powers} />}
 
         <section className="card">

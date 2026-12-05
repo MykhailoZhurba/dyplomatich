@@ -347,6 +347,13 @@ export const uk = {
   'menu.note.guide': 'Правила, фази й накази коротко.',
   'game.done': 'накази здано',
   'common.close': 'Закрити',
+  'bots.add': 'Додати бота',
+  'bots.remove': 'Прибрати бота',
+  'bots.tag': '🤖 бот',
+  'bots.title': 'Боти',
+  'bots.hint': 'Віддайте державу боту, якщо гравець пішов. Бот грає чесно: бачить лише те, що бачила б ця держава.',
+  'bots.handover': 'Віддати боту',
+  'bots.none': 'Усі держави тримають гравці.',
 } as const
 
 export type Key = keyof typeof uk
