@@ -36,7 +36,7 @@ function registerIpc(win: BrowserWindow): void {
   ipcMain.on('net:start', () => s.start())
   ipcMain.on('net:force', () => s.force())
   ipcMain.on('net:addBot', (_e, power: unknown, level: unknown) => {
-    if (typeof power === 'string' && power.length <= 64 && (level === 'easy' || level === 'medium')) s.addBot(power, level)
+    if (typeof power === 'string' && power.length <= 64 && (level === 'easy' || level === 'medium' || level === 'hard')) s.addBot(power, level)
   })
   ipcMain.on('net:removeBot', (_e, power: unknown) => {
     if (typeof power === 'string' && power.length <= 64) s.removeBot(power)
