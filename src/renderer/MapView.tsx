@@ -23,6 +23,8 @@ interface Props {
   onPickTarget?: (node: string) => void
   /** Юніти, яких можна обрати для сапмува: підсвічуються на карті */
   pickableUnits?: string[]
+  /** Початкова ділянка карти (напр. приклади в інструкції). Типово вся карта */
+  initialBox?: Box
 }
 
 type ArrowType = Exclude<Order['type'], 'hold'>
@@ -51,7 +53,7 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [] }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], initialBox }: Props) {
   useLang()
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
@@ -98,7 +100,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const provName = (id: string) => (map.provinces[provOf(id)] ? provinceName(map.provinces[provOf(id)]!) : id)
 
   const full: Box = { x: 0, y: 0, w: view.width, h: view.height }
-  const [box, setBox] = useState<Box>(full)
+  const [box, setBox] = useState<Box>(initialBox ?? full)
   const drag = useRef<{ id: number; sx: number; sy: number; box: Box; moved: boolean } | null>(null)
   const justDragged = useRef(false)
   const zoomed = box.w < full.w
