@@ -33,7 +33,7 @@ describe('мережева сесія застосунку (хост + кліє�
 
   it('хост створює гру, гравець приєднується за кодом, обоє грають хід', async () => {
     const host = make()
-    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0 })
+    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(decodeInvite(r.invite)?.password).toBe('pw')
