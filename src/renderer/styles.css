@@ -40,6 +40,7 @@ body {
 .game { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; padding: 18px; }
 
 .board {
+  position: relative;
   min-height: 0; display: flex; align-items: center; justify-content: center;
   padding: 14px; border-radius: 14px;
   background: #0e1218;
@@ -135,3 +136,4 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .chat-msg .time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .chat-input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
 .admin { margin-top: 10px; }
+.board .zoom-reset { position: absolute; top: 22px; right: 22px; padding: 4px 10px; font-size: 13px; cursor: pointer; }

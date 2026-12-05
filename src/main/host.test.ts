@@ -304,3 +304,27 @@ describe('чат', () => {
     expect(log[0]?.text).toBe('m20')
   })
 })
+
+describe('перейменування юнітів', () => {
+  it('гравець перейменовує свій юніт, усі бачать нове ім’я', () => {
+    const { host, p, q } = setup()
+    host.start()
+    const mine = p.view.state.units.find((u) => u.owner === 'P')!
+    host.handle(p, { t: 'rename', unit: mine.id, name: ' Гвардія ' })
+    expect(q.view.state.units.find((u) => u.id === mine.id)?.name).toBe('Гвардія')
+  })
+
+  it('чужий юніт перейменувати не можна', () => {
+    const { host, p, q } = setup()
+    host.start()
+    const theirs = q.view.state.units.find((u) => u.owner === 'Q')!
+    host.handle(p, { t: 'rename', unit: theirs.id, name: 'Злодій' })
+    expect(p.lastError).toBeDefined()
+    expect(q.view.state.units.find((u) => u.id === theirs.id)?.name).toBe(theirs.name)
+  })
+
+  it('схема: надто довге ім’я відкидається', () => {
+    expect(parseClientMsg({ t: 'rename', unit: 'u1', name: 'я'.repeat(31) })).toBeNull()
+    expect(parseClientMsg({ t: 'rename', unit: 'u1', name: '' })).not.toBeNull()
+  })
+})

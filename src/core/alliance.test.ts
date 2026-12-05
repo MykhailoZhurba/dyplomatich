@@ -80,7 +80,7 @@ describe('зрада союзу', () => {
       s,
       [
         { type: 'move', unit: 'a1', to: 'p0' },
-        { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }
+        { type: 'supportMove', unit: 'a2', target: 'a1' }
       ],
       [['P', 'Q'], ['P', 'R']]
     )
@@ -122,7 +122,7 @@ describe('ланцюг і союзи', () => {
       s,
       [
         { type: 'move', unit: 'a1', to: 'p0' },
-        { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p0' }
+        { type: 'supportMove', unit: 'a2', target: 'a1' }
       ],
       [['P', 'Q']]
     )
@@ -158,8 +158,8 @@ describe('союзники в одній провінції', () => {
     )
     const { result } = applyMovePhase(testMap, s, [
       mv('r1', 'p0'),
-      { type: 'supportMove', unit: 'r2', target: 'r1', to: 'p0' },
-      { type: 'supportMove', unit: 'r3', target: 'r1', to: 'p0' }
+      { type: 'supportMove', unit: 'r2', target: 'r1' },
+      { type: 'supportMove', unit: 'r3', target: 'r1' }
     ])
     expect(result.dislodged.map((d) => d.unit.id).sort()).toEqual(['a1', 'q1'])
   })
@@ -172,7 +172,7 @@ describe('союзники в одній провінції', () => {
     )
     const { result, state } = applyMovePhase(testMap, s, [
       mv('r1', 'p0'),
-      { type: 'supportMove', unit: 'r2', target: 'r1', to: 'p0' },
+      { type: 'supportMove', unit: 'r2', target: 'r1' },
       { type: 'supportHold', unit: 'p2u', target: 'a1' } as Order
     ])
     expect(result.dislodged).toEqual([])
@@ -191,5 +191,29 @@ describe('союзники в одній провінції', () => {
     const retreat = { unit: s.units[0] as never, attackFrom: 'p2' }
     expect(retreatOptions(testMap, s.units, retreat, (a, b) => areFriends(s, a, b))).toContain('p0')
     expect(retreatOptions(testMap, s.units, retreat)).not.toContain('p0')
+  })
+})
+
+describe('сапмув і союзи', () => {
+  const sup: Order = { type: 'supportMove', unit: 'q2', target: 'a1' }
+  const units: Parameters<typeof stateWith>[0] = [['a1', 'P', 'army', 'p1'], ['q1', 'R', 'army', 'p0'], ['q2', 'Q', 'army', 'p4']]
+  const orders: Order[] = [{ type: 'move', unit: 'a1', to: 'p0' }, sup]
+
+  it('союзник може підтримати мув', () => {
+    const { state, result } = applyMovePhase(testMap, allied(stateWith(units), 'P', 'Q'), orders)
+    expect(at(state, 'a1')).toBe('p0')
+    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
+  })
+
+  it('без союзу сапмув для чужого юніта стає Hold', () => {
+    const { state, result } = applyMovePhase(testMap, stateWith(units), orders)
+    expect(result.report['q2']?.invalid).toBe(true)
+    expect(at(state, 'a1')).toBe('p1')
+  })
+
+  it('зрада скасовує союзну підтримку цього ходу', () => {
+    const { state, result } = applyMovePhase(testMap, allied(stateWith(units), 'P', 'Q'), orders, [['P', 'Q']])
+    expect(result.report['q2']?.invalid).toBe(true)
+    expect(at(state, 'a1')).toBe('p1')
   })
 })

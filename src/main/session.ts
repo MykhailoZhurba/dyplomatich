@@ -163,6 +163,9 @@ export class NetSession {
   form(builds: Build[], disbands: string[]): void {
     this.client?.submitForm(builds, disbands)
   }
+  rename(unit: string, name: string): void {
+    this.client?.rename(unit, name)
+  }
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.client?.ally(action, other)
   }

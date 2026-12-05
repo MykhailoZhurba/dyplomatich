@@ -1,6 +1,8 @@
+import { useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
-import { provOf } from '../core'
+import { provOf, unitLabel } from '../core'
 import type { MapView as View } from './mapData'
+import { DRAG_THRESHOLD, panBox, zoomAt, type Box } from './mapZoom'
 
 const NEUTRAL = '#e9dcb4'
 const INK = '#4a3b26'
@@ -16,6 +18,8 @@ interface Props {
   /** Куди може піти вибраний юніт: ці провінції підсвічуються й клікаються */
   targets?: string[]
   onPickTarget?: (node: string) => void
+  /** Юніти, яких можна обрати для сапмува: підсвічуються на карті */
+  pickableUnits?: string[]
 }
 
 const ARROW_COLORS = { move: '#d22', relocate: '#e8832a', supportMove: '#e6c200', supportHold: '#2a2', convoy: '#27c' } as const
@@ -33,7 +37,7 @@ const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [] }: Props) {
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
@@ -51,10 +55,20 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     return u ? placeOf(u) : null
   }
   const provPos = (id: string): [number, number] | null => view.geometry[provOf(id)]?.unit ?? null
+  // Сапмув веде до середини стрілки мува підтримуваного, якщо вона відома, інакше до самого юніта
+  const supportEnd = (targetId: string): [number, number] | null => {
+    const tp = unitPos(targetId)
+    const mv = orders.find((x) => x.unit === targetId && (x.type === 'move' || x.type === 'relocate'))
+    const dest = mv && (mv.type === 'move' || mv.type === 'relocate') ? provPos(mv.to) : null
+    return tp && dest ? [(tp[0] + dest[0]) / 2, (tp[1] + dest[1]) / 2] : tp
+  }
   const lines = orders.flatMap((o) => {
     if (o.type === 'hold') return []
     const from = unitPos(o.unit)
-    const to = o.type === 'move' || o.type === 'relocate' || o.type === 'supportMove' ? provPos(o.to) : unitPos(o.type === 'convoy' ? o.army : o.target)
+    let to: [number, number] | null
+    if (o.type === 'move' || o.type === 'relocate') to = provPos(o.to)
+    else if (o.type === 'supportMove') to = supportEnd(o.target)
+    else to = unitPos(o.type === 'convoy' ? o.army : o.target)
     if (!from || !to) return []
     // Обрізаємо лінію, щоб вона не залазила під жетони
     const dx = to[0] - from[0]
@@ -66,8 +80,58 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     return [{ key: `${o.type}-${o.unit}`, type: o.type, from: a, to: b, color: ARROW_COLORS[o.type] }]
   })
   const provinces = Object.values(map.provinces)
+
+  const full: Box = { x: 0, y: 0, w: view.width, h: view.height }
+  const [box, setBox] = useState<Box>(full)
+  const drag = useRef<{ id: number; sx: number; sy: number; box: Box; moved: boolean } | null>(null)
+  const justDragged = useRef(false)
+  const zoomed = box.w < full.w
+
+  const toMap = (svg: SVGSVGElement, cx: number, cy: number): [number, number] => {
+    const m = svg.getScreenCTM()
+    if (!m) return [box.x, box.y]
+    const p = new DOMPoint(cx, cy).matrixTransform(m.inverse())
+    return [p.x, p.y]
+  }
+  const onWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    setBox((b) => zoomAt(b, full, toMap(e.currentTarget, e.clientX, e.clientY), Math.exp(-e.deltaY * 0.0015)))
+  }
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return
+    drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, box, moved: false }
+    justDragged.current = false
+  }
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    const dx = e.clientX - d.sx
+    const dy = e.clientY - d.sy
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return
+      d.moved = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    const scale = e.currentTarget.getScreenCTM()?.a || 1 // пікселів екрана на одиницю карти
+    setBox(panBox(d.box, full, -dx / scale, -dy / scale))
+  }
+  const onPointerEnd = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.moved) justDragged.current = true
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    drag.current = null
+  }
+  // Після перетягування клік не має ставити наказ
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (!justDragged.current) return
+    justDragged.current = false
+    e.stopPropagation()
+  }
+
   return (
-    <svg viewBox={`0 0 ${view.width} ${view.height}`} role="img" aria-label="Карта" style={{ fontFamily: 'Georgia, Cambria, serif' }}>
+    <>
+    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label="Карта"
+      style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
+      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
+      onClickCapture={onClickCapture}>
       <defs>
         <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#8fb4d4" />
@@ -187,7 +251,9 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
             onClick={() => onSelectUnit?.(u.id)}>
+            <title>{unitLabel(u)}</title>
             {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
+            {pickableUnits.includes(u.id) && <circle className="halo" r={29} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <g className="token" filter="url(#shadow)">
               {u.type === 'army'
                 ? <circle r={TOKEN_R} fill={color} stroke="#f7efd8" strokeWidth={3} />
@@ -204,5 +270,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         )
       })}
     </svg>
+    {zoomed && <button type="button" className="zoom-reset" onClick={() => setBox(full)}>Скинути масштаб</button>}
+    </>
   )
 }

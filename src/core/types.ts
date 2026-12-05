@@ -37,6 +37,8 @@ export interface Unit {
   owner: PowerId
   type: UnitType
   at: Node
+  /** Ім'я юніта (гравець може змінити). У старих станах може бракувати */
+  name: string
 }
 
 export type Order =
@@ -48,7 +50,8 @@ export type Order =
    * це ланцюг. Якщо там юніт, який стоїть, переміщення автоматично стає атакою.
    */
   | { type: 'relocate'; unit: string; to: Node }
-  | { type: 'supportMove'; unit: string; target: string; to: ProvinceId }
+  /** Сапмув: лише для свого чи союзного юніта. Ціль підтримки береться з його мува під час розрахунку */
+  | { type: 'supportMove'; unit: string; target: string }
   | { type: 'supportHold'; unit: string; target: string }
   | { type: 'convoy'; unit: string; army: string; to: ProvinceId }
 

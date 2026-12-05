@@ -22,6 +22,7 @@ export interface NetApi {
   orders(orders: Order[], betray: PowerId[]): void
   retreats(choices: RetreatChoice[]): void
   form(builds: Build[], disbands: string[]): void
+  rename(unit: string, name: string): void
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void
   chat(to: string, text: string): void
   /** Лише хост: усі приватні розмови (адмін-панель) */

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { Build, GameMap, Order, RetreatChoice } from '../core'
-import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrder } from '../core'
+import { areFriends, buildSlots, formStatus, provOf, unitLabel, retreatOptions, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { fleetNodes, moveOptions, withConvoys } from './orderDraft'
+import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
@@ -43,11 +43,21 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
 
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
-    return u && u.owner === power && !validateOrder(map, u, o, unitMap)
+    return u && u.owner === power && !validateOrder(map, u, o, unitMap, (a, b) => areFriends(state, a, b))
   })
   const orders = withConvoys(map, state.units, validOrders)
   const showTargets = state.phase === 'move' && !over && !!selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
   const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, state.units, drafts) : []
+
+  // Режим вибору підтримуваного: сапмув обрано, але юніта ще не названо. Доступні свої й союзні юніти
+  const draftOfSelected = selectedUnit ? drafts[selectedUnit.id] : undefined
+  const pickable = state.phase === 'move' && selectedUnit && draftOfSelected?.type === 'supportMove' && !draftOfSelected.target
+    ? supportableUnits(state.units, selectedUnit, (a, b) => areFriends(state, a, b)).map((u) => u.id)
+    : []
+  const selectUnit = (id: string) => {
+    if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
+    else setSelected(mine.some((u) => u.id === id) ? id : null)
+  }
 
   const submitOrders = () => net?.orders(orders, betray as string[])
   const myRetreats = state.retreats.filter((r) => r.unit.owner === power)
@@ -77,7 +87,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
     <div className="game">
       <div className="board">
         <MapView map={map} view={mapView} state={state} orders={state.phase === 'move' ? orders : []} selected={selected}
-          onSelectUnit={(id) => setSelected(mine.some((u) => u.id === id) ? id : null)} targets={targets}
+          onSelectUnit={selectUnit} targets={targets} pickableUnits={pickable}
           onPickTarget={(to) => selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })} />
       </div>
       <aside className="sidebar">
@@ -113,6 +123,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             <h3>Накази</h3>
             {selectedUnit
               ? <OrderPanel map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+                  onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>Клікніть свій юніт: підсвітяться провінції, куди він може піти. Клік по підсвіченій ставить Мув.</p>}
             <button className="primary" onClick={submitOrders}>{done ? 'Оновити накази' : 'Здати накази'}</button>
@@ -124,7 +135,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             <h3>Відступ</h3>
             {myRetreats.map((r) => (
               <label key={r.unit.id}>
-                {r.unit.id} відступає:{' '}
+                {unitLabel(r.unit)} відступає:{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
                   <option value="">знищити</option>
                   {retreatOptions(map, state.units, r, (a, b) => areFriends(state, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)]?.name ?? n}</option>)}
@@ -142,7 +153,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
               <div>Прибрати {st.excess}:{' '}
                 {mine.map((u) => (
                   <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                    onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{u.id}</label>
+                    onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitLabel(u)}</label>
                 ))}
               </div>
             )}

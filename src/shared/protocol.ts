@@ -1,4 +1,4 @@
-import type { Build, GameState, Order, PowerId, RetreatChoice } from '../core'
+import { MAX_UNIT_NAME, type Build, type GameState, type Order, type PowerId, type RetreatChoice } from '../core'
 
 /** Версія протоколу: хост відхиляє клієнтів з іншою */
 export const PROTOCOL_VERSION = 1
@@ -15,6 +15,7 @@ export type ClientMsg =
   | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
   | { t: 'retreats'; choices: RetreatChoice[] }
   | { t: 'form'; builds: Build[]; disbands: string[] }
+  | { t: 'rename'; unit: string; name: string }
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
   /** `to`: 'all' (загальний чат) або держава (приватне повідомлення) */
   | { t: 'chat'; to: string; text: string }
@@ -78,7 +79,7 @@ function parseOrder(o: unknown): Order | null {
     case 'relocate':
       return isStr(o['to']) ? { type: 'relocate', unit, to: o['to'] } : null
     case 'supportMove':
-      return isStr(o['target']) && isStr(o['to']) ? { type: 'supportMove', unit, target: o['target'], to: o['to'] } : null
+      return isStr(o['target']) ? { type: 'supportMove', unit, target: o['target'] } : null
     case 'supportHold':
       return isStr(o['target']) ? { type: 'supportHold', unit, target: o['target'] } : null
     case 'convoy':
@@ -126,6 +127,9 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const disbands = parseList(raw['disbands'], (d) => (isStr(d) ? d : null))
       return builds && disbands ? { t: 'form', builds, disbands } : null
     }
+    case 'rename':
+      // Порожнє ім'я дозволено: воно скидає типове
+      return isStr(raw['unit']) && typeof raw['name'] === 'string' && raw['name'].length <= MAX_UNIT_NAME ? { t: 'rename', unit: raw['unit'], name: raw['name'] } : null
     case 'ally': {
       const a = raw['action']
       if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'break' || a === 'announce')) return null

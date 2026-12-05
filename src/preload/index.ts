@@ -11,6 +11,7 @@ const net: NetApi = {
   orders: (orders, betray) => ipcRenderer.send('net:orders', orders, betray),
   retreats: (choices) => ipcRenderer.send('net:retreats', choices),
   form: (builds, disbands) => ipcRenderer.send('net:form', builds, disbands),
+  rename: (unit, name) => ipcRenderer.send('net:rename', unit, name),
   ally: (action, other) => ipcRenderer.send('net:ally', action, other),
   chat: (to, text) => ipcRenderer.send('net:chat', to, text),
   adminChats: () => ipcRenderer.invoke('net:adminChats'),
