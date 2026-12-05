@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { botDecisions, type BotLevel } from '../bot'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
 import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
 import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
@@ -10,10 +11,15 @@ import type { MapView as View } from './mapData'
 interface Props {
   map: GameMap
   view: View
+  /** Одиночна гра: людина грає лише за цю державу, решту ведуть боти */
+  human?: PowerId
+  botLevel?: BotLevel
 }
 
-/** Локальна гра на одному ПК (для розробки): усі накази вводить одна людина */
-export function LocalGame({ map, view }: Props) {
+const newSeed = (): number => Math.floor(Math.random() * 4294967296)
+
+/** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
+export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
   useLang()
   const [game, setGame] = useState<GameState>(() => createGame(map))
   const [drafts, setDrafts] = useState<Record<string, Order>>({})
@@ -27,9 +33,10 @@ export function LocalGame({ map, view }: Props) {
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
   const selectedUnit = selected ? unitMap.get(selected) : undefined
+  const solo = human !== undefined
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
-    return u && !validateOrder(map, u, o, unitMap, (a, b) => areFriends(game, a, b))
+    return u && (!solo || u.owner === human) && !validateOrder(map, u, o, unitMap, (a, b) => areFriends(game, a, b))
   })
   // Куди може піти вибраний юніт: підсвічується на карті, клік ставить Мув
   const showTargets = game.phase === 'move' && !game.winners.length && selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
@@ -44,14 +51,15 @@ export function LocalGame({ map, view }: Props) {
     : []
   const selectUnit = (id: string) => {
     if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
-    else setSelected(id)
+    else if (!solo || unitMap.get(id)?.owner === human) setSelected(id)
   }
   // Накази Конвой для флотів на шляху армії додаються автоматично
   const orders = withConvoys(map, game.units, validOrders)
 
   const resolveMove = () => {
     const pairs = betrayals.map((k) => k.split('|') as [string, string])
-    const { state, result } = applyMovePhase(map, game, orders, pairs)
+    const botOrders = solo ? botDecisions(map, game, [human], botLevel, newSeed()).orders : []
+    const { state, result } = applyMovePhase(map, game, [...orders, ...botOrders], pairs)
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
     setGame(state)
@@ -61,7 +69,8 @@ export function LocalGame({ map, view }: Props) {
     setBetrayals([])
   }
   const resolveRetreat = () => {
-    const choices: RetreatChoice[] = Object.entries(retreats).filter(([, to]) => to).map(([unit, to]) => ({ unit, to }))
+    const own: RetreatChoice[] = Object.entries(retreats).filter(([, to]) => to).map(([unit, to]) => ({ unit, to }))
+    const choices = solo ? [...own, ...botDecisions(map, game, [human], botLevel, newSeed()).choices] : own
     setGame(applyRetreatPhase(map, game, choices))
     note(t('log.retreatDone'))
   }
@@ -74,7 +83,8 @@ export function LocalGame({ map, view }: Props) {
       const [owner, at] = key.split(':') as [string, string]
       return { owner, type: type as 'army' | 'fleet', at: type === 'fleet' ? (fleetNodes(map, at)[0] ?? at) : at }
     })
-    const next = applyFormPhase(map, game, { builds: list, disbands })
+    const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
+    const next = applyFormPhase(map, game, { builds: [...list, ...(bots?.builds ?? [])], disbands: [...disbands, ...(bots?.disbands ?? [])] })
     note(next.winners.length ? t('log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
     setGame(next)
     setBuilds({})
@@ -94,6 +104,16 @@ export function LocalGame({ map, view }: Props) {
   const [offer, setOffer] = useState<{ from: string; to: string }>({ from: map.powers[0] ?? '', to: map.powers[1] ?? '' })
 
   const powers: PowerId[] = map.powers.filter((p) => !game.eliminated.includes(p))
+  // Одиночна гра: фази, де людині нема що вводити, проходять самі
+  useEffect(() => {
+    if (!solo || game.winners.length) return
+    const st = formStatus(game, human)
+    const needsForm = st.excess > 0 || (st.room > 0 && buildSlots(map, game, human).length > 0)
+    if (game.phase === 'paint') resolvePaint()
+    else if (game.phase === 'retreat' && !game.retreats.some((r) => r.unit.owner === human)) resolveRetreat()
+    else if (game.phase === 'form' && !needsForm) resolveForm()
+  }, [game])
+  const myPowers = solo ? powers.filter((p) => p === human) : powers
   const totalSc = Object.values(map.provinces).filter((x) => x.supplyCenter).length
   const scOf = (p: string) => Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length
   const over = game.winners.length > 0
@@ -109,6 +129,7 @@ export function LocalGame({ map, view }: Props) {
             <span className="badge">{t(`phase.${game.phase}`)}</span>
           </div>
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
+          {solo && <p>{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
         </section>
 
@@ -143,7 +164,7 @@ export function LocalGame({ map, view }: Props) {
         {!over && game.phase === 'retreat' && (
           <section className="card">
             <h3>{t('game.retreat')}</h3>
-            {game.retreats.map((r) => (
+            {game.retreats.filter((r) => !solo || r.unit.owner === human).map((r) => (
               <label key={r.unit.id}>
                 {unitName(r.unit)} ({pname(r.unit.owner)}) {t('game.retreats')}{' '}
                 <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
@@ -165,7 +186,7 @@ export function LocalGame({ map, view }: Props) {
         {!over && game.phase === 'form' && (
           <section className="card">
             <h3>{t('game.form')}</h3>
-            {powers.map((p) => {
+            {myPowers.map((p) => {
               const st = formStatus(game, p)
               const slots = st.room > 0 ? buildSlots(map, game, p) : []
               return (
@@ -197,7 +218,7 @@ export function LocalGame({ map, view }: Props) {
           </section>
         )}
 
-        <section className="card">
+        {!solo && <section className="card">
           <h3>{t('ally.title')}</h3>
           <div className="row">
             <select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
@@ -230,7 +251,7 @@ export function LocalGame({ map, view }: Props) {
             </div>
           ))}
           {!game.proposals.length && !game.alliances.length && <p className="empty">{t('ally.none')}</p>}
-        </section>
+        </section>}
 
         <section className="card">
           <h3>{t('game.log')}</h3>

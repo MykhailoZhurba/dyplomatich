@@ -4,11 +4,12 @@ import { Guide } from './Guide'
 import { MapEditor } from './editor/MapEditor'
 import { LangSwitch } from './LangSwitch'
 import { LocalGame } from './LocalGame'
+import { SoloSetup } from './SoloSetup'
 import { NetApp } from './NetApp'
 import { mapTitle, t, useLang } from './i18n'
 import { DEFAULT_MAP_ID, MAPS } from './mapData'
 
-type Mode = 'menu' | 'local' | 'host' | 'join' | 'editor' | 'guide'
+type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide'
 
 /** Пункт головного меню: назва і пояснення одним рядком */
 function MenuItem({ title, note, onClick, disabled, primary }: { title: string; note: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
@@ -26,8 +27,11 @@ export function App() {
   // Нова сесія = новий key: React скидає весь стан гри (хід, накази, союзи, журнал).
   const [session, setSession] = useState(0)
   const [mapId, setMapId] = useState(DEFAULT_MAP_ID)
+  const [soloPower, setSoloPower] = useState<string | null>(null)
   const restart = () => {
-    if (window.confirm(t('app.restartConfirm'))) setSession((s) => s + 1)
+    if (!window.confirm(t('app.restartConfirm'))) return
+    setSession((s) => s + 1)
+    setSoloPower(null)
   }
   const hasNet = typeof window !== 'undefined' && !!window.net
   return (
@@ -41,15 +45,16 @@ export function App() {
             {Object.keys(MAPS).map((id) => <option key={id} value={id}>{mapTitle(id)}</option>)}
           </select>
         )}
-        {mode === 'local' && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
-        {(mode === 'local' || mode === 'editor' || mode === 'guide') && <button className="ghost" onClick={() => setMode('menu')}>{t('app.menu')}</button>}
+        {(mode === 'local' || (mode === 'solo' && soloPower)) && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
+        {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide') && <button className="ghost" onClick={() => { setMode('menu'); setSoloPower(null) }}>{t('app.menu')}</button>}
         <LangSwitch />
       </header>
       {mode === 'menu' && (
         <div className="menu">
           <section className="card form-card">
             <h2>{t('menu.start')}</h2>
-            <MenuItem primary disabled={!hasNet} onClick={() => setMode('host')} title={t('menu.create')} note={t('menu.note.create')} />
+            <MenuItem primary onClick={() => setMode('solo')} title={t('menu.solo')} note={t('menu.note.solo')} />
+            <MenuItem disabled={!hasNet} onClick={() => setMode('host')} title={t('menu.create')} note={t('menu.note.create')} />
             <MenuItem disabled={!hasNet} onClick={() => setMode('join')} title={t('menu.join')} note={t('menu.note.join')} />
             <MenuItem onClick={() => setMode('local')} title={t('menu.local')} note={t('menu.note.local')} />
             <MenuItem onClick={() => setMode('editor')} title={t('menu.editor')} note={t('menu.note.editor')} />
@@ -59,6 +64,8 @@ export function App() {
         </div>
       )}
       {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} />}
+      {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={setSoloPower} />}
+      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} human={soloPower} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}
