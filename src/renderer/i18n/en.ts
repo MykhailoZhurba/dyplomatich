@@ -349,4 +349,11 @@ export const en: Record<Key, string> = {
   'menu.note.guide': 'Rules, phases and orders in brief.',
   'game.done': 'orders submitted',
   'common.close': 'Close',
+  'bots.add': 'Add a bot',
+  'bots.remove': 'Remove the bot',
+  'bots.tag': '🤖 bot',
+  'bots.title': 'Bots',
+  'bots.hint': 'Give a country to a bot if its player left. The bot plays fair: it sees only what that country would see.',
+  'bots.handover': 'Give to a bot',
+  'bots.none': 'Every country is held by a player.',
 }

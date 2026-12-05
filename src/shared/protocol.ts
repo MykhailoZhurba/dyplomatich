@@ -1,3 +1,4 @@
+import type { BotLevel } from '../bot'
 import { MAX_UNIT_NAME, type Build, type GameState, type Order, type PowerId, type RetreatChoice } from '../core'
 
 /** Версія протоколу: хост відхиляє клієнтів з іншою */
@@ -47,6 +48,8 @@ export interface PlayerView {
   yourPower: PowerId | null
   players: PlayerInfo[]
   started: boolean
+  /** Держави, за які грає бот */
+  bots: { power: PowerId; level: BotLevel }[]
   state: GameState
   /** Держави, які вже здали накази поточної фази (самі накази не передаються) */
   submitted: PowerId[]

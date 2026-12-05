@@ -1,5 +1,6 @@
 export * from './types'
 export { easyBot } from './easy'
+export { createBot } from './create'
 export { playBotGame, type SimOptions, type SimResult } from './sim'
 export { createRng, pick, shuffle, type Rng } from './rng'
 export { distanceToProvinces } from './graph'
