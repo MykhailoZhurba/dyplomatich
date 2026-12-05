@@ -68,7 +68,7 @@ describe('відступ', () => {
   const afterAttack = () =>
     applyMovePhase(testMap, dislodgedState(), [
       { type: 'move', unit: 'a1', to: 'p4' },
-      { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p4' }
+      { type: 'supportMove', unit: 'a2', target: 'a1' }
     ]).state
 
   it('вибитий юніт не показується серед юнітів, доки не відступить', () => {
