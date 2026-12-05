@@ -218,7 +218,7 @@ describe('злиття', () => {
   })
   it('відмовляє, якщо ЦС є в обох провінціях', () => {
     const d = setProvince(withC(), 'b', { supplyCenter: true })
-    expect(mergeProvinces(d, 'a', 'b')).toMatchObject({ ok: false, error: 'В обох провінціях є ЦС: в одній провінції може бути лише один ЦС' })
+    expect(mergeProvinces(d, 'a', 'b')).toMatchObject({ ok: false, error: 'В обох провінціях є ТЦК: в одній провінції може бути лише один ТЦК' })
   })
   it('відмовляє для суходолу з морем', () => {
     const r = mergeProvinces(withC(), 'b', 'sea')
