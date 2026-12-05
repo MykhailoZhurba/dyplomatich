@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { createBot, createRng, phraseFor, type BotLevel, type Lang, type Trigger } from '../bot'
+import { applyBotDiplomacy, botReactions, createBot, createRng, phraseFor, playerState, type BotLevel, type Lang, type Trigger } from '../bot'
 import type { Build, GameMap, GameState, MoveResult, Order, PowerId, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, renameUnit, visibleAlliances
+  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, renameUnit
 } from '../core'
 import { MAPS } from '../shared/maps'
 import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
@@ -384,12 +384,7 @@ export class GameHost {
 
   /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій */
   private stateFor(power: PowerId | null): GameState {
-    const s = this.state
-    return {
-      ...s,
-      alliances: visibleAlliances(s, power ?? 'nobody'),
-      proposals: s.proposals.filter((pr) => pr.from === power || pr.to === power)
-    }
+    return playerState(this.state, power)
   }
 
   private nextSeed(): number {
@@ -414,26 +409,11 @@ export class GameHost {
   /** Боти відповідають на пропозиції союзу й самі пропонують сусідам (не частіше одного разу за хід) */
   private botsDiplomacy(): void {
     if (!this.started || this.state.winners.length) return
-    for (const [power, level] of this.bots) {
-      if (this.state.eliminated.includes(power)) continue
-      const actions = createBot(level).diplomacy({ map: this.opts.map, power, state: this.stateFor(power), seed: this.nextSeed() })
-      for (const a of actions) {
-        try {
-          if (a.action === 'accept') {
-            this.state = acceptAlliance(this.state, power, a.other)
-            this.say(power, a.other, 'allyAccepted', a.other)
-          } else if (a.action === 'decline') {
-            this.state = declineAlliance(this.state, power, a.other)
-            this.say(power, a.other, 'allyDeclined', a.other)
-          } else if (this.proposedTurn.get(power) !== this.state.turn) {
-            this.state = proposeAlliance(this.state, power, a.other)
-            this.proposedTurn.set(power, this.state.turn)
-          }
-        } catch {
-          // пропозиція вже втратила сенс (союз є, держава вибула): бот просто пропускає її
-        }
-      }
-    }
+    const turn = this.state.turn
+    const talk = applyBotDiplomacy(this.opts.map, this.state, this.bots, this.nextSeed(), (p) => this.proposedTurn.get(p) !== turn)
+    this.state = talk.state
+    for (const p of talk.proposed) this.proposedTurn.set(p, turn)
+    for (const r of talk.reactions) this.say(r.from, r.to, r.trigger, r.other)
   }
 
   /** Людина відповіла на пропозицію бота або розірвала союз із ним */
@@ -446,17 +426,7 @@ export class GameHost {
 
   /** Після розрахунку боти реагують: зрада, вибитий юніт, втрачені й захоплені центри, вибування, кінець гри */
   private botsReactToResult(prev: GameState, betrayals: [PowerId, PowerId][]): void {
-    const next = this.state
-    for (const [from, to] of betrayals) if (this.bots.has(to)) this.say(to, from, 'betrayed', from)
-    for (const r of next.retreats) if (this.bots.has(r.unit.owner)) this.say(r.unit.owner, CHAT_ALL, 'unitDislodged')
-    for (const [id, now] of Object.entries(next.owners)) {
-      const before = prev.owners[id]
-      if (before === now || !this.opts.map.provinces[id]?.supplyCenter) continue
-      if (before && now && this.bots.has(before)) this.say(before, now, 'centreLost', now)
-      if (before && now && this.bots.has(now)) this.say(now, before, 'centreTaken', before)
-    }
-    for (const p of next.eliminated) if (!prev.eliminated.includes(p) && this.bots.has(p)) this.say(p, CHAT_ALL, 'eliminated')
-    if (next.winners.length && !prev.winners.length) for (const p of this.bots.keys()) this.say(p, CHAT_ALL, next.winners.includes(p) ? 'win' : 'lose')
+    for (const r of botReactions(this.opts.map, prev, this.state, betrayals, (p) => this.bots.has(p))) this.say(r.from, r.to, r.trigger, r.other)
   }
 
   /** Боти здають накази тим самим шляхом, що й гравці: лише для своїх юнітів і лише в потрібній фазі */
