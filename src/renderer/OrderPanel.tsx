@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { GameMap, Order, Unit } from '../core'
 import { MAX_UNIT_NAME, neighborNodes, provOf, unitLabel } from '../core'
-import { convoyChain, convoyDestinations, moveOptions, supportTargets } from './orderDraft'
+import { convoyChain, convoyDestinations, moveOptions } from './orderDraft'
 
 interface Props {
   map: GameMap
@@ -48,7 +48,7 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
     if (t === 'hold') onChange({ type: 'hold', unit: unit.id })
     else if (t === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit, units, drafts)) })
     else if (t === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(neighborNodes(map, unit)) })
-    else if (t === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: first(others.map((u) => u.id)), to: first(supportTargets(map, unit)) })
+    else if (t === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: '' })
     else if (t === 'supportHold') onChange({ type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) })
     else onChange({ type: 'convoy', unit: unit.id, army: first(others.filter((u) => u.type === 'army').map((u) => u.id)), to: first(convoyDestinations(map)) })
   }
@@ -76,8 +76,9 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
       )}
       {order?.type === 'supportMove' && (
         <>
-          <label> Кого: {pick(order.target, others.map((u) => u.id), (id) => label(others.find((u) => u.id === id) as Unit), (target) => onChange({ ...order, target }))}</label>
-          <label> Куди: {pick(order.to, supportTargets(map, unit), name, (to) => onChange({ ...order, to }))}</label>
+          {order.target
+            ? <p>Підтримуєте: {label(others.find((u) => u.id === order.target) ?? unit)} <button className="small" onClick={() => onChange({ ...order, target: '' })}>Обрати іншого</button></p>
+            : <p className="hint">Клікніть на карті юніта (свого чи союзного), якого підтримуєте.</p>}
         </>
       )}
       {order?.type === 'supportHold' && (

@@ -74,7 +74,7 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
     if (homeScs(map, power).every((p) => owners[p.id] !== power)) {
       eliminated.push(power)
       units = units.filter((u) => u.owner !== power)
-      for (const p of Object.values(map.provinces)) if (p.supplyCenter && owners[p.id] === power) owners[p.id] = null
+      for (const id of Object.keys(owners)) if (owners[id] === power) owners[id] = null
     }
   }
 

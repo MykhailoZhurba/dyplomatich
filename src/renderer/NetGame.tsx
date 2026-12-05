@@ -4,7 +4,7 @@ import { areFriends, buildSlots, formStatus, provOf, unitLabel, retreatOptions, 
 import type { PlayerView } from '../shared/protocol'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { fleetNodes, moveOptions, withConvoys } from './orderDraft'
+import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
@@ -41,11 +41,21 @@ export function NetGame({ view, map, mapView, isHost, onLeave }: Props) {
 
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
-    return u && u.owner === power && !validateOrder(map, u, o, unitMap)
+    return u && u.owner === power && !validateOrder(map, u, o, unitMap, (a, b) => areFriends(state, a, b))
   })
   const orders = withConvoys(map, state.units, validOrders)
   const showTargets = state.phase === 'move' && !over && !!selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
   const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, state.units, drafts) : []
+
+  // Режим вибору підтримуваного: сапмув обрано, але юніта ще не названо. Доступні свої й союзні юніти
+  const draftOfSelected = selectedUnit ? drafts[selectedUnit.id] : undefined
+  const pickable = state.phase === 'move' && selectedUnit && draftOfSelected?.type === 'supportMove' && !draftOfSelected.target
+    ? supportableUnits(state.units, selectedUnit, (a, b) => areFriends(state, a, b)).map((u) => u.id)
+    : []
+  const selectUnit = (id: string) => {
+    if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
+    else setSelected(mine.some((u) => u.id === id) ? id : null)
+  }
 
   const submitOrders = () => net?.orders(orders, betray as string[])
   const myRetreats = state.retreats.filter((r) => r.unit.owner === power)
@@ -75,7 +85,7 @@ export function NetGame({ view, map, mapView, isHost, onLeave }: Props) {
     <div className="game">
       <div className="board">
         <MapView map={map} view={mapView} state={state} orders={state.phase === 'move' ? orders : []} selected={selected}
-          onSelectUnit={(id) => setSelected(mine.some((u) => u.id === id) ? id : null)} targets={targets}
+          onSelectUnit={selectUnit} targets={targets} pickableUnits={pickable}
           onPickTarget={(to) => selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })} />
       </div>
       <aside className="sidebar">

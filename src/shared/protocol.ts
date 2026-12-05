@@ -62,7 +62,7 @@ function parseOrder(o: unknown): Order | null {
     case 'relocate':
       return isStr(o['to']) ? { type: 'relocate', unit, to: o['to'] } : null
     case 'supportMove':
-      return isStr(o['target']) && isStr(o['to']) ? { type: 'supportMove', unit, target: o['target'], to: o['to'] } : null
+      return isStr(o['target']) ? { type: 'supportMove', unit, target: o['target'] } : null
     case 'supportHold':
       return isStr(o['target']) ? { type: 'supportHold', unit, target: o['target'] } : null
     case 'convoy':

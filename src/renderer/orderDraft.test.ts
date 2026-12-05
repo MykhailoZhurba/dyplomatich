@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createGame } from '../core'
 import { buildSlots, formStatus } from '../core'
 import { applyMovePhase } from '../core'
-import { convoyChain, convoyDestinations, fleetNodes, moveOptions, supportTargets, withConvoys } from './orderDraft'
+import { convoyChain, convoyDestinations, fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import { demoMap } from './mapData'
 
 describe('чернетка наказів', () => {
@@ -19,8 +19,13 @@ describe('чернетка наказів', () => {
     expect(moveOptions(demoMap, unit('u4'), state.units).sort()).toEqual(['c30', 'c41', 'c43', 'c50'])
   })
 
-  it('цілі підтримки це сусіди юніта', () => {
-    expect(supportTargets(demoMap, unit('u1'))).toContain('c11')
+  it('сапмув можна дати лише своїм і союзним юнітам', () => {
+    const u1 = unit('u1')
+    const other = state.units.find((u) => u.owner !== u1.owner)!
+    const own = state.units.filter((u) => u.owner === u1.owner && u.id !== u1.id).map((u) => u.id)
+    expect(supportableUnits(state.units, u1, (a, b) => a === b).map((u) => u.id)).toEqual(own)
+    expect(supportableUnits(state.units, u1, () => true).map((u) => u.id)).toContain(other.id)
+    expect(supportableUnits(state.units, u1, () => true).map((u) => u.id)).not.toContain('u1')
   })
 
   it('місця для висадки конвоєм це прибережні провінції', () => {

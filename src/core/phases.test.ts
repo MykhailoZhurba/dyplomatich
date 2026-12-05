@@ -68,7 +68,7 @@ describe('відступ', () => {
   const afterAttack = () =>
     applyMovePhase(testMap, dislodgedState(), [
       { type: 'move', unit: 'a1', to: 'p4' },
-      { type: 'supportMove', unit: 'a2', target: 'a1', to: 'p4' }
+      { type: 'supportMove', unit: 'a2', target: 'a1' }
     ]).state
 
   it('вибитий юніт не показується серед юнітів, доки не відступить', () => {
@@ -187,6 +187,17 @@ describe('ФОРМ', () => {
     const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
     expect(n.eliminated).toEqual(['P'])
     expect(n.units.map((u) => u.id).sort()).toEqual(['q1', 'q2'])
+    expect(n.owners['p1']).toBe('Q')
+  })
+
+  it('вибула держава втрачає всі провінції: ЦС і пофарбовані стають нейтральними, захоплене лишається за захопленим', () => {
+    const owners = { ...createGame(testMap).owners, p3: 'P', p0: 'Q', p6: 'P' }
+    const s = formState([['q1', 'Q', 'army', 'p1'], ['q2', 'Q', 'army', 'p2']], { owners, scSnapshot: { P: 2, Q: 2, R: 1 } })
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    expect(n.eliminated).toEqual(['P'])
+    expect(n.owners['p3']).toBeNull() // пофарбована без ЦС
+    expect(n.owners['p6']).toBeNull() // чужий ЦС у власності вибулої
+    expect(n.owners['p0']).toBe('Q') // захоплене іншою державою
     expect(n.owners['p1']).toBe('Q')
   })
 

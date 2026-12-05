@@ -3,7 +3,7 @@ import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '.
 import { areFriends, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, unitLabel, retreatOptions, validateOrder } from '../core'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
-import { fleetNodes, moveOptions, withConvoys } from './orderDraft'
+import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 const PHASE_NAMES = { move: 'ХІД', retreat: 'ВІДСТУП', paint: 'ПОФАРБУВАННЯ', form: 'ФОРМ' } as const
@@ -29,13 +29,22 @@ export function LocalGame({ map, view }: Props) {
   const selectedUnit = selected ? unitMap.get(selected) : undefined
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
-    return u && !validateOrder(map, u, o, unitMap)
+    return u && !validateOrder(map, u, o, unitMap, (a, b) => areFriends(game, a, b))
   })
   // Куди може піти вибраний юніт: підсвічується на карті, клік ставить Мув
   const showTargets = game.phase === 'move' && !game.winners.length && selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
   const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, game.units, drafts) : []
   const pickTarget = (to: string) => {
     if (selectedUnit) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })
+  }
+  // Режим вибору підтримуваного: сапмув обрано, але юніта ще не названо
+  const draftOfSelected = selectedUnit ? drafts[selectedUnit.id] : undefined
+  const pickable = game.phase === 'move' && selectedUnit && draftOfSelected?.type === 'supportMove' && !draftOfSelected.target
+    ? supportableUnits(game.units, selectedUnit, (a, b) => areFriends(game, a, b)).map((u) => u.id)
+    : []
+  const selectUnit = (id: string) => {
+    if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
+    else setSelected(id)
   }
   // Накази Конвой для флотів на шляху армії додаються автоматично
   const orders = withConvoys(map, game.units, validOrders)
@@ -91,7 +100,7 @@ export function LocalGame({ map, view }: Props) {
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={setSelected} targets={targets} onPickTarget={pickTarget} />
+        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} />
       </div>
       <aside className="sidebar">
         <section className="card">
