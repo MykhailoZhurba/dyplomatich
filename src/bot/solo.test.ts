@@ -24,7 +24,7 @@ describe('botDecisions', () => {
     expect(botDecisions(testMap, form, ['Q'], 'easy', 4).disbands).toHaveLength(2)
   })
 
-  it('refuses a level that is not ready yet', () => {
-    expect(() => botDecisions(testMap, createGame(testMap), ['P'], 'hard', 1)).toThrow()
+  it('refuses an unknown level', () => {
+    expect(() => botDecisions(testMap, createGame(testMap), ['P'], 'nightmare' as never, 1)).toThrow()
   })
 })
