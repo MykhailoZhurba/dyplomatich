@@ -349,6 +349,7 @@ export const uk = {
   'solo.pickPower': 'Оберіть свою державу',
   'solo.level': 'Сила ботів',
   'solo.level.easy': 'Новачок',
+  'solo.level.medium': 'Середній',
   'solo.start': 'Почати гру',
   'menu.note.local': 'Усі держави на одному ПК: спробувати правила.',
   'menu.note.editor': 'Межі, сусіди, підписи провінцій.',

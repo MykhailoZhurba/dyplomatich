@@ -1,5 +1,6 @@
-import type { Build, GameMap, GameState, Order, PowerId, ProvinceId, RetreatChoice } from '../core'
+import type { Build, Order, ProvinceId, RetreatChoice } from '../core'
 import { areFriends, buildSlots, formStatus, neighborNodes, provOf, retreatOptions, validateOrder } from '../core'
+import { fleetNode, targetScs } from './common'
 import { distanceToProvinces } from './graph'
 import { createRng, pick, shuffle, type Rng } from './rng'
 import type { Bot, BotInput, BotOutput } from './types'
@@ -10,9 +11,6 @@ const P_ADVANCE = 0.85
 const P_WANDER = 0.3
 /** Шанс збудувати флот, а не армію, на прибережному ЦС */
 const P_FLEET = 0.4
-
-const targetScs = (map: GameMap, state: GameState, power: PowerId): Set<ProvinceId> =>
-  new Set(Object.values(map.provinces).filter((p) => p.supplyCenter && state.owners[p.id] !== power).map((p) => p.id))
 
 function moveOrders({ map, power, state }: BotInput, rng: Rng): Order[] {
   const mine = shuffle(rng, state.units.filter((u) => u.owner === power))
@@ -49,10 +47,6 @@ function retreatChoices({ map, power, state }: BotInput, rng: Rng): RetreatChoic
       return [{ unit: r.unit.id, to }]
     })
 }
-
-/** Вузол для флоту в провінції: сама провінція або перший її берег */
-const fleetNode = (map: GameMap, id: ProvinceId): string | undefined =>
-  id in map.fleetAdj ? id : Object.keys(map.fleetAdj).find((n) => n.startsWith(`${id}/`))
 
 function formChoices({ map, power, state }: BotInput, rng: Rng): { builds: Build[]; disbands: string[] } {
   const { excess, room } = formStatus(state, power)

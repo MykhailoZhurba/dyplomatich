@@ -351,6 +351,7 @@ export const en: Record<Key, string> = {
   'solo.pickPower': 'Pick your country',
   'solo.level': 'Bot strength',
   'solo.level.easy': 'Beginner',
+  'solo.level.medium': 'Intermediate',
   'solo.start': 'Start the game',
   'menu.note.local': 'All powers on one PC: try out the rules.',
   'menu.note.editor': 'Borders, neighbours, province labels.',

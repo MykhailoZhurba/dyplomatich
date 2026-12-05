@@ -1,5 +1,6 @@
 export * from './types'
 export { easyBot } from './easy'
+export { mediumBot } from './medium'
 export { createBot } from './create'
 export { botDecisions, type BotDecisions } from './solo'
 export { playBotGame, type SimOptions, type SimResult } from './sim'
