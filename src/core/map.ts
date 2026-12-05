@@ -56,9 +56,9 @@ export function validateMap(map: GameMap): string[] {
   }
   for (const p of Object.values(map.provinces)) {
     if (p.impassable && (map.armyAdj[p.id]?.length || Object.keys(map.fleetAdj).some((n) => provOf(n) === p.id || map.fleetAdj[n]?.some((m) => provOf(m) === p.id)))) errors.push(`Непрохідна провінція ${p.id} має сусідів`)
-    if (p.impassable && (p.supplyCenter || p.initialOwner)) errors.push(`Непрохідна провінція ${p.id} не може мати ЦС чи власника`)
+    if (p.impassable && (p.supplyCenter || p.initialOwner)) errors.push(`Непрохідна провінція ${p.id} не може мати ТЦК чи власника`)
     if (p.initialOwner && !map.powers.includes(p.initialOwner)) errors.push(`Провінція ${p.id} має невідомого власника`)
-    if (p.type === 'water' && (p.supplyCenter || p.initialOwner)) errors.push(`Море ${p.id} не може мати ЦС чи власника`)
+    if (p.type === 'water' && (p.supplyCenter || p.initialOwner)) errors.push(`Море ${p.id} не може мати ТЦК чи власника`)
   }
   return errors
 }
