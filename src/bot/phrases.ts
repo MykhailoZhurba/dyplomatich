@@ -41,8 +41,8 @@ const MAIN: Record<Trigger, Record<Lang, readonly string[]>> = {
     en: ['They knocked my unit out! Who did that, you morons?', 'I was pushed back! You will pay for this.', 'My men were thrown out! Just you wait, you wretches.']
   },
   centreLost: {
-    uk: ['Мій центр забрали! Злодії!', 'Втратив центр постачання. Хто наступний, що вкрав моє?', 'Забрали моє! Верніть, мерзотники.'],
-    en: ['They took my centre! Thieves!', 'I lost a supply centre. Who is next to steal from me?', 'You took what is mine! Give it back, scoundrels.']
+    uk: ['Мій центр забрали! Злодії!', 'Втратив ТЦК. Хто наступний, що вкрав моє?', 'Забрали моє! Верніть, мерзотники.'],
+    en: ['They took my centre! Thieves!', 'I lost a recruitment centre. Who is next to steal from me?', 'You took what is mine! Give it back, scoundrels.']
   },
   centreTaken: {
     uk: ['Центр мій! Хто тут кращий полководець, невдахи?', 'Ще один центр у моїй кишені. Слабаки.', 'Захопив центр. Дякую за допомогу, {other}, ніколи б не впорався без твоєї дурості.'],

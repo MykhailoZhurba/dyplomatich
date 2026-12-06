@@ -48,9 +48,9 @@ const RULES: [RegExp, string][] = [
   [/^Стартовий юніт невідомої держави (.+)$/, 'Start unit of an unknown power $1'],
   [/^Стартовий юніт у неіснуючій провінції (.+)$/, 'Start unit in a nonexistent province $1'],
   [/^Непрохідна провінція (\S+) має сусідів$/, 'Impassable province $1 has neighbours'],
-  [/^Непрохідна провінція (\S+) не може мати ЦС чи власника$/, 'Impassable province $1 cannot have a supply centre or an owner'],
+  [/^Непрохідна провінція (\S+) не може мати ТЦК чи власника$/, 'Impassable province $1 cannot have a TRC or an owner'],
   [/^Провінція (\S+) має невідомого власника$/, 'Province $1 has an unknown owner'],
-  [/^Море (\S+) не може мати ЦС чи власника$/, 'Sea $1 cannot have a supply centre or an owner'],
+  [/^Море (\S+) не може мати ТЦК чи власника$/, 'Sea $1 cannot have a TRC or an owner'],
   // main-процес: помилки створення гри й з'єднання
   [/^Вкажіть ім’я$/, 'Enter your name'],
   [/^Вкажіть ім’я та код запрошення$/, 'Enter your name and the invite code'],
