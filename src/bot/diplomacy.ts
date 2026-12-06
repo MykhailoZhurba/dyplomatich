@@ -12,8 +12,8 @@ export interface DiplomacyStyle {
   betray: boolean
 }
 
-export const EASY_STYLE: DiplomacyStyle = { accept: 0.5, propose: 0, betray: false }
-export const MEDIUM_STYLE: DiplomacyStyle = { accept: 0.8, propose: 0.35, betray: true }
+export const EASY_STYLE: DiplomacyStyle = { accept: 0.85, propose: 0.15, betray: false }
+export const MEDIUM_STYLE: DiplomacyStyle = { accept: 0.95, propose: 0.6, betray: true }
 
 const MAX_ALLIES = 2
 /** Союзник, що вдвічі сильніший за нас і вже має багато ЦС, вважається загрозою */
@@ -31,7 +31,7 @@ export function decideAllyActions(input: BotInput, style: DiplomacyStyle, rng: R
   const actions: AllyAction[] = []
   let count = allies.length
   for (const pr of state.proposals.filter((x) => x.to === power)) {
-    const fine = count < MAX_ALLIES && sc(pr.from) <= mine * 1.6 + 2
+    const fine = count < MAX_ALLIES && sc(pr.from) <= mine * 2.2 + 3
     if (fine && rng() < style.accept) {
       actions.push({ action: 'accept', other: pr.from })
       count++
