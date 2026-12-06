@@ -1192,24 +1192,32 @@
    "konya"
   ],
   [
+   "calabria",
+   "sicily"
+  ],
+  [
    "algiers",
    "tunis"
+  ],
+  [
+   "sweden",
+   "copenhagen"
+  ],
+  [
+   "berlin",
+   "copenhagen"
+  ],
+  [
+   "corsica",
+   "sardinia"
   ],
   [
    "naples",
    "calabria"
   ],
   [
-   "calabria",
-   "sicily"
-  ],
-  [
    "copenhagen",
    "jutland"
-  ],
-  [
-   "corsica",
-   "sardinia"
   ],
   [
    "istanbul",
@@ -1218,10 +1226,6 @@
   [
    "london",
    "picardy"
-  ],
-  [
-   "copenhagen",
-   "sweden"
   ],
   [
    "madrid",
@@ -1544,6 +1548,10 @@
   [
    "izmir",
    "konya"
+  ],
+  [
+   "calabria",
+   "sicily"
   ],
   [
    "ionian",
