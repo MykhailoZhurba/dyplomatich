@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { applyBotDiplomacy, botDecisions, botReactions, createRng, phraseFor, playerState, type BotLevel, type Reaction } from '../bot'
+import { answerHelp, applyBotDiplomacy, applyPledges, botDecisions, botReactions, createRng, phraseFor, playerState, type BotLevel, type HelpRequest, type Pledge, type Reaction } from '../bot'
+import type { HelpStatus } from '../shared/protocol'
+import { HelpAsk } from './HelpAsk'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
 import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
 import { getLang, powerName, provinceName, t, tr, unitName, useLang } from './i18n'
@@ -60,12 +62,31 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
   // Накази Конвой для флотів на шляху армії додаються автоматично
   const orders = withConvoys(map, game.units, validOrders)
 
+  // Одиночна гра: прохання до ботів про допомогу. Зерно ходу спільне для відповіді й розрахунку, тож план бота той самий
+  const moveSeed = useRef<number | null>(null)
+  const planSeed = (): number => (moveSeed.current ??= newSeed())
+  const [help, setHelp] = useState<{ status: HelpStatus; req: HelpRequest; pledge: Pledge | null }[]>([])
+  const askHelp = (bot: PowerId, unit: string, to?: string) => {
+    if (!solo || help.some((h) => h.req.unit === unit)) return
+    const d = botDecisions(map, game, [human], botLevel, planSeed())
+    const own = new Set(game.units.filter((u) => u.owner === bot).map((u) => u.id))
+    const plan = { orders: d.orders.filter((o) => own.has(o.unit)), betray: d.betrayals.filter(([a]) => a === bot).map(([, b]) => b) }
+    const req: HelpRequest = { from: human, unit, ...(to ? { to } : {}) }
+    const taken = new Set(help.flatMap((h) => (h.status.bot === bot && h.pledge ? [h.pledge.order.unit] : [])))
+    const { reply, order } = answerHelp({ map, power: bot, state: game, seed: 0 }, req, plan, taken)
+    setHelp([...help, { status: { unit, bot, reply, ...(to ? { to } : {}) }, req, pledge: order ? { req, order } : null }])
+    say({ from: bot, to: human, trigger: reply === 'yes' ? 'helpYes' : reply === 'no' ? 'helpNo' : 'helpNotAlly', other: human })
+  }
+
   const resolveMove = () => {
     // Пара [той, хто зраджує, кого зраджують]: у одиночній грі зраджує людина
     const pairs = betrayals.map((k) => k.split('|') as [string, string]).map(([a, b]): [string, string] => (solo && b === human ? [b, a] : [a, b]))
-    const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
+    const bots = solo ? botDecisions(map, game, [human], botLevel, planSeed()) : null
     const allPairs = [...pairs, ...(bots?.betrayals ?? [])]
-    const { state, result } = applyMovePhase(map, game, [...orders, ...(bots?.orders ?? [])], allPairs)
+    const pledges = help.flatMap((h) => (h.pledge ? [h.pledge] : []))
+    const { state, result } = applyMovePhase(map, game, applyPledges([...orders, ...(bots?.orders ?? [])], pledges), allPairs)
+    moveSeed.current = null
+    setHelp([])
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
     setGame(botTurn(game, state, allPairs))
@@ -186,6 +207,11 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintLocal')}</p>}
+            {solo && selectedUnit && (
+              <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
+                bots={powers.filter((p) => p !== human)} asked={help.find((h) => h.req.unit === selectedUnit.id)?.status}
+                onAsk={(bot, to) => askHelp(bot, selectedUnit.id, to)} />
+            )}
             <button className="primary" onClick={resolveMove}>{t('game.resolve')}</button>
           </section>
         )}

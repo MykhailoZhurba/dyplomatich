@@ -459,6 +459,66 @@ describe('дипломатія і фрази ботів', () => {
   })
 })
 
+describe('прохання до ботів', () => {
+  const chats = (c: FakeConn) => c.msgs.filter((m): m is Extract<HostMsg, { t: 'chat' }> => m.t === 'chat').flatMap((m) => m.messages)
+  const start = (allied = true) => {
+    const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0.5 })
+    const p = join(host, 'Піт', 'P')
+    host.setBot('Q', 'medium')
+    host.start()
+    const unit = (id: string, owner: string, at: string) => ({ id, owner, type: 'army' as const, at, name: id })
+    host.setState({
+      ...host.state,
+      units: [unit('a', 'P', 'p1'), unit('b', 'Q', 'p3'), unit('b2', 'Q', 'p4'), unit('c', 'R', 'p0')],
+      alliances: allied ? [{ a: 'P', b: 'Q', announced: true }] : []
+    })
+    return { host, p }
+  }
+
+  it('союзний бот підтримує атаку, і вона вдається', () => {
+    const { host, p } = start()
+    host.handle(p, { t: 'help', bot: 'Q', unit: 'a', to: 'p0' })
+    expect(p.view.myHelp).toEqual([{ unit: 'a', bot: 'Q', to: 'p0', reply: 'yes' }])
+    expect(chats(p).filter((m) => m.from === 'Q' && m.to === 'P')).toHaveLength(1)
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a', to: 'p0' }] })
+    expect(p.view.state.units.find((u) => u.id === 'a')?.at).toBe('p0')
+    expect(p.view.myHelp).toEqual([])
+  })
+
+  it('без союзу бот відмовляє, і атака 1 на 1 не проходить', () => {
+    const { host, p } = start(false)
+    host.handle(p, { t: 'help', bot: 'Q', unit: 'a', to: 'p0' })
+    expect(p.view.myHelp?.[0]?.reply).toBe('notAlly')
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a', to: 'p0' }] })
+    expect(p.view.state.units.find((u) => u.id === 'a')?.at).toBe('p1')
+  })
+
+  it('якщо людина пішла не туди, куди просила, бот виконує свій план', () => {
+    const { host, p } = start()
+    host.handle(p, { t: 'help', bot: 'Q', unit: 'a', to: 'p0' })
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a', to: 'p6' }] })
+    expect(host.lastResult?.report['b2']?.moved ?? false).toBe(false)
+    expect(p.view.state.units.find((u) => u.id === 'c')?.at).toBe('p0')
+  })
+
+  it('просити можна лише бота, лише для свого юніта й один раз на юніт', () => {
+    const { host, p } = start()
+    host.handle(p, { t: 'help', bot: 'R', unit: 'a' })
+    expect(p.lastError?.message).toMatch(/лише в бота/)
+    host.handle(p, { t: 'help', bot: 'Q', unit: 'c' })
+    expect(p.lastError?.message).toMatch(/не ваш/)
+    host.handle(p, { t: 'help', bot: 'Q', unit: 'a' })
+    host.handle(p, { t: 'help', bot: 'Q', unit: 'a', to: 'p0' })
+    expect(p.lastError?.message).toMatch(/вже просили/)
+  })
+
+  it('протокол відкидає прохання без бота чи юніта', () => {
+    expect(parseClientMsg({ t: 'help', bot: 'Q' })).toBeNull()
+    expect(parseClientMsg({ t: 'help', bot: 'Q', unit: 'a', to: 5 })).toBeNull()
+    expect(parseClientMsg({ t: 'help', bot: 'Q', unit: 'a', to: 'p0' })).toEqual({ t: 'help', bot: 'Q', unit: 'a', to: 'p0' })
+  })
+})
+
 describe('запис партії', () => {
   it('пише кадр кожної фази й віддає запис гравцям лише після кінця гри', () => {
     const { host, p, q } = setup()

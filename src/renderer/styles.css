@@ -278,3 +278,7 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .replay-label { font-weight: 600; color: var(--gold-2); margin-left: 8px; }
 .replay-label small { color: var(--muted); font-weight: 400; }
 .replay-timeline { width: 100%; accent-color: #f0d488; }
+
+/* Прохання до ботів про допомогу */
+.help-ask { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.help-ask h4 { margin: 0 0 4px; font-size: 0.9em; }

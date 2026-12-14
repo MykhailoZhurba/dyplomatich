@@ -4,6 +4,7 @@ import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrd
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
+import { HelpAsk } from './HelpAsk'
 import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
@@ -131,6 +132,12 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
                   onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintNet')}</p>}
+            {selectedUnit && (
+              <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
+                bots={view.bots.map((b) => b.power).filter((b) => b !== power && !state.eliminated.includes(b))}
+                asked={view.myHelp?.find((h) => h.unit === selectedUnit.id)}
+                onAsk={(bot, to) => net?.help(bot, selectedUnit.id, to)} />
+            )}
             <button className="primary" onClick={submitOrders}>{done ? t('game.updateOrders') : t('game.submitOrders')}</button>
             {done && <p className="hint" role="status">{t('game.submitted')}</p>}
           </section>

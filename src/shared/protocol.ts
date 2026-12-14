@@ -1,8 +1,8 @@
-import type { BotLevel } from '../bot'
+import type { BotLevel, HelpReply } from '../bot'
 import { MAX_UNIT_NAME, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
 
 /** Версія протоколу: хост відхиляє клієнтів з іншою */
-export const PROTOCOL_VERSION = 1
+export const PROTOCOL_VERSION = 2
 export const MAX_ORDERS = 200
 export const MAX_MESSAGE_BYTES = 64 * 1024
 export const MAX_CHAT_TEXT = 500
@@ -20,6 +20,8 @@ export type ClientMsg =
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
   /** `to`: 'all' (загальний чат) або держава (приватне повідомлення) */
   | { t: 'chat'; to: string; text: string }
+  /** Прохання до бота `bot` підтримати атаку юніта `unit` на провінцію `to` або (без `to`) його оборону */
+  | { t: 'help'; bot: PowerId; unit: string; to?: string }
 
 /** Повідомлення чату: відправника, час і id ставить хост */
 export interface ChatMessage {
@@ -58,9 +60,19 @@ export interface PlayerView {
   myBetray: PowerId[]
   myRetreats: RetreatChoice[]
   myForm: { builds: Build[]; disbands: string[] } | null
+  /** Ваші прохання до ботів у цій фазі та їхні відповіді */
+  myHelp?: HelpStatus[]
   log: string[]
   /** Запис усієї партії: приходить лише після кінця гри */
   replay?: ReplayFrame[]
+}
+
+/** Прохання до бота про допомогу й відповідь на нього */
+export interface HelpStatus {
+  unit: string
+  bot: PowerId
+  to?: string
+  reply: HelpReply
 }
 
 export type HostMsg =
@@ -143,6 +155,10 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'chat': {
       const text = typeof raw['text'] === 'string' ? raw['text'].trim() : ''
       return isStr(raw['to']) && text.length > 0 && text.length <= MAX_CHAT_TEXT ? { t: 'chat', to: raw['to'], text } : null
+    }
+    case 'help': {
+      if (!isStr(raw['bot']) || !isStr(raw['unit']) || !(raw['to'] === undefined || isStr(raw['to']))) return null
+      return { t: 'help', bot: raw['bot'], unit: raw['unit'], ...(raw['to'] !== undefined ? { to: raw['to'] as string } : {}) }
     }
     default:
       return null

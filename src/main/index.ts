@@ -61,6 +61,10 @@ function registerIpc(win: BrowserWindow): void {
     const m = parseClientMsg({ t: 'ally', action, other })
     if (m?.t === 'ally') s.ally(m.action, m.other)
   })
+  ipcMain.on('net:help', (_e, bot: unknown, unit: unknown, to: unknown) => {
+    const m = parseClientMsg({ t: 'help', bot, unit, ...(to === undefined || to === null ? {} : { to }) })
+    if (m?.t === 'help') s.help(m.bot, m.unit, m.to)
+  })
   ipcMain.on('net:chat', (_e, to: unknown, text: unknown) => {
     const m = parseClientMsg({ t: 'chat', to, text })
     if (m?.t === 'chat') s.chat(m.to, m.text)
