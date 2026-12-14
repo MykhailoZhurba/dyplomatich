@@ -1,5 +1,5 @@
-# Збірка для Windows: інсталятор (NSIS) і portable .exe без встановлення.
-# Локально: npm run dist (на Windows). У CI: .github/workflows/release.yml
+# Збірка для Windows (інсталятор NSIS і portable .exe) та macOS (.dmg, universal: Intel і Apple Silicon).
+# Локально: npm run dist (на Windows) або npm run dist:mac (на маку). У CI: .github/workflows/release.yml
 appId: ua.diplomatych.app
 productName: Diplomatych
 copyright: Diplomatych
@@ -15,6 +15,17 @@ win:
       arch: [x64]
     - target: portable
       arch: [x64]
+mac:
+  target:
+    - target: dmg
+      arch: [universal]
+  category: public.app-category.strategy-games
+  # Без платного сертифіката Apple: ad-hoc підпис, інакше на Apple Silicon застосунок не запуститься.
+  # Hardened runtime вимкнено, бо з ad-hoc підписом він не пускає фреймворк Electron.
+  identity: '-'
+  hardenedRuntime: false
+dmg:
+  artifactName: Diplomatych-${version}-mac.dmg
 nsis:
   oneClick: false
   perMachine: false
