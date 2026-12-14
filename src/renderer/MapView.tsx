@@ -6,7 +6,7 @@ import soldierImg from './assets/soldier.png?inline'
 import { cityImage } from './cityStyles'
 import fleetImg from './assets/fleet.png?inline'
 import { ORDER_COLORS } from './orderLook'
-import { facingOf, fleetSpot, squadSlots } from './unitSpots'
+import { armySpot, facingOf, fleetSpot, squadSlots } from './unitSpots'
 import type { MapView as View } from './mapData'
 import { DRAG_THRESHOLD, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 
@@ -71,7 +71,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const placeOf = (u: (typeof state.units)[number]): [number, number] | null => {
     const g = view.geometry[provOf(u.at)]
     if (!g) return null
-    const base = u.type === 'fleet' ? (fleetSpot(map, view, u) ?? g.unit) : g.unit
+    const base = (u.type === 'fleet' ? fleetSpot(map, view, u) : armySpot(map, view, u)) ?? g.unit
     const mates = state.units.filter((x) => provOf(x.at) === provOf(u.at))
     const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 40
     return [base[0] + dx, base[1]]

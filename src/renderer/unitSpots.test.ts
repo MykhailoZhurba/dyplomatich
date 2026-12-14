@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createGame, type Unit } from '../core'
 import { MAPS, demoMap, demoView } from './mapData'
-import { facingOf, fleetSpot, inside, parsePolys, squadSlots } from './unitSpots'
+import { CITY_BOX, FLEET_BOX, SQUAD_BOX, armySpot, boxesOverlap, facingOf, fleetSpot, inside, parsePolys, squadSlots } from './unitSpots'
 
 describe('місця юнітів на карті', () => {
   it('шість солдатиків трикутником із вістрям у напрямку кута', () => {
@@ -35,6 +35,17 @@ describe('місця юнітів на карті', () => {
     const fleets = state.units.filter((x: Unit) => x.type === 'fleet')
     expect(fleets.length).toBeGreaterThan(0)
     for (const u of fleets) expect(water.some((polys) => inside(polys, fleetSpot(map, view, u)!))).toBe(true)
+  })
+
+  it('армії й флоти стартової позиції Європи не накривають значки міст', () => {
+    const { map, view } = MAPS['europe']!
+    const state = createGame(map)
+    const cities = Object.values(map.provinces).flatMap((p) => (p.supplyCenter ? [view.geometry[p.id]!.sc] : []))
+    for (const u of state.units) {
+      const at = (u.type === 'fleet' ? fleetSpot(map, view, u) : armySpot(map, view, u))!
+      const box = u.type === 'fleet' ? FLEET_BOX : SQUAD_BOX
+      expect(cities.filter((c) => boxesOverlap(at, box, c, CITY_BOX)), `${u.id} у ${u.at}`).toEqual([])
+    }
   })
 
   it('загін дивиться на чужу провінцію', () => {

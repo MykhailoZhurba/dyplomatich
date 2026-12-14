@@ -50,6 +50,49 @@ export function inside(polys: Poly[], [x, y]: Pt): boolean {
 }
 
 const STEP = 4
+
+/** Прямокутники значків відносно опорної точки: скільки пікселів вліво, вправо, вгору й вниз (див. MapView) */
+interface Box { l: number; r: number; t: number; b: number }
+export const CITY_BOX: Box = { l: 38, r: 38, t: 47, b: 29 }
+export const SQUAD_BOX: Box = { l: 30, r: 30, t: 35, b: 27 }
+export const FLEET_BOX: Box = { l: 40, r: 40, t: 53, b: 20 }
+
+/** Чи накладаються два значки з опорними точками a і b */
+export function boxesOverlap(a: Pt, ab: Box, b: Pt, bb: Box): boolean {
+  return a[0] - ab.l < b[0] + bb.r && a[0] + ab.r > b[0] - bb.l && a[1] - ab.t < b[1] + bb.b && a[1] + ab.b > b[1] - bb.t
+}
+
+/** Опорні точки значків усіх міст ТЦК на карті */
+const cityPoints = (map: GameMap, view: MapView): Pt[] =>
+  Object.values(map.provinces).flatMap((p) => (p.supplyCenter && view.geometry[p.id] ? [view.geometry[p.id]!.sc] : []))
+
+const hitsCity = (cities: Pt[], p: Pt, box: Box): boolean => cities.some((c) => boxesOverlap(p, box, c, CITY_BOX))
+
+const squadCache = new WeakMap<MapView, Map<string, Pt>>()
+
+/**
+ * Куди малювати загін армії: найближче до звичної точки місце всередині провінції, де він не накриває жоден значок міста.
+ * Якщо в провінції такого місця немає, найближче вільне від міст поза нею, а якщо й його немає, звична точка.
+ */
+export function armySpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
+  const id = provOf(unit.at)
+  const g = view.geometry[id]
+  if (!g) return null
+  const cache = squadCache.get(view) ?? new Map<string, Pt>()
+  squadCache.set(view, cache)
+  const hit = cache.get(id)
+  if (hit) return hit
+  const cities = cityPoints(map, view)
+  const polys = parsePolys(g.path)
+  const room = (p: Pt) => [[0, 0], [SQUAD_BOX.l - 6, 0], [-(SQUAD_BOX.l - 6), 0], [0, 10], [0, -10]].every(([dx, dy]) => inside(polys, [p[0] + (dx as number), p[1] + (dy as number)]))
+  const cands: Pt[] = []
+  for (let dx = -150; dx <= 150; dx += STEP) for (let dy = -110; dy <= 110; dy += STEP) cands.push([g.unit[0] + dx, g.unit[1] + dy])
+  cands.sort((a, b) => Math.hypot(a[0] - g.unit[0], a[1] - g.unit[1]) - Math.hypot(b[0] - g.unit[0], b[1] - g.unit[1]))
+  const free = cands.filter((p) => !hitsCity(cities, p, SQUAD_BOX))
+  const spot = free.find(room) ?? free[0] ?? g.unit
+  cache.set(id, spot)
+  return spot
+}
 /** Скільки пікселів моря має бути навколо точки, щоб значок флоту не наліз на сушу */
 const MARGIN = 14
 
@@ -59,7 +102,7 @@ const MARGIN = 14
  */
 const spotCache = new WeakMap<MapView, Map<string, Pt | null>>()
 
-/** Те саме, що `computeFleetSpot`, але з кешем: сітка по морях дорога, а місце порту не змінюється */
+/** Місце флоту (див. `computeFleetSpot`) із кешем: сітка по морях дорога, а місце порту не змінюється */
 export function fleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
   const cache = spotCache.get(view) ?? new Map<string, Pt | null>()
   spotCache.set(view, cache)
@@ -70,9 +113,13 @@ export function fleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
 function computeFleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
   const home = view.geometry[provOf(unit.at)]
   if (!home) return null
-  if (map.provinces[provOf(unit.at)]?.type === 'water') return home.unit
-  const seas = [...new Set((map.fleetAdj[unit.at] ?? []).map(provOf))].filter((p) => map.provinces[p]?.type === 'water')
+  const cities = cityPoints(map, view)
+  const inSea = map.provinces[provOf(unit.at)]?.type === 'water'
+  if (inSea && !hitsCity(cities, home.unit, FLEET_BOX)) return home.unit
+  // У морі шукаємо вільне місце в тому ж морі, у порту в сусідніх морях
+  const seas = inSea ? [provOf(unit.at)] : [...new Set((map.fleetAdj[unit.at] ?? []).map(provOf))].filter((p) => map.provinces[p]?.type === 'water')
   let best: { p: Pt; d: number } | null = null
+  let clear: { p: Pt; d: number } | null = null
   let fallback: { p: Pt; d: number } | null = null
   for (const sea of seas) {
     const g = view.geometry[sea]
@@ -86,11 +133,13 @@ function computeFleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
         if (!inside(polys, [x, y])) continue
         const d = Math.hypot(x - home.unit[0], y - home.unit[1])
         if (!fallback || d < fallback.d) fallback = { p: [x, y], d }
-        if ((!best || d < best.d) && [[MARGIN, 0], [-MARGIN, 0], [0, MARGIN], [0, -MARGIN]].every(([dx, dy]) => inside(polys, [x + (dx as number), y + (dy as number)]))) best = { p: [x, y], d }
+        const free = !hitsCity(cities, [x, y], FLEET_BOX)
+        if (free && (!clear || d < clear.d)) clear = { p: [x, y], d }
+        if ((!best || d < best.d) && free && [[MARGIN, 0], [-MARGIN, 0], [0, MARGIN], [0, -MARGIN]].every(([dx, dy]) => inside(polys, [x + (dx as number), y + (dy as number)]))) best = { p: [x, y], d }
       }
     }
   }
-  return (best ?? fallback)?.p ?? home.unit
+  return (best ?? clear ?? fallback)?.p ?? home.unit
 }
 
 /**
