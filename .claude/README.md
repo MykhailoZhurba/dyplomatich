@@ -38,3 +38,14 @@ the two plugins below from their GitHub marketplaces.
   `ECC_DISABLED_HOOKS="id1,id2"`, or turn hooks off in the plugin's
   `hooks_enabled` option.
 - To remove either plugin, delete its entries from `settings.json`.
+
+## Vendored skills
+
+- `skills/ponytail*`: see `skills/ponytail/SOURCE.md`.
+- `skills/impeccable/` and `agents/impeccable-*.md`: the
+  [Impeccable](https://github.com/pbakaus/impeccable) design skill (tag
+  `skill-v4.13.15`). Run `/impeccable init` once to write `PRODUCT.md`, then
+  e.g. `/impeccable critique the lobby screen` or `/impeccable audit the map
+  editor`. Its automatic design-check hooks are not installed; see
+  `skills/impeccable/SOURCE.md` for what was left out and how the engine
+  binary is fetched.
