@@ -175,6 +175,9 @@ export class NetSession {
   form(builds: Build[], disbands: string[]): void {
     this.client?.submitForm(builds, disbands)
   }
+  setName(name: string): void {
+    this.client?.setName(name)
+  }
   rename(unit: string, name: string): void {
     this.client?.rename(unit, name)
   }

@@ -65,9 +65,9 @@ export function App() {
           </section>
         </div>
       )}
-      {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} />}
+      {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} onExit={() => setMode('menu')} />}
       {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={(power, level) => { setSoloLevel(level); setSoloPower(power) }} />}
-      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} human={soloPower} botLevel={soloLevel} />}
+      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} human={soloPower} botLevel={soloLevel} onExit={() => { setMode('menu'); setSoloPower(null) }} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}

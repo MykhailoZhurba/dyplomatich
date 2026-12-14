@@ -2,7 +2,11 @@ import { useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
 import { fitLabel, powerName, provinceName, t, unitName, useLang } from './i18n'
+import soldierImg from './assets/soldier.png?inline'
+import { cityImage } from './cityStyles'
+import fleetImg from './assets/fleet.png?inline'
 import { ORDER_COLORS } from './orderLook'
+import { armySpot, facingOf, fleetSpot, squadSlots } from './unitSpots'
 import type { MapView as View } from './mapData'
 import { DRAG_THRESHOLD, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 
@@ -40,6 +44,10 @@ const onActivate = (action: () => void) => (e: React.KeyboardEvent) => {
   action()
 }
 const TOKEN_R = 21
+const CITY_SIZE = 76
+const UNIT_SIZE = 74
+/** Розмір солдатика й відстань між ними: 70% від попереднього (-30%) */
+const SOLDIER_SIZE = 29.4
 
 /** Зірка ЦС з центром у (0,0) */
 export const STAR = (() => {
@@ -63,9 +71,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const placeOf = (u: (typeof state.units)[number]): [number, number] | null => {
     const g = view.geometry[provOf(u.at)]
     if (!g) return null
+    const base = (u.type === 'fleet' ? fleetSpot(map, view, u) : armySpot(map, view, u)) ?? g.unit
     const mates = state.units.filter((x) => provOf(x.at) === provOf(u.at))
     const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 40
-    return [g.unit[0] + dx, g.unit[1]]
+    return [base[0] + dx, base[1]]
   }
   const unitPos = (id: string): [number, number] | null => {
     const u = state.units.find((x) => x.id === id)
@@ -194,6 +203,19 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           <stop offset="0" stopColor="#fff" stopOpacity="0.45" />
           <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
+        {/* Тонування білих частин 3D моделей кольором держави (темні деталі лишаються темними) */}
+        {Object.entries(view.powers).map(([id, look]) => (
+          <filter key={id} id={`tint-${id}`} colorInterpolationFilters="sRGB">
+            <feFlood floodColor={look.color} result="c" />
+            <feComposite in="c" in2="SourceAlpha" operator="in" result="cc" />
+            <feBlend in="SourceGraphic" in2="cc" mode="multiply" result="m" />
+            <feComponentTransfer in="m">
+              <feFuncR type="linear" slope="1.4" />
+              <feFuncG type="linear" slope="1.4" />
+              <feFuncB type="linear" slope="1.4" />
+            </feComponentTransfer>
+          </filter>
+        ))}
         {Object.entries(ARROW_COLORS).map(([k, c]) => (
           <marker key={k} id={`arrow-${k}`} markerWidth="5" markerHeight="5" refX="3.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
             <path d="M0 0L5 2.5L0 5Z" fill={c} />
@@ -258,9 +280,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
               {lab.text}
             </text>
             {p.supplyCenter && (
-              <g transform={`translate(${g.sc[0]} ${g.sc[1]})`} filter="url(#shadow)">
-                <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
-                <polygon points={STAR} fill={ownerColor(p.id) ?? '#b9a57a'} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
+              <g transform={`translate(${g.sc[0]} ${g.sc[1]})`}>
+                <image href={cityImage(p.id)} x={-CITY_SIZE / 2} y={-CITY_SIZE * 0.62} width={CITY_SIZE} height={CITY_SIZE} />
+                <g transform={`translate(${CITY_SIZE * 0.3} ${-CITY_SIZE * 0.45}) scale(0.9)`} filter="url(#shadow)">
+                  <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
+                  <polygon points={STAR} fill={ownerColor(p.id) ?? '#b9a57a'} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
+                </g>
               </g>
             )}
           </g>
@@ -293,17 +318,24 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             <circle className="focus-ring" r={32} fill="none" stroke="#8ec5ff" strokeWidth={5} />
             {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
             {pickableUnits.includes(u.id) && <circle className="halo" r={29} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
-            <g className="token" filter="url(#shadow)">
-              {u.type === 'army'
-                ? <circle r={TOKEN_R} fill={color} stroke="#f7efd8" strokeWidth={3} />
-                : <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={6} transform="rotate(45)" fill={color} stroke="#f7efd8" strokeWidth={3} />}
-              {u.type === 'army'
-                ? <circle r={TOKEN_R} fill="url(#tokenShine)" />
-                : <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={6} transform="rotate(45)" fill="url(#tokenShine)" />}
-              <text textAnchor="middle" dy="0.36em" fontSize={19} fontWeight="bold" fill="#fff"
-                style={{ paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.35)', strokeWidth: 2 }}>
-                {t(u.type === 'army' ? 'unit.armyLetter' : 'unit.fleetLetter')}
-              </text>
+            <g className="token">
+              {u.type === 'army' ? (
+                <>
+                  <ellipse cy={13} rx={TOKEN_R + 8} ry={15} fill="#000" fillOpacity={0.25} />
+                  <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
+                  {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
+                  {squadSlots(facingOf(map, view, state, u)).map(([sx, sy], i) => (
+                    <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 6} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
+                      filter={`url(#tint-${u.owner})`} />
+                  ))}
+                </>
+              ) : (
+                <>
+                  <ellipse cy={14} rx={TOKEN_R + 6} ry={10} fill="#000" fillOpacity={0.3} />
+                  <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={color} stroke="#f7efd8" strokeWidth={2.5} />
+                  <image href={fleetImg} x={-UNIT_SIZE / 2} y={-UNIT_SIZE * 0.72} width={UNIT_SIZE} height={UNIT_SIZE} filter={`url(#tint-${u.owner})`} />
+                </>
+              )}
             </g>
           </g>
         )

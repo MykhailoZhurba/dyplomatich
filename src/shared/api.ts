@@ -27,6 +27,7 @@ export interface NetApi {
   retreats(choices: RetreatChoice[]): void
   form(builds: Build[], disbands: string[]): void
   rename(unit: string, name: string): void
+  setName(name: string): void
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void
   /** Попросити бота підтримати атаку юніта на `to` або (без `to`) його оборону */
   help(bot: PowerId, unit: string, to?: string): void

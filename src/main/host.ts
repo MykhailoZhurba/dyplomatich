@@ -232,6 +232,10 @@ export class GameHost {
         })
         return
       }
+      case 'setName': {
+        p.name = msg.name
+        return
+      }
       case 'rename': {
         if (!this.started) throw new Error('Гру ще не розпочато')
         if (!p.power) throw new Error('У вас немає держави')

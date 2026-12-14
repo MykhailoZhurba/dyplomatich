@@ -13,6 +13,7 @@ const net: NetApi = {
   orders: (orders, betray) => ipcRenderer.send('net:orders', orders, betray),
   retreats: (choices) => ipcRenderer.send('net:retreats', choices),
   form: (builds, disbands) => ipcRenderer.send('net:form', builds, disbands),
+  setName: (name) => ipcRenderer.send('net:setName', name),
   rename: (unit, name) => ipcRenderer.send('net:rename', unit, name),
   ally: (action, other) => ipcRenderer.send('net:ally', action, other),
   help: (bot, unit, to) => ipcRenderer.send('net:help', bot, unit, to),
