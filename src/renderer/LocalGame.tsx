@@ -3,6 +3,7 @@ import { applyBotDiplomacy, botDecisions, botReactions, createRng, phraseFor, pl
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
 import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
 import { getLang, powerName, provinceName, t, tr, unitName, useLang } from './i18n'
+import { weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
 import { MapView } from './MapView'
@@ -167,6 +168,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
             <span className="turn">{t('phase.turn', { turn: game.turn })}</span>
             <span className="badge">{t(`phase.${game.phase}`)}</span>
           </div>
+          <p className="week">{weekLabel(game.turn)}</p>
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}

@@ -95,6 +95,7 @@ body {
 
 .phase { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .phase .turn { font: 400 26px var(--serif); color: var(--text); }
+.card .week { margin: 4px 0 8px; color: var(--muted); font-size: 13px; }
 .phase-hint { margin: 8px 0 0; color: var(--text) !important; }
 .badge { padding: 4px 12px; border-radius: 999px; font: 700 12px var(--sans); letter-spacing: 0.12em; background: rgba(214, 178, 94, 0.15); color: var(--gold-2); border: 1px solid rgba(214, 178, 94, 0.45); }
 .winner { margin-top: 10px; padding: 10px; border-radius: 8px; background: rgba(214, 178, 94, 0.15); color: var(--gold-2); font-weight: 600; }
