@@ -3,7 +3,7 @@ import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
 import { fitLabel, powerName, provinceName, t, unitName, useLang } from './i18n'
 import soldierImg from './assets/soldier.png?inline'
-import cityImg from './assets/city.png?inline'
+import { cityImage } from './cityStyles'
 import fleetImg from './assets/fleet.png?inline'
 import { ORDER_COLORS } from './orderLook'
 import { facingOf, fleetSpot, squadSlots } from './unitSpots'
@@ -44,7 +44,7 @@ const onActivate = (action: () => void) => (e: React.KeyboardEvent) => {
   action()
 }
 const TOKEN_R = 21
-const CITY_SIZE = 62
+const CITY_SIZE = 76
 const UNIT_SIZE = 74
 /** Розмір солдатика й відстань між ними: 70% від попереднього (-30%) */
 const SOLDIER_SIZE = 29.4
@@ -281,7 +281,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             </text>
             {p.supplyCenter && (
               <g transform={`translate(${g.sc[0]} ${g.sc[1]})`}>
-                <image href={cityImg} x={-CITY_SIZE / 2} y={-CITY_SIZE * 0.62} width={CITY_SIZE} height={CITY_SIZE} />
+                <image href={cityImage(p.id)} x={-CITY_SIZE / 2} y={-CITY_SIZE * 0.62} width={CITY_SIZE} height={CITY_SIZE} />
                 <g transform={`translate(${CITY_SIZE * 0.3} ${-CITY_SIZE * 0.45}) scale(0.9)`} filter="url(#shadow)">
                   <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
                   <polygon points={STAR} fill={ownerColor(p.id) ?? '#b9a57a'} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
