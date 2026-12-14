@@ -71,7 +71,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const placeOf = (u: (typeof state.units)[number]): [number, number] | null => {
     const g = view.geometry[provOf(u.at)]
     if (!g) return null
-    const base = (u.type === 'fleet' ? fleetSpot(map, view, u) : armySpot(map, view, u)) ?? g.unit
+    const base = (u.type === 'fleet' ? fleetSpot(map, view, u) : armySpot(map, view, u)?.p) ?? g.unit
     const mates = state.units.filter((x) => provOf(x.at) === provOf(u.at))
     const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 40
     return [base[0] + dx, base[1]]
@@ -310,17 +310,23 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         const isSel = selected === u.id
         const name = `${unitName(u)}, ${powerName(view.powers[u.owner], u.owner)}, ${provName(u.at)}`
         const pick = () => onSelectUnit?.(u.id)
+        const k = u.type === 'army' ? (armySpot(map, view, u)?.scale ?? 1) : 1
+        const shape = u.type === 'army'
+          ? { cx: 0, cy: -4 * k, rx: 36 * k, ry: 33 * k }
+          : { cx: 0, cy: -16, rx: 42, ry: 38 }
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
             role={onSelectUnit ? 'button' : undefined} tabIndex={onSelectUnit ? 0 : undefined} aria-label={name} aria-pressed={onSelectUnit ? isSel : undefined}
             onClick={pick} onKeyDown={onActivate(pick)}>
             <title>{name}</title>
-            <circle className="focus-ring" r={32} fill="none" stroke="#8ec5ff" strokeWidth={5} />
-            {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
-            {pickableUnits.includes(u.id) && <circle className="halo" r={29} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
-            <g className="token">
+            {/* Рамка вибору, підсвітка й клікабельна зона збігаються із силуетом значка */}
+            <ellipse className="focus-ring" {...shape} fill="none" stroke="#8ec5ff" strokeWidth={5} />
+            {isSel && <ellipse className="halo" {...shape} fill="none" stroke="#f0d488" strokeWidth={4} />}
+            {pickableUnits.includes(u.id) && <ellipse className="halo" {...shape} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
+            <ellipse className="hit" {...shape} fill="transparent" />
+            <g className="token" pointerEvents="none">
               {u.type === 'army' ? (
-                <>
+                <g transform={`scale(${k})`}>
                   <ellipse cy={13} rx={TOKEN_R + 8} ry={15} fill="#000" fillOpacity={0.25} />
                   <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
                   {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
@@ -328,7 +334,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                     <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 6} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
                       filter={`url(#tint-${u.owner})`} />
                   ))}
-                </>
+                </g>
               ) : (
                 <>
                   <ellipse cy={14} rx={TOKEN_R + 6} ry={10} fill="#000" fillOpacity={0.3} />
