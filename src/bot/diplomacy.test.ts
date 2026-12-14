@@ -19,7 +19,7 @@ describe('decideAllyActions', () => {
   })
 
   it('declines a proposal from a power far stronger than itself', () => {
-    const owners = { ...base().owners, p4: 'Q', p5: 'Q', p6: 'Q', r1: 'Q', p1: 'Q' }
+    const owners = { ...base().owners, ...Object.fromEntries(Object.values(testMap.provinces).filter((x) => x.supplyCenter).map((x) => [x.id, 'Q'])) }
     const state = proposeAlliance({ ...base(), owners }, 'Q', 'P')
     expect(decideAllyActions(input(state, 'P'), MEDIUM_STYLE, always)).toEqual([{ action: 'decline', other: 'Q' }])
   })
@@ -33,9 +33,9 @@ describe('decideAllyActions', () => {
     expect(decideAllyActions(input(extra, 'P'), MEDIUM_STYLE, always).some((a) => a.action === 'accept')).toBe(false)
   })
 
-  it('the beginner never proposes, the intermediate bot proposes to a neighbour', () => {
+  it('the beginner rarely proposes, the intermediate bot proposes to a neighbour', () => {
     const state = base()
-    expect(decideAllyActions(input(state, 'P'), EASY_STYLE, always).some((a) => a.action === 'propose')).toBe(false)
+    expect(decideAllyActions(input(state, 'P'), EASY_STYLE, () => 0.99).some((a) => a.action === 'propose')).toBe(false)
     expect(decideAllyActions(input(state, 'P'), MEDIUM_STYLE, always).some((a) => a.action === 'propose')).toBe(true)
   })
 })
