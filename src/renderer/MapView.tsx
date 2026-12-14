@@ -46,7 +46,8 @@ const onActivate = (action: () => void) => (e: React.KeyboardEvent) => {
 const TOKEN_R = 21
 const CITY_SIZE = 62
 const UNIT_SIZE = 74
-const SOLDIER_SIZE = 42
+/** Розмір солдатика й відстань між ними: 70% від попереднього (-30%) */
+const SOLDIER_SIZE = 29.4
 
 /** Зірка ЦС з центром у (0,0) */
 export const STAR = (() => {
@@ -320,11 +321,11 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             <g className="token">
               {u.type === 'army' ? (
                 <>
-                  <ellipse cy={13} rx={TOKEN_R + 22} ry={22} fill="#000" fillOpacity={0.25} />
-                  <ellipse cy={12} rx={TOKEN_R + 19} ry={19} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
+                  <ellipse cy={13} rx={TOKEN_R + 8} ry={15} fill="#000" fillOpacity={0.25} />
+                  <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
                   {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
                   {squadSlots(facingOf(map, view, state, u)).map(([sx, sy], i) => (
-                    <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 8} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
+                    <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 6} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
                       filter={`url(#tint-${u.owner})`} />
                   ))}
                 </>

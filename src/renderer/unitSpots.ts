@@ -116,7 +116,7 @@ export function facingOf(map: GameMap, view: MapView, state: GameState, unit: Un
 }
 
 /** Шість місць загону трикутником (1-2-3), вістря вперед за кутом `angle`; відсортовані зверху вниз для малювання */
-export function squadSlots(angle: number, gap = 17): Pt[] {
+export function squadSlots(angle: number, gap = 11.9): Pt[] {
   const rows = [1, 2, 3]
   const slots: Pt[] = []
   rows.forEach((count, r) => {
