@@ -2,6 +2,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { stateAt, type GameMap, type GameState, type ReplayFrame } from '../../core'
 import { powerName, t } from '../i18n'
+import { weekRange } from '../i18n/calendar'
 import { MapView } from '../MapView'
 import type { MapView as View } from '../mapData'
 import { frameDelay, gifWriter } from './encode'
@@ -11,7 +12,7 @@ const GIF_WIDTH = 960
 /** Висота смуги таймлайну під картою */
 const BAR = 64
 
-export const frameLabel = (f: ReplayFrame): string => `${t('phase.turn', { turn: f.turn })} · ${t(`phase.${f.phase}`)}`
+export const frameLabel = (f: ReplayFrame): string => `${t('phase.turn', { turn: f.turn })} · ${t(`phase.${f.phase}`)} · ${weekRange(f.turn)}`
 
 /** Малює карту кадру в прихованому контейнері й віддає її як окремий SVG-документ */
 function svgOf(root: ReturnType<typeof createRoot>, host: HTMLElement, props: Parameters<typeof MapView>[0]): string {
