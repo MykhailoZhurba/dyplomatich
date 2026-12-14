@@ -31,6 +31,16 @@ const setup = () => {
   return { host, p, q }
 }
 
+describe('зміна нікнейма', () => {
+  it('гравець змінює своє ім\u2019я, і всі бачать нове', () => {
+    const { host, p, q } = setup()
+    host.handle(p, { t: 'setName', name: 'Новий' })
+    expect(q.view.players.find((x) => x.id === p.view.you)?.name).toBe('Новий')
+    expect(parseClientMsg({ t: 'setName', name: '   ' })).toBeNull()
+    expect(parseClientMsg({ t: 'setName', name: 'я'.repeat(33) })).toBeNull()
+  })
+})
+
 describe('приєднання', () => {
   it('неправильний пароль і версія відхиляються', () => {
     const host = new GameHost({ map: testMap, password: 'pw' })

@@ -17,6 +17,8 @@ export type ClientMsg =
   | { t: 'retreats'; choices: RetreatChoice[] }
   | { t: 'form'; builds: Build[]; disbands: string[] }
   | { t: 'rename'; unit: string; name: string }
+  /** Змінити власний нікнейм (видно всім у списку гравців) */
+  | { t: 'setName'; name: string }
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
   /** `to`: 'all' (загальний чат) або держава (приватне повідомлення) */
   | { t: 'chat'; to: string; text: string }
@@ -147,6 +149,10 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'rename':
       // Порожнє ім'я дозволено: воно скидає типове
       return isStr(raw['unit']) && typeof raw['name'] === 'string' && raw['name'].length <= MAX_UNIT_NAME ? { t: 'rename', unit: raw['unit'], name: raw['name'] } : null
+    case 'setName': {
+      const name = typeof raw['name'] === 'string' ? raw['name'].trim() : ''
+      return name.length > 0 && name.length <= 32 ? { t: 'setName', name } : null
+    }
     case 'ally': {
       const a = raw['action']
       if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'break' || a === 'announce')) return null

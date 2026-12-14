@@ -68,6 +68,9 @@ export class GameClient {
   submitForm(builds: Build[], disbands: string[]): void {
     this.send({ t: 'form', builds, disbands })
   }
+  setName(name: string): void {
+    this.send({ t: 'setName', name })
+  }
   rename(unit: string, name: string): void {
     this.send({ t: 'rename', unit, name })
   }

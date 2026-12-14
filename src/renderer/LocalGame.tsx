@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { answerHelp, applyBotDiplomacy, applyPledges, botDecisions, botReactions, createRng, phraseFor, playerState, type BotLevel, type HelpRequest, type Pledge, type Reaction } from '../bot'
 import type { HelpStatus } from '../shared/protocol'
+import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
 import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
@@ -21,12 +22,14 @@ interface Props {
   /** Одиночна гра: людина грає лише за цю державу, решту ведуть боти */
   human?: PowerId
   botLevel?: BotLevel
+  /** Вихід з партії в головне меню */
+  onExit: () => void
 }
 
 const newSeed = (): number => Math.floor(Math.random() * 4294967296)
 
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
-export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
+export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props) {
   useLang()
   const [game, setGame] = useState<GameState>(() => createGame(map))
   const [drafts, setDrafts] = useState<Record<string, Order>>({})
@@ -193,6 +196,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
+          <GameMenu onLeave={onExit} />
           {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
 

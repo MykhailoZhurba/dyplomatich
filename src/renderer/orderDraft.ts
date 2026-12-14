@@ -30,10 +30,13 @@ export function convoyChain(map: GameMap, army: Unit, to: ProvinceId, units: Uni
 
 /** Куди може піти юніт: сусідні вузли, а прибережна армія ще й туди, куди її довезе ланцюг власних вільних флотів */
 export function moveOptions(map: GameMap, unit: Unit, units: Unit[] = [], drafts: Record<string, Order> = {}): Node[] {
-  const options = new Set(neighborNodes(map, unit))
+  // Мув на провінцію зі своїм юнітом був би атакою на себе: для руху крізь своїх є «Переміщення».
+  // Союзні провінції лишаються: вхід до союзника дозволений (див. CLAUDE.md, 2.8)
+  const ownProvinces = new Set(units.filter((u) => u.owner === unit.owner && u.id !== unit.id).map((u) => provOf(u.at)))
+  const options = new Set(neighborNodes(map, unit).filter((n) => !ownProvinces.has(provOf(n))))
   if (unit.type === 'army' && map.provinces[provOf(unit.at)]?.type === 'coast') {
     for (const p of Object.values(map.provinces)) {
-      if (p.type === 'coast' && p.id !== provOf(unit.at) && convoyChain(map, unit, p.id, units, drafts)) options.add(p.id)
+      if (p.type === 'coast' && p.id !== provOf(unit.at) && !ownProvinces.has(p.id) && convoyChain(map, unit, p.id, units, drafts)) options.add(p.id)
     }
   }
   return [...options]

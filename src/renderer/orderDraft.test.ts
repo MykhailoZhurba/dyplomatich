@@ -15,6 +15,12 @@ describe('чернетка наказів', () => {
     expect(opts).not.toContain('c00') // море
   })
 
+  it('мув не пропонує провінцію зі своїм юнітом', () => {
+    const army = unit('u1')
+    const blocker = { ...army, id: 'x1', at: 'c11' }
+    expect(moveOptions(demoMap, army, [army, blocker])).not.toContain('c11')
+  })
+
   it('флот ходить лише в сусідні вузли', () => {
     expect(moveOptions(demoMap, unit('u4'), state.units).sort()).toEqual(['c30', 'c41', 'c43', 'c50'])
   })

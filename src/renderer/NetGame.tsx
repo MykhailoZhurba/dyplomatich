@@ -4,6 +4,7 @@ import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrd
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
+import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { weekLabel } from './i18n/calendar'
@@ -117,7 +118,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <div className="row">
             {over && view.replay && <button className="primary" onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
-            <button className="small ghost" onClick={onLeave}>{t('common.leave')}</button>
+            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} />
           </div>
         </section>
 
