@@ -8,6 +8,7 @@ import { HelpAsk } from './HelpAsk'
 import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
+import { PowerIcon } from './PowerIcon'
 import { Replay } from './replay/Replay'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
@@ -39,6 +40,13 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
 
   const pname = (p: string) => powerName(mapView.powers[p], p)
   const pcolor = (p: string) => mapView.powers[p]?.color ?? '#888'
+  const icon = (p: string, size?: number) => <PowerIcon look={mapView.powers[p]} id={p} size={size} />
+  /** Хто грає за державу: ім'я гравця (і чи він у мережі) або бот */
+  const holder = (p: string): { label: string; offline?: boolean } | null => {
+    const pl = view.players.find((x) => x.power === p)
+    if (pl) return { label: pl.name, offline: !pl.connected }
+    return view.bots.some((b) => b.power === p) ? { label: t('bots.tag') } : null
+  }
   const unitMap = new Map(state.units.map((u) => [u.id, u]))
   const mine = power ? state.units.filter((u) => u.owner === power) : []
   const selectedUnit = selected ? mine.find((u) => u.id === selected) : undefined
@@ -93,6 +101,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
         <MapView map={map} view={mapView} state={state} orders={state.phase === 'move' ? orders : []} selected={selected}
           onSelectUnit={selectUnit} targets={targets} pickableUnits={pickable}
           onPickTarget={(to) => selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })} />
+        <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
       </div>
       <aside className="sidebar">
         <section className="card">
@@ -101,7 +110,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             <span className="badge">{t(`phase.${state.phase}`)}</span>
           </div>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
-          <p>{power ? <>{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
+          <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
             {over && view.replay && <button className="primary" onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
@@ -113,14 +122,19 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
         <section className="card">
           <h3>{t('game.powers')}</h3>
           <div className="scores">
-            {map.powers.filter((p) => !state.eliminated.includes(p)).map((p) => (
-              <div className="score" key={p}>
-                <span className="dot" style={{ background: pcolor(p) }} aria-hidden="true" />
-                <span className="name">{pname(p)}</span>
+            {map.powers.filter((p) => !state.eliminated.includes(p)).map((p) => {
+              const who = holder(p)
+              return (
+              <div className={`score${p === power ? ' mine' : ''}`} key={p}>
+                {icon(p)}
+                <span className="name">{pname(p)}
+                  {who && <small className={`player${who.offline ? ' offline' : ''}`}>{who.label}{who.offline && ` ${t('room.offline')}`}</small>}
+                </span>
                 <span className="bar" aria-hidden="true"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
                 <span className="num">{view.submitted.includes(p) && <span className="done" title={t('game.done')} aria-label={t('game.done')}>✓ </span>}{scOf(p)} / {totalSc}</span>
               </div>
-            ))}
+              )
+            })}
           </div>
         </section>
 
@@ -196,7 +210,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             </div>
             {incoming.map((p) => (
               <div className="alliance" key={p.from}>
-                <div className="who">{t('ally.proposesAlliance', { power: pname(p.from) })}</div>
+                <div className="who">{icon(p.from, 16)} {t('ally.proposesAlliance', { power: pname(p.from) })}</div>
                 <div className="row">
                   <button className="small" onClick={() => net?.ally('accept', p.from)}>{t('ally.accept')}</button>
                   <button className="small danger" onClick={() => net?.ally('decline', p.from)}>{t('ally.decline')}</button>
@@ -207,7 +221,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
               const o = a.a === power ? a.b : a.a
               return (
                 <div className="alliance" key={o}>
-                  <div className="who">{pname(o)} <span className="tag">{a.announced ? t('ally.announced') : t('ally.secret')}</span></div>
+                  <div className="who">{icon(o, 16)} {pname(o)} <span className="tag">{a.announced ? t('ally.announced') : t('ally.secret')}</span></div>
                   <div className="row">
                     {!a.announced && <button className="small" onClick={() => net?.ally('announce', o)}>{t('ally.announce')}</button>}
                     <button className="small danger" onClick={() => net?.ally('break', o)}>{t('ally.breakNow')}</button>
@@ -223,7 +237,6 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           </section>
         )}
 
-        <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
         {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
         {isHost && <AdminPanel looks={mapView.powers} />}
 

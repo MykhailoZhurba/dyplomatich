@@ -2,12 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from '../shared/protocol'
 import { CHAT_ALL, MAX_CHAT_TEXT } from '../shared/protocol'
 import { getLang, powerName, t, useLang } from './i18n'
-
-export interface PowerLook {
-  name: string
-  nameEn?: string
-  color: string
-}
+import { PowerIcon, type PowerLook } from './PowerIcon'
 
 const hhmm = (at: number) => new Date(at).toLocaleTimeString(getLang() === 'en' ? 'en-GB' : 'uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -19,6 +14,7 @@ export function useChat(power: string | null) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [channel, setChannel] = useState<string>(CHAT_ALL)
   const [seen, setSeen] = useState<Record<string, number>>({})
+  const [open, setOpen] = useState(true)
 
   useEffect(() => window.net?.onChat((ms) => setMessages((old) => {
     const known = new Set(old.map((m) => m.id))
@@ -26,11 +22,90 @@ export function useChat(power: string | null) {
     return fresh.length ? [...old, ...fresh].sort((a, b) => a.id - b.id) : old
   })), [])
 
+  // Прочитаним вважаємо лише те, що видно: відкрите вікно й вибраний канал
   const last = messages.filter((m) => channelOf(m, power) === channel).at(-1)?.id ?? 0
-  useEffect(() => setSeen((s) => (s[channel] === last ? s : { ...s, [channel]: last })), [channel, last])
+  useEffect(() => { if (open) setSeen((s) => (s[channel] === last ? s : { ...s, [channel]: last })) }, [channel, last, open])
 
   const unread = (ch: string) => messages.filter((m) => channelOf(m, power) === ch && m.from !== power && m.id > (seen[ch] ?? 0)).length
-  return { messages, channel, setChannel, unread, reset: () => { setMessages([]); setSeen({}); setChannel(CHAT_ALL) } }
+  const reset = () => { setMessages([]); setSeen({}); setChannel(CHAT_ALL) }
+  return { messages, channel, setChannel, unread, open, setOpen, reset }
+}
+
+const look = (looks: Record<string, PowerLook | undefined>, p: string): PowerLook => looks[p] ?? { name: p, color: '#888' }
+
+export function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook | undefined> }) {
+  const from = look(looks, m.from)
+  return (
+    <li className="chat-msg">
+      <PowerIcon look={looks[m.from]} id={m.from} size={16} />
+      <span className="time">{hhmm(m.at)}</span> <b style={{ color: from.color }}>{powerName(from, m.from)}</b>: {m.text}
+    </li>
+  )
+}
+
+interface WindowProps {
+  open: boolean
+  setOpen: (open: boolean) => void
+  messages: ChatMessage[]
+  looks: Record<string, PowerLook | undefined>
+  /** Вкладки каналів; без них лише один спільний потік */
+  tabs?: { id: string; label: string; unread: number; active: boolean; onPick: () => void }[]
+  /** Скільки непрочитаних показати на згорнутій кнопці */
+  unread: number
+  /** Без onSend поле вводу не показується, замість нього `note` */
+  onSend?: (text: string) => void
+  note?: string
+}
+
+/** Чат окремим вікном над картою, не разом із журналом. Згортається в кнопку з лічильником нових. */
+export function ChatWindow({ open, setOpen, messages, looks, tabs, unread, onSend, note }: WindowProps) {
+  useLang()
+  const [text, setText] = useState('')
+  const end = useRef<HTMLLIElement>(null)
+  const active = tabs?.find((x) => x.active)?.id
+  useEffect(() => { if (open) end.current?.scrollIntoView?.({ block: 'end' }) }, [messages.length, active, open])
+
+  if (!open) {
+    return (
+      <button className="chat-toggle" onClick={() => setOpen(true)} aria-label={t('chat.open')}>
+        💬 {t('chat.title')}{unread > 0 && <span className="unread">{unread}</span>}
+      </button>
+    )
+  }
+  const send = () => {
+    const v = text.trim()
+    if (!v || !onSend) return
+    onSend(v)
+    setText('')
+  }
+  return (
+    <section className="chat-window" role="dialog" aria-label={t('chat.title')}
+      onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
+      <header className="chat-head">
+        <h3>💬 {t('chat.title')}</h3>
+        <button className="small ghost" onClick={() => setOpen(false)} title={t('chat.hide')} aria-label={t('chat.hide')}>—</button>
+      </header>
+      {tabs && tabs.length > 1 && (
+        <div className="chat-tabs">
+          {tabs.map((x) => (
+            <button key={x.id} className={`small chat-tab${x.active ? ' active' : ''}`} onClick={x.onPick}>
+              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={14} />}
+              {x.label}{x.unread > 0 && <span className="unread">{x.unread}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <ul className="chat-log" aria-live="polite">
+        {messages.length === 0 && <li className="empty">{t('chat.empty')}</li>}
+        {messages.map((m) => <Message key={m.id} m={m} looks={looks} />)}
+        <li ref={end} />
+      </ul>
+      {onSend
+        ? <input className="chat-input" value={text} maxLength={MAX_CHAT_TEXT} placeholder={t('chat.placeholder')}
+            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send() }} />
+        : note && <p className="hint">{note}</p>}
+    </section>
+  )
 }
 
 interface PanelProps {
@@ -41,60 +116,28 @@ interface PanelProps {
   looks: Record<string, PowerLook | undefined>
 }
 
-const look = (looks: PanelProps['looks'], p: string): PowerLook => looks[p] ?? { name: p, color: '#888' }
-
-export function Message({ m, looks }: { m: ChatMessage; looks: PanelProps['looks'] }) {
-  const from = look(looks, m.from)
-  return (
-    <li className="chat-msg">
-      <span className="time">{hhmm(m.at)}</span> <b style={{ color: from.color }}>{powerName(from, m.from)}</b>: {m.text}
-    </li>
-  )
-}
-
+/** Мережевий чат: загальний канал і приватні розмови з кожною державою */
 export function ChatPanel({ chat, power, others, looks }: PanelProps) {
   useLang()
-  const [text, setText] = useState('')
-  const end = useRef<HTMLLIElement>(null)
-  const shown = chat.messages.filter((m) => channelOf(m, power) === chat.channel)
-  useEffect(() => end.current?.scrollIntoView?.({ block: 'end' }), [shown.length, chat.channel])
-
-  const send = () => {
-    const t = text.trim()
-    if (!t || !power) return
-    window.net?.chat(chat.channel, t)
-    setText('')
-  }
-  const tab = (ch: string, label: string) => {
-    const n = chat.unread(ch)
-    return (
-      <button key={ch} className={`small chat-tab${chat.channel === ch ? ' active' : ''}`} onClick={() => chat.setChannel(ch)}>
-        {label}{n > 0 && <span className="unread">{n}</span>}
-      </button>
-    )
-  }
-
+  const channels = [CHAT_ALL, ...(power ? others : [])]
+  const tabs = channels.map((ch) => ({
+    id: ch,
+    label: ch === CHAT_ALL ? t('chat.all') : powerName(looks[ch], ch),
+    unread: chat.unread(ch),
+    active: chat.channel === ch,
+    onPick: () => chat.setChannel(ch),
+  }))
   return (
-    <section className="card">
-      <h3>{t('chat.title')}</h3>
-      <div className="row">
-        {tab(CHAT_ALL, t('chat.all'))}
-        {power && others.map((o) => tab(o, powerName(looks[o], o)))}
-      </div>
-      <ul className="chat-log">
-        {shown.map((m) => <Message key={m.id} m={m} looks={looks} />)}
-        <li ref={end} />
-      </ul>
-      {power
-        ? <input className="chat-input" value={text} maxLength={MAX_CHAT_TEXT} placeholder={t('chat.placeholder')}
-            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send() }} />
-        : <p className="hint">{t('chat.observer')}</p>}
-    </section>
+    <ChatWindow open={chat.open} setOpen={chat.setOpen} looks={looks} tabs={tabs}
+      unread={tabs.reduce((n, x) => n + x.unread, 0)}
+      messages={chat.messages.filter((m) => channelOf(m, power) === chat.channel)}
+      onSend={power ? (v) => window.net?.chat(chat.channel, v) : undefined}
+      note={t('chat.observer')} />
   )
 }
 
 /** Адмін-панель хоста: лише читання всіх приватних розмов. Закрита за замовчуванням. */
-export function AdminPanel({ looks }: { looks: PanelProps['looks'] }) {
+export function AdminPanel({ looks }: { looks: Record<string, PowerLook | undefined> }) {
   useLang()
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
