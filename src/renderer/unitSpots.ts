@@ -68,33 +68,62 @@ const cityPoints = (map: GameMap, view: MapView): Pt[] =>
 
 const hitsCity = (cities: Pt[], p: Pt, box: Box): boolean => cities.some((c) => boxesOverlap(p, box, c, CITY_BOX))
 
-const squadCache = new WeakMap<MapView, Map<string, Pt>>()
+/** Контрольні точки загону відносно його опорної точки (за масштабу 1): підставка, боки й верх групи солдатиків */
+const SQUAD_FOOT: Pt[] = [[0, 0], [0, 26], [-29, 12], [29, 12], [-16, -26], [16, -26], [0, -34], [-20, -10], [20, -10]]
+/** Масштаби загону: у вузьку провінцію він вміщується зменшеним */
+export const SQUAD_SCALES = [1, 0.8, 0.62, 0.5, 0.4]
+/** Менше за це загін не зменшуємо заради обходу міста: дрібні солдатики нечитабельні */
+const MIN_FREE_SCALE = 0.8
+
+export interface Spot {
+  p: Pt
+  scale: number
+}
+
+const squadCache = new WeakMap<MapView, Map<string, Spot>>()
+
+const scaledBox = (box: Box, k: number): Box => ({ l: box.l * k, r: box.r * k, t: box.t * k, b: box.b * k })
+
+/** Чи лежить весь загін (масштабу k) із опорною точкою p у провінції */
+export const squadFits = (polys: Poly[], p: Pt, k: number): boolean => SQUAD_FOOT.every(([dx, dy]) => inside(polys, [p[0] + (dx as number) * k, p[1] + (dy as number) * k]))
 
 /**
- * Куди малювати загін армії: найближче до звичної точки місце всередині провінції, де він не накриває жоден значок міста.
- * Якщо в провінції такого місця немає, найближче вільне від міст поза нею, а якщо й його немає, звична точка.
+ * Куди й у якому масштабі малювати загін армії. Головне, щоб він лежав у своїй провінції цілком (інакше його не відрізнити
+ * від сусідньої): для кожного масштабу від більшого до меншого шукаємо найближче до звичної точки місце всередині провінції
+ * без накладання на значки міст, потім хоч із накладанням. Якщо загін не влазить навіть зменшений, лишається звична точка.
  */
-export function armySpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
+export function armySpot(map: GameMap, view: MapView, unit: Unit): Spot | null {
   const id = provOf(unit.at)
   const g = view.geometry[id]
   if (!g) return null
-  const cache = squadCache.get(view) ?? new Map<string, Pt>()
+  const cache = squadCache.get(view) ?? new Map<string, Spot>()
   squadCache.set(view, cache)
   const hit = cache.get(id)
   if (hit) return hit
   const cities = cityPoints(map, view)
   const polys = parsePolys(g.path)
-  const room = (p: Pt) => [[0, 0], [SQUAD_BOX.l - 6, 0], [-(SQUAD_BOX.l - 6), 0], [0, 10], [0, -10]].every(([dx, dy]) => inside(polys, [p[0] + (dx as number), p[1] + (dy as number)]))
   const cands: Pt[] = []
   for (let dx = -150; dx <= 150; dx += STEP) for (let dy = -110; dy <= 110; dy += STEP) cands.push([g.unit[0] + dx, g.unit[1] + dy])
   cands.sort((a, b) => Math.hypot(a[0] - g.unit[0], a[1] - g.unit[1]) - Math.hypot(b[0] - g.unit[0], b[1] - g.unit[1]))
-  const free = cands.filter((p) => !hitsCity(cities, p, SQUAD_BOX))
-  const spot = free.find(room) ?? free[0] ?? g.unit
-  cache.set(id, spot)
-  return spot
+  // Спершу місце без накладання на міста за не надто дрібного масштабу, інакше найбільший масштаб, який уміщується в провінції
+  let spot: Spot | null = null
+  for (const scale of SQUAD_SCALES.filter((k) => k >= MIN_FREE_SCALE)) {
+    const free = cands.find((c) => squadFits(polys, c, scale) && !hitsCity(cities, c, scaledBox(SQUAD_BOX, scale)))
+    if (free) { spot = { p: free, scale }; break }
+  }
+  for (const scale of SQUAD_SCALES) {
+    if (spot) break
+    const any = cands.find((c) => squadFits(polys, c, scale))
+    if (any) spot = { p: any, scale }
+  }
+  const out = spot ?? { p: g.unit, scale: SQUAD_SCALES[SQUAD_SCALES.length - 1] as number }
+  cache.set(id, out)
+  return out
 }
 /** Скільки пікселів моря має бути навколо точки, щоб значок флоту не наліз на сушу */
 const MARGIN = 14
+/** Півширина значка флоту: перевіряємо, що по боках теж вода */
+const FLEET_HALF = 26
 
 /**
  * Куди малювати флот. У морі це звичайна точка провінції, а у прибережній провінції (порт)
@@ -135,7 +164,7 @@ function computeFleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
         if (!fallback || d < fallback.d) fallback = { p: [x, y], d }
         const free = !hitsCity(cities, [x, y], FLEET_BOX)
         if (free && (!clear || d < clear.d)) clear = { p: [x, y], d }
-        if ((!best || d < best.d) && free && [[MARGIN, 0], [-MARGIN, 0], [0, MARGIN], [0, -MARGIN]].every(([dx, dy]) => inside(polys, [x + (dx as number), y + (dy as number)]))) best = { p: [x, y], d }
+        if ((!best || d < best.d) && free && [[FLEET_HALF, 0], [-FLEET_HALF, 0], [0, MARGIN], [0, -MARGIN]].every(([dx, dy]) => inside(polys, [x + (dx as number), y + (dy as number)]))) best = { p: [x, y], d }
       }
     }
   }
