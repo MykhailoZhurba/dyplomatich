@@ -3,8 +3,11 @@ import { applyBotDiplomacy, botDecisions, botReactions, createRng, phraseFor, pl
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
 import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
 import { getLang, powerName, provinceName, t, tr, unitName, useLang } from './i18n'
+import type { ChatMessage } from '../shared/protocol'
+import { ChatWindow } from './Chat'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
+import { PowerIcon } from './PowerIcon'
 import { Replay } from './replay/Replay'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
@@ -29,6 +32,10 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
   const [builds, setBuilds] = useState<Record<string, string>>({}) // "владелец:провінція" -> "army" | "fleet" | ""
   const [disbands, setDisbands] = useState<string[]>([])
   const [log, setLog] = useState<string[]>([])
+  // Одиночна гра: фрази ботів ідуть в окреме вікно чату, а не в журнал
+  const [chat, setChat] = useState<ChatMessage[]>([])
+  const [chatOpen, setChatOpen] = useState(true)
+  const [chatUnread, setChatUnread] = useState(0)
   const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
   const [frames, setFrames] = useState<ReplayFrame[]>([])
   const [replayOpen, setReplayOpen] = useState(false)
@@ -111,7 +118,9 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
   const proposedTurn = useRef(new Map<PowerId, number>())
   const say = (r: Reaction) => {
     if (r.to !== 'all' && r.to !== human) return
-    note(`🤖 ${pname(r.from)}: ${phraseFor(r.trigger, r.from, getLang(), createRng(newSeed()), r.other ? pname(r.other) : '')}`)
+    const text = phraseFor(r.trigger, r.from, getLang(), createRng(newSeed()), r.other ? pname(r.other) : '')
+    setChat((c) => [...c, { id: (c.at(-1)?.id ?? 0) + 1, from: r.from, to: r.to, at: Date.now(), text }].slice(-200))
+    if (!chatOpen) setChatUnread((n) => n + 1)
   }
   const botTurn = (prev: GameState, next: GameState, pairs: readonly (readonly [PowerId, PowerId])[]): GameState => {
     if (!solo) return next
@@ -122,6 +131,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
     return talk.state
   }
   const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
+  const icon = (p: string, size?: number) => <PowerIcon look={view.powers[p]} id={p} size={size} />
   const [offer, setOffer] = useState<{ from: string; to: string }>(() => {
     const from = human ?? map.powers[0] ?? ''
     return { from, to: map.powers.find((p) => p !== from) ?? '' }
@@ -148,6 +158,8 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
     <div className="game">
       <div className="board">
         <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} />
+        {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
+          unread={chatUnread} note={t('chat.botsOnly')} />}
       </div>
       <aside className="sidebar">
         <section className="card">
@@ -156,7 +168,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
             <span className="badge">{t(`phase.${game.phase}`)}</span>
           </div>
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
-          {solo && <p>{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
+          {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
           {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
@@ -167,9 +179,11 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
             {powers.map((p) => {
               const n = scOf(p)
               return (
-                <div className="score" key={p}>
-                  <span className="dot" style={{ background: pcolor(p) }} aria-hidden="true" />
-                  <span className="name">{pname(p)}</span>
+                <div className={`score${solo && p === human ? ' mine' : ''}`} key={p}>
+                  {icon(p)}
+                  <span className="name">{pname(p)}
+                    {solo && <small className="player">{p === human ? t('game.you') : t('bots.tag')}</small>}
+                  </span>
                   <span className="bar" aria-hidden="true"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
                   <span className="num">{n} / {totalSc} {t('game.sc')}</span>
                 </div>
@@ -260,7 +274,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
           </div>
           {shownProposals.map((p) => (
             <div className="alliance" key={`${p.from}-${p.to}`}>
-              <div className="who">{pname(p.from)} → {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
+              <div className="who">{icon(p.from, 16)} {pname(p.from)} → {icon(p.to, 16)} {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
               {(!solo || p.to === human) && <div className="row">
                 <button className="small" onClick={() => { act(() => acceptAlliance(game, p.to, p.from), t('log.allianceMade')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyAccepted', other: p.to }) }}>{t('ally.accept')}</button>
                 <button className="small danger" onClick={() => { act(() => declineAlliance(game, p.to, p.from), t('log.declined')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyDeclined', other: p.to }) }}>{t('ally.decline')}</button>
@@ -269,7 +283,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy' }: Props) {
           ))}
           {shownAlliances.map((s) => (
             <div className="alliance" key={`${s.a}-${s.b}`}>
-              <div className="who">{pname(s.a)} ⇄ {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
+              <div className="who">{icon(s.a, 16)} {pname(s.a)} ⇄ {icon(s.b, 16)} {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
               <div className="row">
                 {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), t('log.announced'))}>{t('ally.announce')}</button>}
                 <button className="small danger" onClick={() => { act(() => breakAlliance(game, s.a, s.b), t('log.broken')); if (solo) say({ from: s.a === human ? s.b : s.a, to: human, trigger: 'allyBroken', other: human }) }}>{t('ally.breakNow')}</button>

@@ -100,9 +100,8 @@ body {
 .winner { margin-top: 10px; padding: 10px; border-radius: 8px; background: rgba(214, 178, 94, 0.15); color: var(--gold-2); font-weight: 600; }
 
 .scores { display: flex; flex-direction: column; gap: 8px; }
-.score { display: grid; grid-template-columns: 14px minmax(0, 1.4fr) minmax(40px, 1fr) auto; align-items: center; gap: 10px; }
-.score .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2); }
-.score .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score { display: grid; grid-template-columns: 22px minmax(0, 1.4fr) minmax(40px, 1fr) auto; align-items: center; gap: 10px; }
+.score .name { display: flex; flex-direction: column; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .score .bar { height: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
 .score .bar > span { display: block; height: 100%; border-radius: 4px; }
 .score .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -278,3 +277,29 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .replay-label { font-weight: 600; color: var(--gold-2); margin-left: 8px; }
 .replay-label small { color: var(--muted); font-weight: 400; }
 .replay-timeline { width: 100%; accent-color: #f0d488; }
+
+/* Іконки держав: щит із монограмою в кольорі держави */
+.power-icon { flex: none; vertical-align: -0.25em; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
+.score .player { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.score .player.offline { color: var(--danger); }
+.score.mine .name { color: var(--gold-2); font-weight: 600; }
+.you-play .power-icon { margin-right: 4px; }
+.alliance .who .power-icon, .chat-tab .power-icon { margin-right: 4px; }
+
+/* Чат окремим вікном над картою: не змішується з журналом */
+.chat-window {
+  position: absolute; top: 22px; left: 22px; z-index: 5;
+  width: 320px; height: 240px; min-width: 240px; min-height: 180px; max-width: calc(100% - 44px); max-height: calc(100% - 44px);
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  resize: both; overflow: hidden;
+  background: rgba(26, 32, 41, 0.96); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chat-head h3 { margin: 0; font-size: 16px; }
+.chat-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.chat-tab { display: inline-flex; align-items: center; }
+.chat-window .chat-log { flex: 1; min-height: 0; max-height: none; margin: 0; }
+.chat-msg .power-icon { margin-right: 4px; }
+.chat-window .hint { margin: 0; font-size: 13px; }
+.chat-toggle { position: absolute; top: 22px; left: 22px; z-index: 5; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
