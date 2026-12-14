@@ -1,4 +1,4 @@
-// Рендерить low-poly 3D моделі (three.js) у прозорі PNG-спрайти: армія, флот, місто на ТЦК.
+// Рендерить low-poly 3D моделі (three.js) у прозорі PNG-спрайти: піхотинець, флот, місто на ТЦК.
 // Запуск: node tools/render-sprites.mjs  (потрібні devDependency three і Chromium Playwright)
 import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -33,18 +33,19 @@ function scene(kind, size) {
   const box = (w, h, d) => new T.BoxGeometry(w, h, d)
   const cyl = (rt, rb, h, n = 12) => new T.CylinderGeometry(rt, rb, h, n)
 
-  if (kind === 'army') {
-    // польова гармата зі щитом і двома колесами
-    for (const s of [-1, 1]) {
-      const w = mesh(cyl(0.55, 0.55, 0.14, 14), dark, 0, 0.55, s * 0.75)
-      w.rotation.x = Math.PI / 2
-    }
-    mesh(box(1.1, 0.35, 1.0), body, 0, 0.7, 0)
-    mesh(box(0.15, 0.9, 1.5), body, 0.45, 1.15, 0) // щит
-    const barrel = mesh(cyl(0.14, 0.2, 2.1, 10), dark, -0.55, 1.05, 0)
-    barrel.rotation.z = Math.PI / 2 - 0.25
-    mesh(box(1.6, 0.12, 0.2), body, -1.2, 0.35, 0) // станина
-    mesh(cyl(0.18, 0.18, 0.35, 10), dark, 0.7, 0.4, 0.45) // снаряд
+  if (kind === 'soldier') {
+    // піхотинець 1914: шинель (тонується), каска, гвинтівка
+    const skin = new T.MeshStandardMaterial({ color: 0xe0b48f, roughness: 0.8, flatShading: true })
+    for (const x of [-0.16, 0.16]) mesh(box(0.22, 0.55, 0.26), new T.MeshStandardMaterial({ color: 0x6b6b6b, flatShading: true }), x, 0.28, 0) // ноги
+    mesh(cyl(0.3, 0.36, 0.85, 8), body, 0, 0.95, 0) // шинель
+    mesh(box(0.7, 0.1, 0.36), dark, 0, 0.78, 0) // ремінь
+    for (const x of [-0.36, 0.36]) mesh(box(0.14, 0.6, 0.18), body, x, 1.0, 0.05) // руки
+    mesh(new T.SphereGeometry(0.24, 10, 8), skin, 0, 1.62, 0) // голова
+    const helm = mesh(new T.SphereGeometry(0.29, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, 1.68, 0) // каска
+    helm.scale.y = 0.9
+    const wood = new T.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.8, flatShading: true })
+    const rifle = mesh(cyl(0.05, 0.05, 1.5, 6), wood, 0.5, 1.0, 0.1) // гвинтівка
+    rifle.rotation.z = -0.12
     g.rotation.y = -0.5
   } else if (kind === 'fleet') {
     // дредноут: корпус із носом, надбудова, труби, башти
@@ -91,7 +92,7 @@ function scene(kind, size) {
   const box3 = new T.Box3().setFromObject(g)
   const c = box3.getCenter(new T.Vector3())
   const s = box3.getSize(new T.Vector3())
-  const half = Math.max(s.x, s.z, s.y * 1.1) * 0.62
+  const half = Math.max(s.x, s.z, s.y * 1.1) * (kind === 'soldier' ? 0.5 : 0.62)
   const cam = new T.OrthographicCamera(-half, half, half, -half, 0.1, 100)
   cam.position.set(c.x + 10, c.y + 9, c.z + 10)
   cam.lookAt(c)
@@ -110,7 +111,7 @@ const server = createServer((req, res) => {
 const page = await browser.newPage()
 await page.goto(`http://127.0.0.1:${server.address().port}/`)
 await page.waitForFunction('window.ready')
-for (const kind of ['army', 'fleet', 'city']) {
+for (const kind of ['soldier', 'fleet', 'city']) {
   const url = await page.evaluate(`(${scene.toString()})('${kind}', ${SIZE})`)
   writeFileSync(join(out, `${kind}.png`), Buffer.from(url.split(',')[1], 'base64'))
   console.log('ok', kind)

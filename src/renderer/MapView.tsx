@@ -2,10 +2,11 @@ import { useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
 import { fitLabel, powerName, provinceName, t, unitName, useLang } from './i18n'
-import armyImg from './assets/army.png?inline'
+import soldierImg from './assets/soldier.png?inline'
 import cityImg from './assets/city.png?inline'
 import fleetImg from './assets/fleet.png?inline'
 import { ORDER_COLORS } from './orderLook'
+import { facingOf, fleetSpot, squadSlots } from './unitSpots'
 import type { MapView as View } from './mapData'
 import { DRAG_THRESHOLD, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 
@@ -45,6 +46,7 @@ const onActivate = (action: () => void) => (e: React.KeyboardEvent) => {
 const TOKEN_R = 21
 const CITY_SIZE = 62
 const UNIT_SIZE = 74
+const SOLDIER_SIZE = 42
 
 /** Зірка ЦС з центром у (0,0) */
 export const STAR = (() => {
@@ -68,9 +70,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const placeOf = (u: (typeof state.units)[number]): [number, number] | null => {
     const g = view.geometry[provOf(u.at)]
     if (!g) return null
+    const base = u.type === 'fleet' ? (fleetSpot(map, view, u) ?? g.unit) : g.unit
     const mates = state.units.filter((x) => provOf(x.at) === provOf(u.at))
     const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 40
-    return [g.unit[0] + dx, g.unit[1]]
+    return [base[0] + dx, base[1]]
   }
   const unitPos = (id: string): [number, number] | null => {
     const u = state.units.find((x) => x.id === id)
@@ -315,10 +318,23 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             {isSel && <circle className="halo" r={29} fill="none" stroke="#f0d488" strokeWidth={4} />}
             {pickableUnits.includes(u.id) && <circle className="halo" r={29} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <g className="token">
-              <ellipse cy={14} rx={TOKEN_R + 6} ry={10} fill="#000" fillOpacity={0.3} />
-              <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={color} stroke="#f7efd8" strokeWidth={2.5} />
-              <image href={u.type === 'army' ? armyImg : fleetImg} x={-UNIT_SIZE / 2} y={-UNIT_SIZE * 0.72} width={UNIT_SIZE} height={UNIT_SIZE}
-                filter={`url(#tint-${u.owner})`} />
+              {u.type === 'army' ? (
+                <>
+                  <ellipse cy={13} rx={TOKEN_R + 22} ry={22} fill="#000" fillOpacity={0.25} />
+                  <ellipse cy={12} rx={TOKEN_R + 19} ry={19} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
+                  {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
+                  {squadSlots(facingOf(map, view, state, u)).map(([sx, sy], i) => (
+                    <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 8} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
+                      filter={`url(#tint-${u.owner})`} />
+                  ))}
+                </>
+              ) : (
+                <>
+                  <ellipse cy={14} rx={TOKEN_R + 6} ry={10} fill="#000" fillOpacity={0.3} />
+                  <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={color} stroke="#f7efd8" strokeWidth={2.5} />
+                  <image href={fleetImg} x={-UNIT_SIZE / 2} y={-UNIT_SIZE * 0.72} width={UNIT_SIZE} height={UNIT_SIZE} filter={`url(#tint-${u.owner})`} />
+                </>
+              )}
             </g>
           </g>
         )
