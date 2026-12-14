@@ -14,9 +14,12 @@ export type Trigger =
   | 'eliminated'
   | 'win'
   | 'lose'
+  | 'helpYes'
+  | 'helpNo'
+  | 'helpNotAlly'
 
 /** Позитивні події: решта говорять сердито. `{other}` це назва держави, якої стосується подія */
-const HAPPY: ReadonlySet<Trigger> = new Set(['allyAccepted', 'centreTaken', 'win'])
+const HAPPY: ReadonlySet<Trigger> = new Set(['allyAccepted', 'centreTaken', 'win', 'helpYes'])
 
 /** Основна фраза мовою гравця. Грубощі спрямовані на поведінку гравця, не на народи чи групи */
 const MAIN: Record<Trigger, Record<Lang, readonly string[]>> = {
@@ -59,6 +62,18 @@ const MAIN: Record<Trigger, Record<Lang, readonly string[]>> = {
   lose: {
     uk: ['Програв... але реванш буде, зарозумілі виродки.', 'Ви виграли. Підозріло легко, шахраї.', 'Ну й нехай. Наступного разу вам так не пощастить.'],
     en: ['I lost... but there will be a rematch, you arrogant brutes.', 'You won. Suspiciously easy, cheats.', 'Fine. You will not be so lucky next time.']
+  },
+  helpYes: {
+    uk: ['Добре, {other}, підтримаю. Тільки не зверни з дороги.', 'Домовились, допоможу. Не підведи, {other}.', 'Гаразд, мої хлопці з тобою, {other}.'],
+    en: ['Fine, {other}, you have my support. Just do not change course.', 'Deal, I will help. Do not let me down, {other}.', 'All right, my men are with you, {other}.']
+  },
+  helpNo: {
+    uk: ['Ні, {other}, мені зараз не до тебе.', 'Не можу, {other}. Сам якось, не маленький.', 'Нема кому тобі допомагати, {other}. Відчепися.'],
+    en: ['No, {other}, I have my own troubles.', 'Cannot do it, {other}. Manage on your own, you are a big boy.', 'Nobody free to help you, {other}. Leave me be.']
+  },
+  helpNotAlly: {
+    uk: ['Ми не союзники, {other}. З якого дива?', 'Допомоги захотів, {other}? Спершу союз, нахабо.', 'Чужим не допомагаю, {other}.'],
+    en: ['We are not allies, {other}. Why would I?', 'Want help, {other}? Alliance first, you cheeky sod.', 'I do not help strangers, {other}.']
   }
 }
 

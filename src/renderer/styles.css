@@ -279,6 +279,10 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .replay-label small { color: var(--muted); font-weight: 400; }
 .replay-timeline { width: 100%; accent-color: #f0d488; }
 
+/* Прохання до ботів про допомогу */
+.help-ask { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.help-ask h4 { margin: 0 0 4px; font-size: 0.9em; }
+
 /* Іконки держав: щит із монограмою в кольорі держави */
 .power-icon { flex: none; vertical-align: -0.25em; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
 .score .player { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }

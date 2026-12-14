@@ -1,12 +1,15 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { applyBotDiplomacy, botReactions, createBot, createRng, phraseFor, playerState, type BotLevel, type Lang, type Trigger } from '../bot'
+import {
+  answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
+  type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
+} from '../bot'
 import type { Build, GameMap, GameState, MoveResult, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
   buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, recordFrame, renameUnit
 } from '../core'
 import { MAPS } from '../shared/maps'
-import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HostMsg, type PlayerView } from '../shared/protocol'
+import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
 export interface Conn {
@@ -78,6 +81,8 @@ export class GameHost {
   private botTalk = new Map<PowerId, number>()
   /** Хід, у якому бот уже пропонував союз: не частіше одного разу за хід */
   private proposedTurn = new Map<PowerId, number>()
+  /** Прохання людей до ботів у поточній фазі ХІД. Обіцяний наказ підставляється лише під час розрахунку */
+  private help: { req: HelpRequest; bot: PowerId; reply: HelpReply; order: Order | null }[] = []
   lastResult: MoveResult | null = null
   /** Запис партії: карта на початку кожної фази. Гравцям іде лише після кінця гри */
   frames: ReplayFrame[] = []
@@ -247,6 +252,8 @@ export class GameHost {
         this.botReactsToAlly(me, other, msg.action)
         return
       }
+      case 'help':
+        return this.askBot(this.needPower(p, 'move'), msg)
     }
   }
 
@@ -281,6 +288,7 @@ export class GameHost {
   setState(state: GameState): void {
     this.state = state
     this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
+    this.help = []
     this.afterChange()
   }
 
@@ -324,7 +332,8 @@ export class GameHost {
     this.botTalk.clear()
     let betrayals: [PowerId, PowerId][] = []
     if (s.phase === 'move') {
-      const orders = [...this.sub.orders.values()].flat()
+      const pledges = this.help.flatMap(({ req, order }): Pledge[] => (order ? [{ req, order }] : []))
+      const orders = applyPledges([...this.sub.orders.values()].flat(), pledges)
       betrayals = [...this.sub.betray].flatMap(([from, others]) =>
         others.filter((to) => areAllied(s, from, to)).map((to): [PowerId, PowerId] => [from, to])
       )
@@ -349,6 +358,7 @@ export class GameHost {
     }
     this.botsReactToResult(s, betrayals)
     this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
+    this.help = []
   }
 
   /** Після будь-якої зміни: якщо всі здали, рахуємо; фази без вводу (ПОФАРБУВАННЯ) проходимо самі */
@@ -402,10 +412,10 @@ export class GameHost {
   }
 
   /** Бот пише в чат готову фразу-реакцію: приватно людині чи всім. Боту боту не пишемо */
-  private say(from: PowerId, to: PowerId | typeof CHAT_ALL, trigger: Trigger, other?: PowerId): void {
+  private say(from: PowerId, to: PowerId | typeof CHAT_ALL, trigger: Trigger, other?: PowerId, uncapped = false): void {
     if (to !== CHAT_ALL && ![...this.players.values()].some((p) => p.power === to)) return
     const n = this.botTalk.get(from) ?? 0
-    if (n >= BOT_TALK_CAP) return
+    if (n >= BOT_TALK_CAP && !uncapped) return
     this.botTalk.set(from, n + 1)
     const text = phraseFor(trigger, from, this.opts.lang ?? 'uk', createRng(this.nextSeed()), other ? this.powerLabel(other) : '')
     this.deliver({ id: ++this.chatSeq, from, to, at: this.now(), text })
@@ -427,6 +437,22 @@ export class GameHost {
     if (action === 'accept') this.say(other, me, 'allyAccepted', me)
     else if (action === 'decline') this.say(other, me, 'allyDeclined', me)
     else if (action === 'break') this.say(other, me, 'allyBroken', me)
+  }
+
+  /** Людина просить бота підтримати атаку чи оборону свого юніта. Одне прохання на юніт за фазу */
+  private askBot(me: PowerId, msg: Extract<ClientMsg, { t: 'help' }>): void {
+    const bot = msg.bot
+    const level = this.bots.get(bot)
+    if (!level || this.state.eliminated.includes(bot)) throw new Error('Просити допомоги можна лише в бота')
+    if (!this.state.units.some((u) => u.id === msg.unit && u.owner === me)) throw new Error('Це не ваш юніт')
+    if (this.help.some((h) => h.req.unit === msg.unit)) throw new Error('Для цього юніта вже просили допомоги')
+    const req: HelpRequest = { from: me, unit: msg.unit, ...(msg.to ? { to: msg.to } : {}) }
+    const plan = { orders: this.sub.orders.get(bot) ?? [], betray: this.sub.betray.get(bot) ?? [] }
+    const taken = new Set(this.help.flatMap((h) => (h.bot === bot && h.order ? [h.order.unit] : [])))
+    const input = { map: this.opts.map, power: bot, state: this.stateFor(bot), seed: this.nextSeed() }
+    const { reply, order } = answerHelp(input, req, plan, taken)
+    this.help = [...this.help, { req, bot, reply, order }]
+    this.say(bot, me, reply === 'yes' ? 'helpYes' : reply === 'no' ? 'helpNo' : 'helpNotAlly', me, true)
   }
 
   /** Після розрахунку боти реагують: зрада, вибитий юніт, втрачені й захоплені центри, вибування, кінець гри */
@@ -476,6 +502,7 @@ export class GameHost {
       myBetray: power ? (phaseMap.betray.get(power) ?? []) : [],
       myRetreats: power ? (phaseMap.retreats.get(power) ?? []) : [],
       myForm,
+      myHelp: power ? this.help.filter((h) => h.req.from === power).map((h): HelpStatus => ({ unit: h.req.unit, bot: h.bot, reply: h.reply, ...(h.req.to ? { to: h.req.to } : {}) })) : [],
       log: this.log.slice(-30),
       ...(this.state.winners.length ? { replay: this.frames } : {})
     }

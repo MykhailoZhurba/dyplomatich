@@ -37,6 +37,8 @@ const RULES: [RegExp, string][] = [
   [/^Такої пропозиції немає$/, 'No such proposal'],
   [/^Зараз фаза (\S+), а не (\S+)$/, 'The current phase is $1, not $2'],
   [/^Це не ваш юніт$/, 'This is not your unit'],
+  [/^Просити допомоги можна лише в бота$/, 'You can only ask a bot for help'],
+  [/^Для цього юніта вже просили допомоги$/, 'Help was already asked for this unit'],
   [/^Ім'я довше за (\d+) символів$/, 'Name is longer than $1 characters'],
   // Перевірка карти (core/map.ts)
   [/^Армійське ребро з неправильною провінцією (.+)$/, 'Army edge with an invalid province $1'],

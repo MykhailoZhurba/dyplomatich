@@ -74,6 +74,10 @@ export class GameClient {
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.send({ t: 'ally', action, other })
   }
+
+  help(bot: PowerId, unit: string, to?: string): void {
+    this.send({ t: 'help', bot, unit, ...(to ? { to } : {}) })
+  }
   chat(to: string, text: string): void {
     this.send({ t: 'chat', to, text })
   }

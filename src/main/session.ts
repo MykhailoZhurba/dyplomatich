@@ -182,6 +182,10 @@ export class NetSession {
     this.client?.ally(action, other)
   }
 
+  help(bot: PowerId, unit: string, to?: string): void {
+    this.client?.help(bot, unit, to)
+  }
+
   chat(to: string, text: string): void {
     this.client?.chat(to, text)
   }
