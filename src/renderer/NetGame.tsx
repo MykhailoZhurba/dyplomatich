@@ -5,6 +5,7 @@ import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
 import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
+import { weekLabel } from './i18n/calendar'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
@@ -108,6 +109,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             <span className="turn">{t('phase.turn', { turn: state.turn })}</span>
             <span className="badge">{t(`phase.${state.phase}`)}</span>
           </div>
+          <p className="week">{weekLabel(state.turn)}</p>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
           <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
