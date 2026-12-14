@@ -8,6 +8,7 @@ coverage
 # impeccable skill: downloaded engine binary and local caches
 .claude/skills/impeccable/scripts/bin/
 **/.impeccable/hook.cache.json
+**/.impeccable/hook.pending.json
 .impeccable/live/
 .impeccable/history/
 .impeccable/config.local.json

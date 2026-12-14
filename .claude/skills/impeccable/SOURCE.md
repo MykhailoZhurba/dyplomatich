@@ -3,10 +3,15 @@ Vendored from https://github.com/pbakaus/impeccable (tag skill-v4.13.15, commit 
 Copied: the skill (`.claude/skills/impeccable/`) and its five helper agents (`.claude/agents/impeccable-*.md`),
 exactly as the upstream repo ships them for Claude Code.
 
-Not installed: upstream's `.claude/settings.json` hooks (SessionStart, PostToolUse on Edit/Write, Stop),
-which run the design detector on every edit and at turn end. Without them the detector runs only when
-you ask, e.g. `/impeccable audit`. To add them later, copy the `hooks` block from upstream's
-`.claude/settings.json` into ours.
+Hooks (added 2026-12-14): upstream's `hooks` block from `.claude/settings.json` is merged into ours
+unchanged: SessionStart, PostToolUse on Edit|Write (checks the edited UI file) and Stop (deep pass over
+touched UI files). They only report findings to the agent and never block an edit. Turn them off for the
+project with `.claude/skills/impeccable/scripts/impeccable hooks off`, or for one shell with
+`IMPECCABLE_HOOK_DISABLED=1`. On Windows, Claude Code runs hook commands through Git Bash.
+
+`scripts/engine-checksums.txt` comes from upstream commit d95c70d1e (branch `release/skill-4.13.15-beta`,
+"Record engine 0.1.50 checksums"): the tag itself shipped VERSION 0.1.50 with only 0.1.42 digests, so the
+launcher refused to download the engine at all.
 
 The scripts call a native engine binary (`scripts/impeccable`, `impeccable.cmd` on Windows). The first run
 downloads it from the project's GitHub Releases and checks it against `scripts/engine-checksums.txt`.
