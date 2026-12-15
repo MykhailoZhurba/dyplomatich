@@ -5,8 +5,12 @@ import type { MapFileApi, NetApi } from '../shared/api'
 const net: NetApi = {
   host: (o) => ipcRenderer.invoke('net:host', o),
   join: (o) => ipcRenderer.invoke('net:join', o),
-  savedGame: () => ipcRenderer.invoke('net:savedGame'),
+  savedGames: () => ipcRenderer.invoke('net:savedGames'),
   resume: (o) => ipcRenderer.invoke('net:resume', o),
+  deleteSave: (id) => ipcRenderer.invoke('net:deleteSave', id),
+  renameSave: (id, label) => ipcRenderer.invoke('net:renameSave', id, label),
+  exportSave: (id) => ipcRenderer.invoke('net:exportSave', id),
+  importSave: () => ipcRenderer.invoke('net:importSave'),
   claim: (power) => ipcRenderer.send('net:claim', power),
   start: () => ipcRenderer.send('net:start'),
   force: () => ipcRenderer.send('net:force'),

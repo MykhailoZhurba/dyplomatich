@@ -323,3 +323,12 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .modal .guide-scroll { overflow: visible; }
 .menu-item.danger .menu-title { color: #e07a6c; }
 .admin .seg { flex-wrap: wrap; }
+
+.saves { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.saves h3 { margin: 0; font: 400 18px var(--serif); color: var(--gold-2); }
+.save-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.save-row .row { margin: 0; }
+.save-row .hint, .saves > .hint { margin: 0; font-size: 13px; }
+.save-row .tag { margin-left: 6px; color: var(--gold-2); }
+.save-seats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text); }
+.save-seat { display: inline-flex; align-items: center; gap: 4px; }

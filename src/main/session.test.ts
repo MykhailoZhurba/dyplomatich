@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PlayerView } from '../shared/protocol'
 import { decodeInvite } from '../shared/protocol'
-import { NetSession, memoryStore, pickLanIp, fetchPublicIp, type SessionStore } from './session'
+import { NetSession, memoryStore, parseSavedGame, isSaveId, pickLanIp, fetchPublicIp, type SavedGame, type SessionStore } from './session'
 
 const until = async (cond: () => boolean, ms = 3000) => {
   const t = Date.now()
@@ -61,7 +61,7 @@ describe('мережева сесія застосунку (хост + кліє�
     const hostStore = memoryStore()
     const guestStore = memoryStore()
     const host = make(hostStore)
-    expect(host.s.savedGame()).toBeNull()
+    expect(host.s.savedGames()).toEqual([])
     const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
     if (!r.ok) throw new Error(r.error)
     const guest = make(guestStore)
@@ -69,22 +69,122 @@ describe('мережева сесія застосунку (хост + кліє�
     host.s.claim('P')
     guest.s.claim('Q')
     await until(() => guest.view()?.players.filter((p) => p.power).length === 2)
-    expect(host.s.savedGame()).toBeNull() // лобі не зберігається
+    expect(host.s.savedGames()).toEqual([]) // лобі не зберігається
     host.s.start()
     await until(() => guest.view()?.started === true)
-    await until(() => host.s.savedGame()?.turn === 1)
+    await until(() => host.s.savedGames()[0]?.turn === 1)
+    const id = host.s.savedGames()[0]!.id
 
     // Хост закрив застосунок, потім продовжив гру
     await host.s.leave()
     await guest.s.leave()
     const again = make(hostStore)
-    const r2 = await again.s.resumeGame({ name: 'Хост' })
+    const r2 = await again.s.resumeGame({ name: 'Хост', id })
     if (!r2.ok) throw new Error(r2.error)
     await until(() => again.view()?.yourPower === 'P')
     expect(again.view()?.started).toBe(true)
     const back = make(guestStore)
     expect((await back.s.join({ invite: r2.invite, name: 'Гість' })).ok).toBe(true)
     await until(() => back.view()?.yourPower === 'Q')
+  })
+
+  /** Хост із двома гравцями-ботами не потрібен: досить розпочати гру одним хостом */
+  const startedHost = async (store: SessionStore, label?: string) => {
+    const host = make(store)
+    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo', label })
+    if (!r.ok) throw new Error(r.error)
+    host.s.claim('P')
+    await until(() => host.view()?.yourPower === 'P')
+    host.s.start()
+    await until(() => host.view()?.started === true)
+    await until(() => host.s.savedGames().length > 0)
+    return { host, invite: r.invite }
+  }
+
+  it('дві гри лежать у двох слотах, автозбереження пише лише поточний', async () => {
+    const store = memoryStore()
+    const a = await startedHost(store, '  Вечірня  ')
+    const [first] = store.listGames()
+    expect(first!.label).toBe('Вечірня')
+    await a.host.s.leave()
+    const b = await startedHost(store)
+    const games = store.listGames()
+    expect(games).toHaveLength(2)
+    const second = games.find((g) => g.id !== first!.id)!
+    expect(isSaveId(second.id)).toBe(true)
+    expect(second.label).toBeUndefined()
+    const before = JSON.stringify(store.loadGame(first!.id))
+    b.host.s.force()
+    await until(() => (store.loadGame(second.id)?.savedAt ?? 0) > second.savedAt)
+    expect(JSON.stringify(store.loadGame(first!.id))).toBe(before)
+    expect(b.host.s.savedGames()[0]!.seats).toEqual([{ power: 'P', player: 'Хост' }])
+  })
+
+  it('видалення прибирає слот, але не гру, що йде', async () => {
+    const store = memoryStore()
+    const { host } = await startedHost(store)
+    const id = host.s.savedGames()[0]!.id
+    expect(host.s.deleteSave(id)).toEqual({ ok: false, error: 'Ця гра зараз іде' })
+    await host.s.leave()
+    expect(host.s.deleteSave(id)).toEqual({ ok: true })
+    expect(host.s.savedGames()).toEqual([])
+    expect(host.s.deleteSave('../../etc')).toEqual({ ok: false, error: 'Збереження не знайдено' })
+  })
+
+  it('перейменування зберігається, а задовга чи заборонена назва відхиляється', async () => {
+    const store = memoryStore()
+    const { host } = await startedHost(store, 'Стара')
+    const id = host.s.savedGames()[0]!.id
+    expect(host.s.renameSave(id, ' Нова ')).toEqual({ ok: true })
+    expect(host.s.savedGames()[0]!.label).toBe('Нова')
+    expect(host.s.renameSave(id, 'я'.repeat(61)).ok).toBe(false)
+    expect(host.s.renameSave(id, 'жид').ok).toBe(false)
+    expect(host.s.savedGames()[0]!.label).toBe('Нова')
+    // автозбереження зберігає нову назву
+    host.s.force()
+    await until(() => (store.loadGame(id)?.savedAt ?? 0) > Date.now() - 2000)
+    expect(store.loadGame(id)!.label).toBe('Нова')
+    expect(host.s.renameSave(id, '')).toEqual({ ok: true })
+    expect(host.s.savedGames()[0]!.label).toBeUndefined()
+    expect((await host.s.hostGame({ name: 'Х', label: 'я'.repeat(61), port: 0, mapId: 'demo' })).ok).toBe(false)
+  })
+
+  it('експорт і імпорт дають нову id, і гра продовжується з тим самим кодом', async () => {
+    const store = memoryStore()
+    const { host, invite } = await startedHost(store, 'Файл')
+    const id = host.s.savedGames()[0]!.id
+    const text = host.s.exportSave(id)!
+    await host.s.leave()
+    const other = memoryStore()
+    const s2 = make(other)
+    const imp = s2.s.importSave(text)
+    if (!imp.ok) throw new Error(imp.error)
+    expect(imp.id).not.toBe(id)
+    expect(s2.s.savedGames()[0]!.label).toBe('Файл')
+    const r = await s2.s.resumeGame({ name: 'Хост', id: imp.id })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.invite).toBe(invite)
+    expect(s2.s.importSave('не json')).toEqual({ ok: false, error: 'Файл не схожий на збереження Diplomatych' })
+    expect(s2.s.importSave('{"host":{}}').ok).toBe(false)
+    expect(s2.s.exportSave('../x')).toBeNull()
+  })
+
+  it('parseSavedGame відхиляє погану id, реле й відсутній стан', async () => {
+    const { host } = await startedHost(memoryStore())
+    const good = JSON.parse(host.s.exportSave(host.s.savedGames()[0]!.id)!) as SavedGame
+    expect(parseSavedGame(good)?.id).toBe(good.id)
+    expect(parseSavedGame({ ...good, id: '../a' })).toBeNull()
+    expect(parseSavedGame({ ...good, id: 'abc' })).toBeNull()
+    expect(parseSavedGame({ ...good, relay: { url: 'http://x', room: 'roomroom', key: 'k' } })).toBeNull()
+    expect(parseSavedGame({ ...good, relay: { url: 'wss://a.workers.dev', room: 'bad room', key: 'k' } })).toBeNull()
+    expect(parseSavedGame({ ...good, relay: { url: 'wss://a.workers.dev', room: 'roomroom1', key: 'k' } })).not.toBeNull()
+    expect(parseSavedGame({ ...good, host: { ...good.host, state: undefined } })).toBeNull()
+    expect(parseSavedGame({ ...good, host: { ...good.host, mapId: 'nope' } })).toBeNull()
+    expect(parseSavedGame({ ...good, host: { ...good.host, v: 2 } })).toBeNull()
+    expect(parseSavedGame({ ...good, port: 1.5 })).toBeNull()
+    expect(parseSavedGame({ ...good, host: { ...good.host, players: [{ token: 1 }] } })).toBeNull()
+    expect(parseSavedGame({ ...good, label: 'жид' })?.label).toBeUndefined()
+    expect(parseSavedGame(null)).toBeNull()
   })
 
   it('некоректний код запрошення дає зрозумілу помилку', async () => {
