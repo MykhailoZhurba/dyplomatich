@@ -250,3 +250,39 @@ export const EN_NAMES = {
   black_sea: 'Black Sea',
   marmara: 'Sea of Marmara'
 }
+
+/** Картографічні назви берегів провінцій із кількома берегами: id → суфікс → { name, nameEn } (поле coastNames у map.json) */
+export const COAST_NAMES = {
+  petersburg: {
+    w2c: { name: 'Мурманський берег', nameEn: 'Murman Coast' },
+    wc: { name: 'Балтійський берег', nameEn: 'Baltic Coast' }
+  },
+  hamburg: {
+    n2c: { name: 'Північноморське узбережжя', nameEn: 'North Sea Coast' },
+    nc: { name: 'Балтійське узбережжя', nameEn: 'Baltic Coast' }
+  },
+  edinburgh: {
+    ec: { name: 'Ферт-оф-Форт', nameEn: 'Firth of Forth' },
+    wc: { name: 'Ферт-оф-Клайд', nameEn: 'Firth of Clyde' }
+  },
+  liverpool: {
+    ec: { name: 'Йоркширське узбережжя', nameEn: 'Yorkshire Coast' },
+    wc: { name: 'Ланкаширське узбережжя', nameEn: 'Lancashire Coast' }
+  },
+  madrid: {
+    nc: { name: 'Кантабрійське узбережжя', nameEn: 'Cantabrian Coast' },
+    sc: { name: 'Середземноморське узбережжя', nameEn: 'Mediterranean Coast' }
+  },
+  rome: {
+    ec: { name: 'Адріатичне узбережжя', nameEn: 'Adriatic Coast' },
+    sc: { name: 'Тірренське узбережжя', nameEn: 'Tyrrhenian Coast' }
+  },
+  apulia: {
+    ec: { name: 'Адріатичне узбережжя', nameEn: 'Adriatic Coast' },
+    sc: { name: 'Тірренське узбережжя', nameEn: 'Tyrrhenian Coast' }
+  },
+  sofia: {
+    ec: { name: 'Чорноморське узбережжя', nameEn: 'Black Sea Coast' },
+    sc: { name: 'Егейське узбережжя', nameEn: 'Aegean Coast' }
+  }
+}

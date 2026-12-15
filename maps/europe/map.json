@@ -24,7 +24,17 @@
    "nameEn": "Lothian",
    "type": "coast",
    "supplyCenter": true,
-   "initialOwner": "GBR"
+   "initialOwner": "GBR",
+   "coastNames": {
+    "ec": {
+     "name": "Ферт-оф-Форт",
+     "nameEn": "Firth of Forth"
+    },
+    "wc": {
+     "name": "Ферт-оф-Клайд",
+     "nameEn": "Firth of Clyde"
+    }
+   }
   },
   {
    "id": "liverpool",
@@ -32,7 +42,17 @@
    "nameEn": "Lancashire",
    "type": "coast",
    "supplyCenter": true,
-   "initialOwner": "GBR"
+   "initialOwner": "GBR",
+   "coastNames": {
+    "ec": {
+     "name": "Йоркширське узбережжя",
+     "nameEn": "Yorkshire Coast"
+    },
+    "wc": {
+     "name": "Ланкаширське узбережжя",
+     "nameEn": "Lancashire Coast"
+    }
+   }
   },
   {
    "id": "yorkshire",
@@ -158,7 +178,17 @@
    "nameEn": "Lower Saxony",
    "type": "coast",
    "supplyCenter": true,
-   "initialOwner": "GER"
+   "initialOwner": "GER",
+   "coastNames": {
+    "n2c": {
+     "name": "Північноморське узбережжя",
+     "nameEn": "North Sea Coast"
+    },
+    "nc": {
+     "name": "Балтійське узбережжя",
+     "nameEn": "Baltic Coast"
+    }
+   }
   },
   {
    "id": "pomerania",
@@ -302,7 +332,17 @@
    "nameEn": "Latium",
    "type": "coast",
    "supplyCenter": true,
-   "initialOwner": "ITA"
+   "initialOwner": "ITA",
+   "coastNames": {
+    "ec": {
+     "name": "Адріатичне узбережжя",
+     "nameEn": "Adriatic Coast"
+    },
+    "sc": {
+     "name": "Тірренське узбережжя",
+     "nameEn": "Tyrrhenian Coast"
+    }
+   }
   },
   {
    "id": "apulia",
@@ -310,7 +350,17 @@
    "nameEn": "Apulia",
    "type": "coast",
    "supplyCenter": false,
-   "initialOwner": "ITA"
+   "initialOwner": "ITA",
+   "coastNames": {
+    "ec": {
+     "name": "Адріатичне узбережжя",
+     "nameEn": "Adriatic Coast"
+    },
+    "sc": {
+     "name": "Тірренське узбережжя",
+     "nameEn": "Tyrrhenian Coast"
+    }
+   }
   },
   {
    "id": "naples",
@@ -356,7 +406,17 @@
    "name": "Кастилія",
    "nameEn": "Castile",
    "type": "coast",
-   "supplyCenter": true
+   "supplyCenter": true,
+   "coastNames": {
+    "nc": {
+     "name": "Кантабрійське узбережжя",
+     "nameEn": "Cantabrian Coast"
+    },
+    "sc": {
+     "name": "Середземноморське узбережжя",
+     "nameEn": "Mediterranean Coast"
+    }
+   }
   },
   {
    "id": "norway",
@@ -423,7 +483,17 @@
    "nameEn": "Ingria",
    "type": "coast",
    "supplyCenter": true,
-   "initialOwner": "RUS"
+   "initialOwner": "RUS",
+   "coastNames": {
+    "w2c": {
+     "name": "Мурманський берег",
+     "nameEn": "Murman Coast"
+    },
+    "wc": {
+     "name": "Балтійський берег",
+     "nameEn": "Baltic Coast"
+    }
+   }
   },
   {
    "id": "moscow",
@@ -468,7 +538,17 @@
    "name": "Фракія",
    "nameEn": "Thrace",
    "type": "coast",
-   "supplyCenter": true
+   "supplyCenter": true,
+   "coastNames": {
+    "ec": {
+     "name": "Чорноморське узбережжя",
+     "nameEn": "Black Sea Coast"
+    },
+    "sc": {
+     "name": "Егейське узбережжя",
+     "nameEn": "Aegean Coast"
+    }
+   }
   },
   {
    "id": "bucharest",

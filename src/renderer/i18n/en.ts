@@ -417,6 +417,7 @@ export const en: Record<Key, string> = {
   'map.err.badId': 'Invalid id “{id}”: lowercase Latin letters, digits and _ only (up to 32 characters)',
   'map.err.badColor': 'The colour of power {id} must look like #rrggbb',
   'map.err.nameTooLong': 'The name of “{id}” is too long (at most 40 characters)',
+  'map.err.badCoastName': 'Coast name “{id}” is invalid: the coast has no fleet edges or the name has a banned word',
   'map.err.pathTooLong': 'The outline of province {id} is too long (at most {max} characters)',
   'map.err.badTitle': 'Invalid map title (up to 60 characters, no banned words)',
   'map.err.noPowerLook': 'Power {id} has no entry in “view.powers”',
