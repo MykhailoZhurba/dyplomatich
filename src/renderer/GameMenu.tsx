@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isNameAllowed } from '../shared/banwords'
 import { Guide } from './Guide'
 import { t, useLang } from './i18n'
 
@@ -18,10 +19,12 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave }: Props) {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('menu')
   const [draft, setDraft] = useState('')
+  const [badName, setBadName] = useState(false)
   const close = () => { setOpen(false); setView('menu') }
   const saveName = () => {
     const name = draft.trim()
     if (!name) return
+    if (!isNameAllowed(name)) return setBadName(true)
     localStorage.setItem('player-name', name)
     onRename?.(name)
     close()
@@ -46,7 +49,8 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave }: Props) {
               <>
                 <h2>{t('gameMenu.nickname')}</h2>
                 <input className="text-input" autoFocus aria-label={t('lobby.name')} value={draft} maxLength={32}
-                  onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveName()} />
+                  onChange={(e) => { setDraft(e.target.value); setBadName(false) }} onKeyDown={(e) => e.key === 'Enter' && saveName()} />
+                {badName && <p className="error" role="alert">{t('lobby.badName')}</p>}
                 <div className="row">
                   <button className="primary" disabled={!draft.trim()} onClick={saveName}>{t('gameMenu.save')}</button>
                   <button className="ghost" onClick={() => setView('menu')}>{t('guide.back')}</button>

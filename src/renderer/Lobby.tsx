@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { HostInfo } from '../shared/api'
+import { isNameAllowed } from '../shared/banwords'
 import { DEFAULT_RELAY } from '../shared/relayDefault'
 import { getLang, mapTitle, t, tr, useLang } from './i18n'
 import { DEFAULT_MAP_ID, MAPS } from './mapData'
@@ -26,6 +27,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
     const net = window.net
     if (!net) return setError(t('lobby.noNet'))
     if (!name.trim()) return setError(t('lobby.needName'))
+    if (!isNameAllowed(name)) return setError(t('lobby.badName'))
     localStorage.setItem('player-name', name.trim())
     setBusy(true)
     setError('')

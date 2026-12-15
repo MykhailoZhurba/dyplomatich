@@ -9,6 +9,9 @@ import {
   buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, recordFrame, renameUnit
 } from '../core'
 import { MAPS } from '../shared/maps'
+import { censor, isNameAllowed } from '../shared/banwords'
+
+const BAD_NAME = 'Нікнейм містить заборонене слово'
 import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
@@ -123,6 +126,7 @@ export class GameHost {
     if (this.byConn.has(conn)) return this.fail(conn, 'not_allowed', 'Ви вже приєднані')
     if (this.throttled(conn)) return this.fail(conn, 'bad_password', 'Забагато невдалих спроб, зачекайте хвилину')
     if (msg.v !== PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
+    if (!isNameAllowed(msg.name)) return this.fail(conn, 'not_allowed', BAD_NAME)
     if (!same(msg.password, this.opts.password)) {
       if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), this.now()])
       return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
@@ -166,7 +170,7 @@ export class GameHost {
       return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
     }
     this.chatTimes.set(p.id, [...recent, now])
-    const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: msg.text }
+    const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: censor(msg.text) }
     this.deliver(m)
   }
 
@@ -233,6 +237,7 @@ export class GameHost {
         return
       }
       case 'setName': {
+        if (!isNameAllowed(msg.name)) throw new Error(BAD_NAME)
         p.name = msg.name
         return
       }
