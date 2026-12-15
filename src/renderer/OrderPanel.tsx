@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { GameMap, Order, Unit } from '../core'
-import { MAX_UNIT_NAME, neighborNodes, provOf } from '../core'
+import { MAX_UNIT_NAME, provOf } from '../core'
 import { provinceName, t, unitName, useLang } from './i18n'
-import { convoyChain, convoyDestinations, moveOptions } from './orderDraft'
+import { convoyChain, convoyDestinations, moveOptions, relocateOptions } from './orderDraft'
 import { ORDER_COLORS, ORDER_TYPES } from './orderLook'
 
 interface Props {
@@ -17,6 +17,8 @@ interface Props {
   onRename?: (name: string) => void
   /** Назва держави для підписів (без неї видно id) */
   powerName?: (power: string) => string
+  /** Чи союзні держави: переміщення до союзника можливе */
+  friends?: (a: string, b: string) => boolean
 }
 
 /** Назва юніта з вбудованим перейменуванням: Enter зберігає, Esc скасовує */
@@ -45,15 +47,16 @@ function UnitTitle({ unit, where, onRename }: { unit: Unit; where: string; onRen
 }
 
 /** Панель наказу вибраного юніта */
-export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename, powerName = (p) => p }: Props) {
+export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename, powerName = (p) => p, friends }: Props) {
   useLang()
   const others = units.filter((u) => u.id !== unit.id)
   const type = order?.type ?? 'hold'
   const first = (xs: string[]) => xs[0] ?? ''
+  const relocations = relocateOptions(map, unit, units, drafts, friends)
   const set = (kind: Order['type']) => {
     if (kind === 'hold') onChange({ type: 'hold', unit: unit.id })
     else if (kind === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit, units, drafts)) })
-    else if (kind === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(neighborNodes(map, unit)) })
+    else if (kind === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(relocations) })
     else if (kind === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: '' })
     else if (kind === 'supportHold') onChange({ type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) })
     else onChange({ type: 'convoy', unit: unit.id, army: first(others.filter((u) => u.type === 'army').map((u) => u.id)), to: first(convoyDestinations(map)) })
@@ -65,7 +68,8 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
   )
   const name = (id: string) => (map.provinces[provOf(id)] ? provinceName(map.provinces[provOf(id)]!) : id)
   const label = (u: Unit) => `${unitName(u)} (${powerName(u.owner)}, ${name(u.at)})`
-  const kinds = ORDER_TYPES.filter((k) => k !== 'convoy' || type === 'convoy')
+  // Переміщення без атаки нікуди неможливе: кнопку не показуємо
+  const kinds = ORDER_TYPES.filter((k) => (k !== 'convoy' || type === 'convoy') && (k !== 'relocate' || type === 'relocate' || relocations.length > 0))
   return (
     <div className="order-panel">
       <UnitTitle key={unit.id} unit={unit} where={`${powerName(unit.owner)} · ${name(unit.at)}`} onRename={onRename} />
@@ -91,7 +95,7 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
         </>
       )}
       {order?.type === 'relocate' && (
-        <label> {t('order.to')} {pick(order.to, neighborNodes(map, unit), name, (to) => onChange({ ...order, to }))}</label>
+        <label> {t('order.to')} {pick(order.to, relocations.includes(order.to) ? relocations : [order.to, ...relocations], name, (to) => onChange({ ...order, to }))}</label>
       )}
       {order?.type === 'supportMove' && (
         <>

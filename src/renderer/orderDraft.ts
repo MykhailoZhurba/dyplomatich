@@ -43,6 +43,16 @@ export function moveOptions(map: GameMap, unit: Unit, units: Unit[] = [], drafts
 }
 
 /**
+ * Куди можна переміститися без атаки: сусідня провінція порожня, у ній союзник,
+ * або всі свої юніти там самі йдуть геть (мув чи переміщення в чернетці). Інакше переміщення неможливе.
+ */
+export function relocateOptions(map: GameMap, unit: Unit, units: Unit[], drafts: Record<string, Order> = {}, friends: (a: string, b: string) => boolean = (a, b) => a === b): Node[] {
+  const leaving = (u: Unit) => drafts[u.id]?.type === 'move' || drafts[u.id]?.type === 'relocate'
+  const free = (n: Node) => units.every((u) => u.id === unit.id || provOf(u.at) !== provOf(n) || (u.owner === unit.owner ? leaving(u) : friends(unit.owner, u.owner)))
+  return neighborNodes(map, unit).filter(free)
+}
+
+/**
  * Додає накази Конвой для вільних флотів на шляху кожної армії, що йде морем.
  * Гравцю не треба віддавати їх вручну.
  */

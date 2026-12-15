@@ -20,8 +20,9 @@ interface Props {
 export function HelpAsk({ map, order, bots, asked, onAsk, powerName }: Props) {
   useLang()
   const [bot, setBot] = useState('')
-  if (!bots.length) return null
-  const to = order?.type === 'move' || order?.type === 'relocate' ? provOf(order.to) : undefined
+  // Переміщення не атакує й не тримає оборону, тож просити допомоги для нього нема про що
+  if (!bots.length || order?.type === 'relocate') return null
+  const to = order?.type === 'move' ? provOf(order.to) : undefined
   const chosen = bots.includes(bot) ? bot : (bots[0] as PowerId)
   const where = to && map.provinces[to] ? provinceName(map.provinces[to]!) : to
   return (

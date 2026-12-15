@@ -86,7 +86,7 @@ export const EXAMPLES: MoveExample[] = [
     id: 'chainStop',
     units: [['f1', 'FRA', 'army', 'paris'], ['f2', 'FRA', 'army', 'bretagne'], ['g1', 'GER', 'army', 'munich']],
     orders: [rl('f1', 'burgundy'), rl('f2', 'paris'), mv('g1', 'burgundy')],
-    expect: { f1: 'paris', f2: 'bretagne', g1: 'munich' }
+    expect: { f1: 'paris', f2: 'bretagne', g1: 'burgundy' }
   },
   {
     id: 'convoy',

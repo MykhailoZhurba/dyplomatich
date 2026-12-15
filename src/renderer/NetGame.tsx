@@ -145,7 +145,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <section className="card">
             <h3>{t('game.orders')}</h3>
             {selectedUnit
-              ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
+              ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={(a, b) => areFriends(state, a, b)}
                   onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintNet')}</p>}

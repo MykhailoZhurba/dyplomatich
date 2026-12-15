@@ -76,13 +76,13 @@ describe('сапмув', () => {
     expect(at(state, 'q1')).toBe('p0')
   })
 
-  it('сапмув дає +1 і переміщенню', () => {
+  it('сапмув не робить переміщення атакою', () => {
     const { state, result } = run(
       [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p0']],
       [{ type: 'relocate', unit: 'a1', to: 'p0' }, { type: 'supportMove', unit: 'a2', target: 'a1' }]
     )
-    expect(at(state, 'a1')).toBe('p0')
-    expect(result.dislodged.map((d) => d.unit.id)).toEqual(['q1'])
+    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p0'])
+    expect(result.dislodged).toEqual([])
   })
 
   it('власний юніт можна вибити', () => {
@@ -205,23 +205,35 @@ describe('переміщення і ланцюг', () => {
   it('перший юніт не взяв провінцію: усі переміщення ланцюга анулюються', () => {
     const { state } = run(
       [...line, ['q1', 'Q', 'army', 'p4']],
-      [rel('a1', 'p2'), rel('a2', 'p3'), mv('q1', 'p3')] // q1 і a2 рівні в p3
+      [rel('a1', 'p2'), rel('a2', 'p3'), mv('q1', 'p3')] // переміщення a2 поступається атаці q1
     )
-    expect([at(state, 'a1'), at(state, 'a2'), at(state, 'q1')]).toEqual(['p1', 'p2', 'p4'])
+    expect([at(state, 'a1'), at(state, 'a2'), at(state, 'q1')]).toEqual(['p1', 'p2', 'p3'])
   })
 
-  it('переміщення в провінцію юніта, що стоїть, автоматично стає атакою', () => {
+  it('переміщення в провінцію юніта, що стоїть, не атакує: наказ того юніта не збито, обидва на місці', () => {
     const { state, result } = run(
       [['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p0'], ['q2', 'Q', 'army', 'p4']],
       [rel('a1', 'p0'), { type: 'supportHold', unit: 'q1', target: 'q2' }]
     )
-    expect(result.report['q1']?.cut).toBe(true)
+    expect(result.report['q1']?.cut).toBe(false)
+    expect(result.report['a1']?.moved).toBe(false)
     expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p0'])
   })
 
-  it('слабке переміщення в юніт, що стоїть, не проходить', () => {
-    const { state } = run([['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p0']], [rel('a1', 'p0')])
-    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p0'])
+  it('переміщення в провінцію свого юніта, що стоїть, нічого не робить', () => {
+    const { state, result } = run([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p0']], [rel('a1', 'p0')])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p0'])
+    expect(result.dislodged).toEqual([])
+  })
+
+  it('переміщення не заходить туди, куди йде атака, і не заважає їй', () => {
+    const { state } = run([['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p3']], [rel('a1', 'p2'), mv('q1', 'p2')])
+    expect([at(state, 'a1'), at(state, 'q1')]).toEqual(['p1', 'p2'])
+  })
+
+  it('два переміщення в одну порожню провінцію: ніхто не заходить', () => {
+    const { state } = run([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p3']], [rel('a1', 'p2'), rel('a2', 'p2')])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p3'])
   })
 
   it('атака на юніт усередині ланцюга: попереду йдуть далі, атакований стоїть, позаду зупиняються', () => {
@@ -247,7 +259,7 @@ describe('переміщення і ланцюг', () => {
     expect(result.dislodged).toEqual([])
   })
 
-  it('обмін мувом і переміщенням це зустрічна атака: при рівних силах обидва стоять', () => {
+  it('мув у провінцію юніта, що переміщується назустріч, збиває переміщення: обидва стоять', () => {
     const { state } = run([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2']], [rel('a1', 'p2'), mv('a2', 'p1')])
     expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
   })
