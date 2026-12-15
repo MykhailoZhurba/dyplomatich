@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { BotLevel } from '../bot'
 import type { Build, GameMap, Order, PowerId, RetreatChoice } from '../core'
-import type { HostInfo, Result } from '../shared/api'
+import type { HostInfo, Result, SavedGameInfo } from '../shared/api'
 import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
-import { decodeInvite, encodeInvite, isRelayUrl, type ChatMessage, type ClientMsg, type PlayerView } from '../shared/protocol'
+import { decodeInvite, encodeInvite, isRelayUrl, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
-import { GameHost } from './host'
+import { GameHost, type HostSave } from './host'
 import { connectRelay, type RelayLink } from './relayHost'
 import { openPort, type PortResult } from './upnp'
 import { listen, type Listening } from './wsHost'
@@ -57,6 +57,38 @@ export async function fetchPublicIp(url = 'https://api.ipify.org'): Promise<stri
   }
 }
 
+/** Партія хоста на диску: стан гри й те, що треба, щоб гравці повернулися за тим самим кодом */
+export interface SavedGame {
+  host: HostSave
+  /** Нікнейм і токен самого хоста як гравця */
+  name: string
+  hostToken?: string
+  relay?: { url: string; room: string; key: string }
+  port?: number
+  lang?: 'uk' | 'en'
+  savedAt: number
+}
+
+/** Де сесія тримає збережену партію та токени гравця (код запрошення → токен) */
+export interface SessionStore {
+  loadGame(): SavedGame | null
+  saveGame(g: SavedGame): void
+  token(invite: string): string | undefined
+  setToken(invite: string, token: string): void
+}
+
+/** Сховище в пам'яті: для тестів і коли диск недоступний */
+export function memoryStore(): SessionStore {
+  let game: SavedGame | null = null
+  const tokens = new Map<string, string>()
+  return {
+    loadGame: () => game,
+    saveGame: (g) => { game = g },
+    token: (code) => tokens.get(code),
+    setToken: (code, token) => void tokens.set(code, token)
+  }
+}
+
 /** Одна мережева сесія застосунку: або хост (сервер + свій клієнт), або лише клієнт */
 export class NetSession {
   private host: GameHost | null = null
@@ -64,12 +96,15 @@ export class NetSession {
   private release: (() => Promise<void>) | undefined
   private client: GameClient | null = null
   private relay: RelayLink | null = null
+  /** Що дописати до збереження: як хост підключений і хто він як гравець */
+  private saveMeta: Omit<SavedGame, 'host' | 'savedAt'> | null = null
 
   constructor(
     private emit: Emit,
     private map?: GameMap,
     private open: (port: number) => Promise<PortResult> = openPort,
-    private lookupIp: () => Promise<string | undefined> = fetchPublicIp
+    private lookupIp: () => Promise<string | undefined> = fetchPublicIp,
+    private store: SessionStore = memoryStore()
   ) {}
 
   private newClient(): GameClient {
@@ -77,25 +112,63 @@ export class NetSession {
       onView: (v) => this.emit('net:view', v),
       onChat: (m) => this.emit('net:chat', m),
       onError: (_code, message) => this.emit('net:error', message),
+      onReconnecting: () => this.emit('net:error', 'Зв’язок із грою втрачено, перепідключаюся…'),
       onClose: () => this.emit('net:view', null)
     })
   }
 
-  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en' }): Promise<Result<HostInfo>> {
+  /** Підключити свій клієнт за кодом, із токеном, якщо цей гравець уже бував у цій грі */
+  private async connectClient(invite: Invite, code: string, name: string, token?: string): Promise<GameClient> {
+    const client = this.newClient()
+    this.client = client
+    client.token = token ?? this.store.token(code) ?? null
+    await client.connect(invite, name)
+    if (client.token) this.store.setToken(code, client.token)
+    return client
+  }
+
+  private newHost(opts: { mapId: string; password: string; lang?: 'uk' | 'en' }, save?: HostSave): GameHost {
+    const onChange = (h: GameHost) => this.persist(h)
+    const map = this.map ?? MAPS[opts.mapId]!.map
+    return save ? GameHost.restore(save, { map, lang: opts.lang, onChange }) : new GameHost({ map, ...opts, onChange })
+  }
+
+  /** Автозбереження: лише розпочата гра, щоб порожнє лобі не затирало попередню партію */
+  private persist(h: GameHost): void {
+    if (!h.started || !this.saveMeta || h !== this.host) return
+    this.store.saveGame({ ...this.saveMeta, hostToken: this.client?.token ?? this.saveMeta.hostToken, host: h.snapshot(), savedAt: Date.now() })
+  }
+
+  /** Що показати в лобі про збережену партію */
+  savedGame(): SavedGameInfo | null {
+    const g = this.store.loadGame()
+    if (!g || g.host.v !== 1 || !isMapId(g.host.mapId)) return null
+    return { mapId: g.host.mapId, turn: g.host.state.turn, savedAt: g.savedAt, over: g.host.state.winners.length > 0 }
+  }
+
+  /** Продовжити збережену партію: той самий код запрошення (реле й пароль), гравці повертаються за токенами */
+  async resumeGame(o: { name: string }): Promise<Result<HostInfo>> {
+    const g = this.store.loadGame()
+    if (!g || g.host.v !== 1 || !isMapId(g.host.mapId)) return { ok: false, error: 'Збереженої гри немає' }
+    return this.hostGame({ name: o.name, password: g.host.password, port: g.port, mapId: g.host.mapId, relay: g.relay?.url, lang: g.lang }, g)
+  }
+
+  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en' }, resume?: SavedGame): Promise<Result<HostInfo>> {
     await this.leave()
     const password = o.password || randomBytes(4).toString('hex')
     const port = o.port ?? DEFAULT_PORT
-    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID, o.lang)
+    const mapId = isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID
+    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, mapId, o.lang, resume)
     try {
-      const mapId = isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID
-      this.host = new GameHost({ map: this.map ?? MAPS[mapId]!.map, mapId, password, lang: o.lang })
+      this.host = this.newHost({ mapId, password, lang: o.lang }, resume?.host)
       this.srv = await listen(this.host, port)
+      this.saveMeta = { name: o.name, port: this.srv.port, lang: o.lang, hostToken: resume?.hostToken }
       const up = await this.open(this.srv.port)
       this.release = up.release
       const found = up.publicIp ?? (await this.lookupIp())
       const invite = encodeInvite({ host: found ?? lanIp(), port: this.srv.port, password })
-      this.client = this.newClient()
-      await this.client.connect({ host: '127.0.0.1', port: this.srv.port, password }, o.name)
+      await this.connectClient({ host: '127.0.0.1', port: this.srv.port, password }, invite, o.name, resume?.hostToken)
+      this.persist(this.host)
       return {
         ok: true,
         invite,
@@ -113,16 +186,20 @@ export class NetSession {
   }
 
   /** Гра через реле: ні UPnP, ні проброс портів не потрібні, хост і гравці лише підключаються назовні */
-  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, lang?: 'uk' | 'en'): Promise<Result<HostInfo>> {
+  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, lang?: 'uk' | 'en', resume?: SavedGame): Promise<Result<HostInfo>> {
     if (!isRelayUrl(relayUrl)) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
     try {
-      this.host = new GameHost({ map: this.map ?? MAPS[mapId]!.map, mapId, password, lang })
-      const room = randomBytes(9).toString('base64url')
-      this.relay = await connectRelay(this.host, relayUrl, room, randomBytes(24).toString('base64url'))
+      this.host = this.newHost({ mapId, password, lang }, resume?.host)
+      // Та сама кімната й ключ, що й до збереження: код запрошення не змінюється
+      const room = resume?.relay?.room ?? randomBytes(9).toString('base64url')
+      const key = resume?.relay?.key ?? randomBytes(24).toString('base64url')
+      this.relay = await connectRelay(this.host, relayUrl, room, key)
+      this.saveMeta = { name, lang, relay: { url: relayUrl, room, key }, hostToken: resume?.hostToken }
       const invite = { host: '', port: 0, password, relay: { url: relayUrl, room } }
-      this.client = this.newClient()
-      await this.client.connect(invite, name)
-      return { ok: true, invite: encodeInvite(invite), upnp: false }
+      const code = encodeInvite(invite)
+      await this.connectClient(invite, code, name, resume?.hostToken)
+      this.persist(this.host)
+      return { ok: true, invite: code, upnp: false }
     } catch (e) {
       await this.leave()
       return { ok: false, error: `Не вдалося створити гру: ${(e as Error).message}` }
@@ -134,8 +211,7 @@ export class NetSession {
     const invite = decodeInvite(o.invite)
     if (!invite) return { ok: false, error: 'Некоректний код запрошення. Він починається з DYP1- або DYP2-.' }
     try {
-      this.client = this.newClient()
-      await this.client.connect(invite, o.name)
+      await this.connectClient(invite, o.invite.trim(), o.name)
       return { ok: true }
     } catch (e) {
       this.client?.close()
@@ -207,5 +283,6 @@ export class NetSession {
     await this.srv?.close()
     this.srv = null
     this.host = null
+    this.saveMeta = null
   }
 }

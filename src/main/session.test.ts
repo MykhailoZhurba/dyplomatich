@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PlayerView } from '../shared/protocol'
 import { decodeInvite } from '../shared/protocol'
-import { NetSession, pickLanIp, fetchPublicIp } from './session'
+import { NetSession, memoryStore, pickLanIp, fetchPublicIp, type SessionStore } from './session'
 
 const until = async (cond: () => boolean, ms = 3000) => {
   const t = Date.now()
@@ -16,7 +16,7 @@ describe('мережева сесія застосунку (хост + кліє�
   afterEach(async () => {
     for (const s of sessions.splice(0)) await s.leave()
   })
-  const make = () => {
+  const make = (store: SessionStore = memoryStore()) => {
     let view: PlayerView | null = null
     const errors: string[] = []
     const s = new NetSession(
@@ -25,7 +25,9 @@ describe('мережева сесія застосунку (хост + кліє�
         else errors.push(String(p))
       },
       undefined,
-      async () => ({ ok: true, publicIp: '127.0.0.1' })
+      async () => ({ ok: true, publicIp: '127.0.0.1' }),
+      async () => undefined,
+      store
     )
     sessions.push(s)
     return { s, view: () => view, errors }
@@ -53,6 +55,36 @@ describe('мережева сесія застосунку (хост + кліє�
     expect(JSON.stringify(guest.view())).not.toContain(`"unit":"${p.id}"`) // чужі накази гравець не бачить
     guest.s.orders([{ type: 'hold', unit: q.id }], [])
     await until(() => host.view()!.state.phase !== 'move' || host.view()!.state.turn > 1)
+  })
+
+  it('розпочата гра зберігається, і хост продовжує її з тим самим кодом, а гравці повертаються до своїх держав', async () => {
+    const hostStore = memoryStore()
+    const guestStore = memoryStore()
+    const host = make(hostStore)
+    expect(host.s.savedGame()).toBeNull()
+    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    if (!r.ok) throw new Error(r.error)
+    const guest = make(guestStore)
+    await guest.s.join({ invite: r.invite, name: 'Гість' })
+    host.s.claim('P')
+    guest.s.claim('Q')
+    await until(() => guest.view()?.players.filter((p) => p.power).length === 2)
+    expect(host.s.savedGame()).toBeNull() // лобі не зберігається
+    host.s.start()
+    await until(() => guest.view()?.started === true)
+    await until(() => host.s.savedGame()?.turn === 1)
+
+    // Хост закрив застосунок, потім продовжив гру
+    await host.s.leave()
+    await guest.s.leave()
+    const again = make(hostStore)
+    const r2 = await again.s.resumeGame({ name: 'Хост' })
+    if (!r2.ok) throw new Error(r2.error)
+    await until(() => again.view()?.yourPower === 'P')
+    expect(again.view()?.started).toBe(true)
+    const back = make(guestStore)
+    expect((await back.s.join({ invite: r2.invite, name: 'Гість' })).ok).toBe(true)
+    await until(() => back.view()?.yourPower === 'Q')
   })
 
   it('некоректний код запрошення дає зрозумілу помилку', async () => {

@@ -336,6 +336,16 @@ describe('чат', () => {
     expect(texts(b)).toHaveLength(6)
   })
 
+  it('флуд іншими діями: не більше 30 за 5 секунд', () => {
+    const { host, a, b, tick } = three()
+    for (let i = 0; i < 31; i++) host.handle(a, { t: 'setName', name: `Ім'я${i}` })
+    expect(a.lastError?.message).toBe('Забагато дій, зачекайте кілька секунд')
+    expect(b.view.players.find((x) => x.id === a.view.you)?.name).not.toBe("Ім'я30") // останні дії відкинуто
+    tick(5_001)
+    host.handle(a, { t: 'setName', name: 'Знову' })
+    expect(b.view.players.find((x) => x.id === a.view.you)?.name).toBe('Знову')
+  })
+
   it('журнал обмежений останніми 500', () => {
     const { host, a, tick } = three()
     for (let i = 0; i < 520; i++) {
@@ -524,8 +534,9 @@ describe('прохання до ботів', () => {
   it('якщо людина пішла не туди, куди просила, бот виконує свій план', () => {
     const { host, p } = start()
     host.handle(p, { t: 'help', bot: 'Q', unit: 'a', to: 'p0' })
+    const b2 = p.view.state.units.find((u) => u.id === 'b2')?.at
     host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a', to: 'p6' }] })
-    expect(host.lastResult?.report['b2']?.moved ?? false).toBe(false)
+    expect(p.view.state.units.find((u) => u.id === 'b2')?.at).toBe(b2)
     expect(p.view.state.units.find((u) => u.id === 'c')?.at).toBe('p0')
   })
 

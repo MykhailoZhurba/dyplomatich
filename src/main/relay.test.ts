@@ -91,18 +91,20 @@ describe('гра через реле', () => {
     await expect(client().connect(invite, 'Хтось')).rejects.toThrow(/Хост зараз не в мережі/)
   })
 
-  it('кінець з’єднання хоста відключає гравців, а хост сам підключається знову', async () => {
+  it('кінець з’єднання хоста: гравці чекають, хост сам підключається знову, і гравці повертаються тими самими', async () => {
     const { relay, invite, client } = await setup()
     const a = client()
     await a.connect(invite, 'Піт')
-    const closed = new Promise<void>((r) => (a['events'].onClose = () => r()))
+    const id = a.view?.you
+    const lost = new Promise<void>((r) => (a['events'].onReconnecting = () => r()))
+    let closed = false
+    a['events'].onClose = () => (closed = true)
     relay.kill()
-    await closed
+    await lost
     await until(() => relay.hostUp(), 5000)
-    const again = client()
-    await again.connect(invite, 'Піт')
-    expect(again.token).toBeTruthy()
-  })
+    await until(() => a.view?.players.find((p) => p.id === id)?.connected === true && a.view.you === id, 8000)
+    expect(closed).toBe(false)
+  }, 15_000)
 
   it('NetSession створює гру через реле й дає код DYP2 без UPnP', async () => {
     const relay = await fakeRelay()

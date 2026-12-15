@@ -15,9 +15,14 @@ import { PowerIcon } from './PowerIcon'
 import { Replay } from './replay/Replay'
 import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
+import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
 
 interface Props {
   map: GameMap
+  /** Id карти: для автозбереження */
+  mapId: string
+  /** Продовження збереженої партії */
+  initial?: LocalSave
   view: View
   /** Одиночна гра: людина грає лише за цю державу, решту ведуть боти */
   human?: PowerId
@@ -29,23 +34,28 @@ interface Props {
 const newSeed = (): number => Math.floor(Math.random() * 4294967296)
 
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
-export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props) {
+export function LocalGame({ map, mapId, view, human, botLevel = 'easy', initial, onExit }: Props) {
   useLang()
-  const [game, setGame] = useState<GameState>(() => createGame(map))
+  const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map))
   const [drafts, setDrafts] = useState<Record<string, Order>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [retreats, setRetreats] = useState<Record<string, string>>({})
   const [builds, setBuilds] = useState<Record<string, string>>({}) // "владелец:провінція" -> "army" | "fleet" | ""
   const [disbands, setDisbands] = useState<string[]>([])
-  const [log, setLog] = useState<string[]>([])
+  const [log, setLog] = useState<string[]>(() => initial?.log ?? [])
   // Одиночна гра: фрази ботів ідуть в окреме вікно чату, а не в журнал
-  const [chat, setChat] = useState<ChatMessage[]>([])
+  const [chat, setChat] = useState<ChatMessage[]>(() => initial?.chat ?? [])
   const [chatOpen, setChatOpen] = useState(true)
   const [chatUnread, setChatUnread] = useState(0)
   const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
-  const [frames, setFrames] = useState<ReplayFrame[]>([])
+  const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
   useEffect(() => setFrames((f) => recordFrame(f, game)), [game])
+  // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
+  useEffect(() => {
+    if (!worthSaving(game)) return
+    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, ...(human ? { human, botLevel } : {}), game, log, chat, frames, savedAt: Date.now() })
+  }, [game, log, chat, frames, human, botLevel, mapId])
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { NetSession } from './session'
+import { fileStore } from './saveStore'
 import { registerMapFiles } from './mapFiles'
 import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseClientMsg } from '../shared/protocol'
@@ -12,7 +13,7 @@ function registerIpc(win: BrowserWindow): void {
   const emit = (channel: string, payload: unknown) => {
     if (!win.isDestroyed()) win.webContents.send(channel, payload)
   }
-  session = new NetSession(emit)
+  session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')))
   const s = session
   const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
   ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown }) => {
@@ -28,6 +29,11 @@ function registerIpc(win: BrowserWindow): void {
     const name = str(o?.name, 32)
     if (!invite || !name) return { ok: false, error: 'Вкажіть ім’я та код запрошення' }
     return s.join({ invite, name })
+  })
+  ipcMain.handle('net:savedGame', () => s.savedGame())
+  ipcMain.handle('net:resume', (_e, o: { name?: unknown }) => {
+    const name = str(o?.name, 32)
+    return name ? s.resumeGame({ name }) : { ok: false, error: 'Вкажіть ім’я' }
   })
   ipcMain.on('net:claim', (_e, power: unknown) => {
     const m = parseClientMsg({ t: 'claim', power })

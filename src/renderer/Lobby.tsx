@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { HostInfo } from '../shared/api'
+import { useEffect, useState } from 'react'
+import type { HostInfo, SavedGameInfo } from '../shared/api'
 import { isNameAllowed } from '../shared/banwords'
 import { DEFAULT_RELAY } from '../shared/relayDefault'
 import { getLang, mapTitle, t, tr, useLang } from './i18n'
@@ -22,8 +22,13 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
   const [mapId, setMapId] = useState(DEFAULT_MAP_ID)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [saved, setSaved] = useState<SavedGameInfo | null>(null)
 
-  const go = async () => {
+  useEffect(() => {
+    if (mode === 'host') void window.net?.savedGame().then((g) => setSaved(g && !g.over ? g : null))
+  }, [mode])
+
+  const go = async (resume = false) => {
     const net = window.net
     if (!net) return setError(t('lobby.noNet'))
     if (!name.trim()) return setError(t('lobby.needName'))
@@ -31,7 +36,12 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
     localStorage.setItem('player-name', name.trim())
     setBusy(true)
     setError('')
-    if (mode === 'host') {
+    if (resume) {
+      const r = await net.resume({ name: name.trim() })
+      setBusy(false)
+      if (r.ok) onHosted(r)
+      else setError(tr(r.error))
+    } else if (mode === 'host') {
       localStorage.setItem('relay-url', relay.trim())
       const r = await net.host({ name: name.trim(), password: password || undefined, relay: relay.trim() || undefined, mapId, lang: getLang() })
       setBusy(false)
@@ -64,8 +74,14 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
           <label>{t('lobby.invite')}<input value={invite} placeholder={t('lobby.invitePlaceholder')} onChange={(e) => setInvite(e.target.value)} /></label>
         )}
         {error && <p className="error" role="alert">{error}</p>}
+        {saved && (
+          <div className="resume">
+            <button disabled={busy} onClick={() => go(true)}>{t('lobby.resume')}</button>
+            <p className="hint">{t('lobby.resumeInfo', { map: mapTitle(saved.mapId), turn: saved.turn, date: new Date(saved.savedAt).toLocaleString(getLang() === 'en' ? 'en-GB' : 'uk-UA') })}</p>
+          </div>
+        )}
         <div className="row">
-          <button className="primary" disabled={busy} onClick={go}>{busy ? t('lobby.wait') : mode === 'host' ? t('lobby.create') : t('lobby.join')}</button>
+          <button className="primary" disabled={busy} onClick={() => go()}>{busy ? t('lobby.wait') : mode === 'host' ? t('lobby.create') : t('lobby.join')}</button>
           <button className="ghost" disabled={busy} onClick={onBack}>{t('common.back')}</button>
         </div>
       </section>

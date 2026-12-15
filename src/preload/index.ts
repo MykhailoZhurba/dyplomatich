@@ -5,6 +5,8 @@ import type { MapFileApi, NetApi } from '../shared/api'
 const net: NetApi = {
   host: (o) => ipcRenderer.invoke('net:host', o),
   join: (o) => ipcRenderer.invoke('net:join', o),
+  savedGame: () => ipcRenderer.invoke('net:savedGame'),
+  resume: (o) => ipcRenderer.invoke('net:resume', o),
   claim: (power) => ipcRenderer.send('net:claim', power),
   start: () => ipcRenderer.send('net:start'),
   force: () => ipcRenderer.send('net:force'),
