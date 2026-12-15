@@ -25,9 +25,25 @@ function cleanEdges(edges: Edge[]): Edge[] {
 function fixEngine(doc: EditorDoc): EditorDoc {
   const byId = new Map(doc.map.provinces.map((p) => [p.id, p]))
   const powers = new Set(doc.map.powers)
-  const type = (n: string) => byId.get(provOf(n))?.type
   const blocked = (n: string) => byId.get(provOf(n))?.impassable === true
-  const provinces = doc.map.provinces.map((p): Province => {
+  const known = (n: string) => byId.has(provOf(n)) && !blocked(n)
+  const typeFix = new Map<string, Province['type']>()
+  const typeOf = (n: string) => typeFix.get(provOf(n)) ?? byId.get(provOf(n))?.type
+  const armyOk = (e: Edge) => e.every((n) => known(n) && !n.includes('/') && typeOf(n) !== 'water')
+  const fleetOk = (e: Edge) => e.every((n) => known(n) && typeOf(n) !== 'land')
+
+  // Тип не пасує до ребер (море з армійськими ребрами, суходіл із флотськими). Якщо такі ребра не можна
+  // перенести в інший вид, не втрачаємо сусідів, а робимо провінцію узбережжям: тоді чинні всі її ребра
+  for (const p of doc.map.provinces) {
+    if (p.impassable || p.type === 'coast') continue
+    const own = p.type === 'water' ? doc.map.armyEdges : doc.map.fleetEdges
+    const other = p.type === 'water' ? fleetOk : armyOk
+    const mine = own.filter((e) => e.some((n) => provOf(n) === p.id) && known(e[0]) && known(e[1]))
+    if (mine.some((e) => !other(e))) typeFix.set(p.id, 'coast')
+  }
+
+  const provinces = doc.map.provinces.map((p0): Province => {
+    const p = typeFix.has(p0.id) ? { ...p0, type: typeFix.get(p0.id)! } : p0
     const bad = p.impassable || p.type === 'water'
     if (!bad && (!p.initialOwner || powers.has(p.initialOwner))) return p
     const next = { ...p }
@@ -35,10 +51,13 @@ function fixEngine(doc: EditorDoc): EditorDoc {
     if (bad || !powers.has(next.initialOwner ?? '')) delete next.initialOwner
     return next
   })
-  const armyEdges = cleanEdges(doc.map.armyEdges.filter((e) => e.every((n) => !n.includes('/') && byId.has(n) && type(n) !== 'water' && !blocked(n))))
-  const fleetEdges = cleanEdges(doc.map.fleetEdges.filter((e) => e.every((n) => byId.has(provOf(n)) && type(n) !== 'land' && !blocked(n))))
+  // Решту ребер не того виду переносимо: армійське ребро моря стає флотським, флотське ребро суходолу армійським
+  const armyEdges: Edge[] = []
+  const fleetEdges: Edge[] = []
+  for (const e of doc.map.armyEdges) (armyOk(e) ? armyEdges : fleetOk(e) ? fleetEdges : []).push(e)
+  for (const e of doc.map.fleetEdges) (fleetOk(e) ? fleetEdges : armyOk(e) ? armyEdges : []).push(e)
   const startUnits = doc.map.startUnits.filter((u) => powers.has(u.owner) && byId.has(provOf(u.at)))
-  return withMap(doc, { provinces, armyEdges, fleetEdges, startUnits })
+  return withMap(doc, { provinces, armyEdges: cleanEdges(armyEdges), fleetEdges: cleanEdges(fleetEdges), startUnits })
 }
 
 /**

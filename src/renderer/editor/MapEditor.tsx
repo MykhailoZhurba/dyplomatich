@@ -183,6 +183,7 @@ export function MapEditor() {
             onClickProvince={onClickProvince} onPickVertex={onPickVertex} onLive={live} onSettle={settle} />
         </div>
         <aside className="sidebar">
+          <div className="sidebar-scroll">
           {mode === 'powers' && <PowersPanel doc={doc} onLive={live} onSet={set} onSettle={settle} />}
           {!selected && mode !== 'powers' && <section className="card"><p>{t('ed.selectHint')}</p></section>}
           {selected && mode === 'props' && <PropertiesPanel doc={doc} id={selected} onLive={live} onSet={set} onSettle={settle} />}
@@ -194,7 +195,8 @@ export function MapEditor() {
               onStartCut={() => { setCutPicks([]); setMerging(false) }} onCancelCut={() => setCutPicks(null)}
               onDone={(d) => { set(d); setCutPicks(null) }} />
           )}
-          <ValidationPanel doc={doc} onSet={set} />
+          </div>
+          <div className="sidebar-action"><ValidationPanel doc={doc} onSet={set} /></div>
         </aside>
       </div>
     </div>

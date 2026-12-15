@@ -90,6 +90,32 @@ describe('mapFix', () => {
     expect(codes(fixAll(d))).toEqual([])
   })
 
+  it('море з сухопутними сусідами стає узбережжям, а не ізольованою провінцією', () => {
+    const d = base()
+    d.map.provinces.push({ id: 'z', name: 'Z', type: 'land', supplyCenter: false })
+    d.view.geometry.z = geo
+    d.map.armyEdges.push(['y', 'z'])
+    d.map.provinces[1] = { id: 'y', name: 'Y', type: 'water', supplyCenter: false }
+    d.map.startUnits = d.map.startUnits.filter((u) => u.at !== 'y')
+    expect(codes(d)).toContain('engine')
+    const fixed = fixAll(d)
+    expect(fixed.map.provinces[1]?.type).toBe('coast')
+    expect(fixed.map.armyEdges).toEqual([['x', 'y'], ['y', 'z']])
+    expect(codes(fixed)).not.toContain('isolated')
+    expect(codes(fixed)).not.toContain('engine')
+  })
+
+  it('армійське ребро моря з узбережжям стає флотським', () => {
+    const d = base()
+    d.map.provinces.push({ id: 'bay', name: 'B', type: 'water', supplyCenter: false })
+    d.view.geometry.bay = geo
+    d.map.armyEdges.push(['x', 'bay'])
+    const fixed = fixAll(d)
+    expect(fixed.map.provinces.find((p) => p.id === 'bay')?.type).toBe('water')
+    expect(fixed.map.fleetEdges).toContainEqual(['x', 'bay'])
+    expect(codes(fixed)).toEqual([])
+  })
+
   it('не вигадує те, що треба робити вручну', () => {
     const d = base()
     delete d.view.geometry.y
