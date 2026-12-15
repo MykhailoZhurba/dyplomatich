@@ -110,6 +110,10 @@ export interface NetApi {
   /** Підписка на вигляд гри; null означає, що з'єднання закрито */
   onView(cb: (v: PlayerView | null) => void): () => void
   onChat(cb: (messages: ChatMessage[]) => void): () => void
+  /** Попросити в хоста запис партії (після кінця гри); результат приходить в `onReplay` */
+  getReplay(): void
+  /** Запис партії отримано; null, якщо не вдалося (помилка йде в `onError`) */
+  onReplay(cb: (frames: ReplayFrame[] | null) => void): () => void
   /** Власна карта поточної гри стала доступною (з кешу, бібліотеки чи від хоста) */
   onMap(cb: (map: NetMap) => void): () => void
   onError(cb: (message: string) => void): () => void

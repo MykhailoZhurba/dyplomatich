@@ -139,6 +139,7 @@ export const en: Record<Key, string> = {
   'game.doForm': 'Resolve FORM',
   'game.submitForm': 'Submit FORM',
   'replay.open': '🎞 Game replay',
+  'replay.loading': 'Loading the record…',
   'replay.title': 'Game replay',
   'replay.play': 'Play',
   'replay.pause': 'Pause',

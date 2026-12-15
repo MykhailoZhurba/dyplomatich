@@ -137,6 +137,7 @@ export const uk = {
   'game.doForm': 'Виконати ФОРМ',
   'game.submitForm': 'Здати ФОРМ',
   'replay.open': '🎞 Запис партії',
+  'replay.loading': 'Завантаження запису…',
   'replay.title': 'Запис партії',
   'replay.play': 'Відтворити',
   'replay.pause': 'Пауза',

@@ -15,7 +15,7 @@ export const MAX_CHAT_TEXT = 500
 export const CHAT_ALL = 'all'
 
 export type ClientMsg =
-  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true }
+  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true }
   | { t: 'claim'; power: PowerId }
   /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
   | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
@@ -31,6 +31,8 @@ export type ClientMsg =
   | { t: 'help'; bot: PowerId; unit: string; to?: string }
   /** Попросити в хоста власну карту гри (відповідь: шматки `mapPart`) */
   | { t: 'getMap' }
+  /** Попросити запис партії (лише після кінця гри; відповідь: шматки `replayPart`) */
+  | { t: 'getReplay' }
 
 /** Повідомлення чату: відправника, час і id ставить хост */
 export interface ChatMessage {
@@ -72,8 +74,10 @@ export interface PlayerView {
   /** Ваші прохання до ботів у цій фазі та їхні відповіді */
   myHelp?: HelpStatus[]
   log: string[]
-  /** Запис усієї партії: приходить лише після кінця гри */
+  /** Запис усієї партії: лише для старих клієнтів (0.4.0), після кінця гри */
   replay?: ReplayFrame[]
+  /** Гра скінчилась, запис можна попросити в хоста (`getReplay`) */
+  replayReady?: true
 }
 
 /** Прохання до бота про допомогу й відповідь на нього */
@@ -92,6 +96,8 @@ export type HostMsg =
   | { t: 'error'; code: ErrorCode; message: string }
   /** Шматок `i` з `n` стиснутої (gzip) карти `id`; `data` це base64 */
   | { t: 'mapPart'; id: string; i: number; n: number; data: string }
+  /** Шматок `i` з `n` стиснутого (gzip) запису партії: JSON масиву кадрів; `data` це base64 */
+  | { t: 'replayPart'; i: number; n: number; data: string }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isStr = (x: unknown, max = 64): x is string => typeof x === 'string' && x.length > 0 && x.length <= max
@@ -135,7 +141,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'join':
       if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
-      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}) }
+      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}) }
     case 'claim':
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
     case 'orders': {
@@ -177,6 +183,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'getMap':
       return { t: 'getMap' }
+    case 'getReplay':
+      return { t: 'getReplay' }
     default:
       return null
   }
@@ -191,6 +199,17 @@ export function parseMapPart(raw: unknown): Extract<HostMsg, { t: 'mapPart' }> |
   if (nx < 1 || nx > MAX_MAP_PARTS || ix < 0 || ix >= nx) return null
   if (typeof data !== 'string' || data.length === 0 || data.length > MAP_PART_CHARS || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return null
   return { t: 'mapPart', id, i: ix, n: nx, data }
+}
+
+/** Перевіряє шматок запису партії від хоста: межі `i < n <= 64`, base64 не довший за шматок */
+export function parseReplayPart(raw: unknown): Extract<HostMsg, { t: 'replayPart' }> | null {
+  if (!isObj(raw) || raw['t'] !== 'replayPart') return null
+  const { i, n, data } = raw
+  if (!Number.isInteger(i) || !Number.isInteger(n)) return null
+  const [ix, nx] = [i as number, n as number]
+  if (nx < 1 || nx > MAX_MAP_PARTS || ix < 0 || ix >= nx) return null
+  if (typeof data !== 'string' || data.length === 0 || data.length > MAP_PART_CHARS || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return null
+  return { t: 'replayPart', i: ix, n: nx, data }
 }
 
 /** Розбір тексту з вебсокета: ліміт розміру, JSON, перевірка форми */

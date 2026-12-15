@@ -1,11 +1,11 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import type { MapDef } from '../core'
+import { parseFrames, type MapDef, type ReplayFrame } from '../core'
 import { canonicalJson, isCustomMapId } from '../shared/customMap'
 import { checkPlayable, parseMapBundleText, type MapBundle } from '../shared/mapCheck'
 import type { MapView } from '../shared/maps'
-import { parseMapPart } from '../shared/protocol'
+import { parseMapPart, parseReplayPart } from '../shared/protocol'
 import { customMapId } from './mapHash'
 
 /** Передача власної карти від хоста гравцям: gzip, збирання шматків, перевірка й кеш на диску */
@@ -17,6 +17,10 @@ export const MAX_GZ_BYTES = 2 * 1024 * 1024
 export const MAX_RAW_BYTES = 5 * 1024 * 1024
 export const MAP_CACHE_LIMIT = 20
 export const CORRUPT_MAP = 'Хост надіслав пошкоджену карту'
+/** Запис партії: розпакований не більший за це */
+export const MAX_REPLAY_RAW_BYTES = 20 * 1024 * 1024
+export const CORRUPT_REPLAY = 'Хост надіслав пошкоджений запис партії'
+export const REPLAY_LATE = 'Не вдалося отримати запис партії'
 
 /** Карта для передачі: gzip канонічного JSON { map, view }, той самий, з якого рахується id */
 export function bundleFor(id: string, map: MapDef, view: MapView): { id: string; gz: Buffer } {
@@ -24,28 +28,63 @@ export function bundleFor(id: string, map: MapDef, view: MapView): { id: string;
 }
 
 /**
- * Збирає карту `id` із шматків у будь-якому порядку. Повертає пакет, коли всі шматки на місці;
- * кидає помилку, якщо дані пошкоджені (межі, розмір, хеш, перевірка карти). Шматки не тієї карти ігнорує.
+ * Збирає шматки в будь-якому порядку. Повертає стиснуті дані, коли всі шматки на місці;
+ * кидає `corrupt`, якщо кількість шматків змінилась чи стиснутий розмір перевищив ліміт.
  */
-export class MapAssembler {
+export class ChunkAssembler {
   private n = 0
   private parts = new Map<number, Buffer>()
   private size = 0
+
+  constructor(private corrupt: string, private maxGz = MAX_GZ_BYTES) {}
+
+  add(p: { i: number; n: number; data: string }): Buffer | null {
+    if (this.n && p.n !== this.n) throw new Error(this.corrupt)
+    this.n = p.n
+    if (!this.parts.has(p.i)) {
+      const buf = Buffer.from(p.data, 'base64')
+      this.size += buf.length
+      if (this.size > this.maxGz) throw new Error(this.corrupt)
+      this.parts.set(p.i, buf)
+    }
+    return this.parts.size === this.n ? Buffer.concat([...Array(this.n).keys()].map((i) => this.parts.get(i)!)) : null
+  }
+}
+
+/** Збирає карту `id` із шматків. Шматки не тієї карти ігнорує; кидає CORRUPT_MAP, якщо дані пошкоджені */
+export class MapAssembler {
+  private chunks = new ChunkAssembler(CORRUPT_MAP)
 
   constructor(readonly id: string) {}
 
   add(raw: unknown): MapBundle | null {
     const p = parseMapPart(raw)
     if (!p || p.id !== this.id) return null
-    if (this.n && p.n !== this.n) throw new Error(CORRUPT_MAP)
-    this.n = p.n
-    if (!this.parts.has(p.i)) {
-      const buf = Buffer.from(p.data, 'base64')
-      this.size += buf.length
-      if (this.size > MAX_GZ_BYTES) throw new Error(CORRUPT_MAP)
-      this.parts.set(p.i, buf)
-    }
-    return this.parts.size === this.n ? decodeMap(this.id, Buffer.concat([...Array(this.n).keys()].map((i) => this.parts.get(i)!))) : null
+    const gz = this.chunks.add(p)
+    return gz ? decodeMap(this.id, gz) : null
+  }
+}
+
+/** Збирає запис партії із шматків `replayPart`; кидає CORRUPT_REPLAY, якщо дані пошкоджені */
+export class ReplayAssembler {
+  private chunks = new ChunkAssembler(CORRUPT_REPLAY)
+
+  add(raw: unknown): ReplayFrame[] | null {
+    const p = parseReplayPart(raw)
+    if (!p) return null
+    const gz = this.chunks.add(p)
+    return gz ? decodeReplay(gz) : null
+  }
+}
+
+/** Розпаковує й перевіряє запис партії: розмір, JSON, форма кадрів. Кидає CORRUPT_REPLAY */
+export function decodeReplay(gz: Buffer): ReplayFrame[] {
+  try {
+    const frames = parseFrames(JSON.parse(gunzipSync(gz, { maxOutputLength: MAX_REPLAY_RAW_BYTES }).toString('utf8')))
+    if (!frames) throw new Error(CORRUPT_REPLAY)
+    return frames
+  } catch {
+    throw new Error(CORRUPT_REPLAY)
   }
 }
 

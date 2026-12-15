@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import {
   answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
   type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
@@ -32,6 +33,10 @@ const MSG_WINDOW_MS = 5000
 const BOT_TALK_CAP = 3
 /** Власну карту гравець може просити в хоста не частіше за це */
 const MAP_REQUEST_MS = 10_000
+/** Запис партії теж не частіше за це */
+const REPLAY_REQUEST_MS = 10_000
+/** Історія чату йде пачками, щоб кадр через реле лишався коротшим за ліміт */
+export const CHAT_HISTORY_BATCH = 50
 
 interface Player {
   id: string
@@ -111,6 +116,11 @@ export class GameHost {
   private msgTimes = new Map<string, number[]>()
   /** Коли з'єднання востаннє просило карту */
   private mapAsked = new WeakMap<Conn, number>()
+  private replayAsked = new WeakMap<Conn, number>()
+  /** З'єднання, що вміють брати запис партії на вимогу; решта (0.4.0) отримує його в `view` */
+  private replayAware = new WeakSet<Conn>()
+  /** gzip запису партії: зберігається, доки `frames` не замінено */
+  private replayGz: { frames: ReplayFrame[]; gz: Buffer } | null = null
   /** Держави, за які грає бот: накази він здає сам, щойно фаза цього потребує */
   private bots = new Map<PowerId, BotLevel>()
   private botTalk = new Map<PowerId, number>()
@@ -171,6 +181,7 @@ export class GameHost {
     if (!player) return this.fail(conn, 'not_joined', 'Спершу приєднайтесь до гри')
     if (msg.t === 'chat') return this.chat(player, msg)
     if (msg.t === 'getMap') return this.sendMap(conn)
+    if (msg.t === 'getReplay') return this.sendReplay(conn)
     if (!this.allow(this.msgTimes, player.id, MSG_BURST, MSG_WINDOW_MS)) return this.fail(conn, 'not_allowed', 'Забагато дій, зачекайте кілька секунд')
     try {
       this.dispatch(player, msg)
@@ -209,6 +220,7 @@ export class GameHost {
       this.players.set(p.id, p)
     }
     p.conn = conn
+    if (msg.replay) this.replayAware.add(conn)
     this.byConn.set(conn, p.id)
     conn.send({ t: 'welcome', playerId: p.id, token: p.token })
     this.broadcast()
@@ -227,6 +239,19 @@ export class GameHost {
     for (let i = 0; i < n; i++) {
       conn.send({ t: 'mapPart', id: bundle.id, i, n, data: bundle.gz.subarray(i * MAP_PART_BYTES, (i + 1) * MAP_PART_BYTES).toString('base64') })
     }
+  }
+
+  /** Віддає запис партії шматками gzip, лише після кінця гри й не частіше раза на 10 с */
+  private sendReplay(conn: Conn): void {
+    if (!this.state.winners.length) return this.fail(conn, 'wrong_phase', 'Запис партії буде доступний після її завершення')
+    const now = this.now()
+    const last = this.replayAsked.get(conn)
+    if (last !== undefined && now - last < REPLAY_REQUEST_MS) return this.fail(conn, 'not_allowed', 'Забагато дій, зачекайте кілька секунд')
+    this.replayAsked.set(conn, now)
+    if (this.replayGz?.frames !== this.frames) this.replayGz = { frames: this.frames, gz: gzipSync(JSON.stringify(this.frames)) }
+    const { gz } = this.replayGz
+    const n = Math.max(1, Math.ceil(gz.length / MAP_PART_BYTES))
+    for (let i = 0; i < n; i++) conn.send({ t: 'replayPart', i, n, data: gz.subarray(i * MAP_PART_BYTES, (i + 1) * MAP_PART_BYTES).toString('base64') })
   }
 
   // ---------- чат ----------
@@ -268,7 +293,7 @@ export class GameHost {
 
   private sendHistory(p: Player): void {
     const messages = this.chatLog.filter((m) => this.canSee(p.power, m))
-    if (messages.length) p.conn?.send({ t: 'chat', messages })
+    for (let i = 0; i < messages.length; i += CHAT_HISTORY_BATCH) p.conn?.send({ t: 'chat', messages: messages.slice(i, i + CHAT_HISTORY_BATCH) })
   }
 
   /** Усі приватні розмови, для адмін-панелі хоста. Гравці цього не бачать. */
@@ -670,7 +695,7 @@ export class GameHost {
       myForm,
       myHelp: power ? this.help.filter((h) => h.req.from === power).map((h): HelpStatus => ({ unit: h.req.unit, bot: h.bot, reply: h.reply, ...(h.req.to ? { to: h.req.to } : {}) })) : [],
       log: this.log.slice(-30),
-      ...(this.state.winners.length ? { replay: this.frames } : {})
+      ...(this.state.winners.length ? (p.conn && this.replayAware.has(p.conn) ? { replayReady: true as const } : { replay: this.frames }) : {})
     }
   }
 
