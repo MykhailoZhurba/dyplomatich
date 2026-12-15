@@ -4,17 +4,19 @@ import type { HelpStatus } from '../shared/protocol'
 import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
-import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, provOf, renameUnit, retreatOptions, validateOrder } from '../core'
-import { getLang, powerName, provinceName, t, tr, unitName, useLang } from './i18n'
+import type { GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
+import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import { getLang, powerName, t, tr, useLang } from './i18n'
 import { weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
 import { MapView } from './MapView'
+import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
+import { RetreatPanel } from './RetreatPanel'
 import { Replay } from './replay/Replay'
-import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
+import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
 
@@ -43,7 +45,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [drafts, setDrafts] = useState<Record<string, Order>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [retreats, setRetreats] = useState<Record<string, string>>({})
-  const [builds, setBuilds] = useState<Record<string, string>>({}) // "владелец:провінція" -> "army" | "fleet" | ""
+  const [builds, setBuilds] = useState<BuildDraft>({})
   const [disbands, setDisbands] = useState<string[]>([])
   const [log, setLog] = useState<string[]>(() => initial?.log ?? [])
   // Одиночна гра: фрази ботів ідуть в окреме вікно чату, а не в журнал
@@ -130,10 +132,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     note(t('log.paintDone'))
   }
   const resolveForm = () => {
-    const list: Build[] = Object.entries(builds).filter(([, t]) => t).map(([key, type]) => {
-      const [owner, at] = key.split(':') as [string, string]
-      return { owner, type: type as 'army' | 'fleet', at: type === 'fleet' ? (fleetNodes(map, at)[0] ?? at) : at }
-    })
+    const list = buildsFromDraft(map, builds)
     const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
     const next = applyFormPhase(map, game, { builds: [...list, ...(bots?.builds ?? [])], disbands: [...disbands, ...(bots?.disbands ?? [])] })
     note(next.winners.length ? t('log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
@@ -252,15 +251,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         {!over && game.phase === 'retreat' && (
           <section className="card">
             <h2>{t('game.retreat')}</h2>
-            {game.retreats.filter((r) => !solo || r.unit.owner === human).map((r) => (
-              <label key={r.unit.id}>
-                {unitName(r.unit)} ({pname(r.unit.owner)}) {t('game.retreats')}{' '}
-                <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
-                  <option value="">{t('game.disband')}</option>
-                  {retreatOptions(map, game.units, r, (a, b) => areFriends(game, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)] ? provinceName(map.provinces[provOf(n)]!) : n}</option>)}
-                </select>
-              </label>
-            ))}
+            <RetreatPanel map={map} state={game} retreats={game.retreats.filter((r) => !solo || r.unit.owner === human)} choices={retreats} onChange={setRetreats} ownerName={pname} />
           </section>
         )}
         {!over && game.phase === 'paint' && (
@@ -274,29 +265,10 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
             <h2>{t('game.form')}</h2>
             {myPowers.map((p) => {
               const st = formStatus(game, p)
-              const slots = st.room > 0 ? buildSlots(map, game, p) : []
               return (
                 <fieldset key={p}>
                   <legend style={{ color: pcolor(p) }}>{t('game.formStatus', { power: pname(p), units: st.units, limit: st.limit })}</legend>
-                  {st.excess > 0 && (
-                    <div>{t('game.remove', { n: st.excess })}{' '}
-                      {game.units.filter((u) => u.owner === p).map((u) => (
-                        <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                          onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitName(u)}</label>
-                      ))}
-                    </div>
-                  )}
-                  {slots.map((slot) => (
-                    <label key={slot}>
-                      {t('game.buildIn', { name: map.provinces[slot] ? provinceName(map.provinces[slot]!) : slot })}{' '}
-                      <select value={builds[`${p}:${slot}`] ?? ''} onChange={(e) => setBuilds({ ...builds, [`${p}:${slot}`]: e.target.value })}>
-                        <option value="">{t('game.buildNothing')}</option>
-                        <option value="army">{t('game.buildArmy')}</option>
-                        <option value="fleet">{t('game.buildFleet')}</option>
-                      </select>
-                    </label>
-                  ))}
-                  {st.excess <= 0 && slots.length === 0 && <span className="empty">{t('game.noChanges')}</span>}
+                  <FormPanel map={map} state={game} power={p} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChanges')} />
                 </fieldset>
               )
             })}
