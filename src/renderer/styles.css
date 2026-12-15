@@ -322,3 +322,4 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .modal.wide { width: min(900px, 100%); }
 .modal .guide-scroll { overflow: visible; }
 .menu-item.danger .menu-title { color: #e07a6c; }
+.admin .seg { flex-wrap: wrap; }

@@ -1,5 +1,5 @@
 import type { BotLevel, HelpReply } from '../bot'
-import { MAX_UNIT_NAME, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
+import { MAX_UNIT_NAME, type AdminEdit, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
 
 /** Версія протоколу: хост відхиляє клієнтів з іншою */
 export const PROTOCOL_VERSION = 2
@@ -172,6 +172,26 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
 }
 
 /** Розбір тексту з вебсокета: ліміт розміру, JSON, перевірка форми */
+/** Правка адміна від renderer: перевіряємо лише форму, зміст перевіряє рушій */
+export function parseAdminEdit(raw: unknown): AdminEdit | null {
+  if (!isObj(raw)) return null
+  const type = raw['type']
+  switch (raw['t']) {
+    case 'move':
+      return isStr(raw['unit']) && isStr(raw['to']) ? { t: 'move', unit: raw['unit'], to: raw['to'] } : null
+    case 'add':
+      return isStr(raw['owner']) && isStr(raw['at']) && (type === 'army' || type === 'fleet') ? { t: 'add', owner: raw['owner'], type, at: raw['at'] } : null
+    case 'remove':
+      return isStr(raw['unit']) ? { t: 'remove', unit: raw['unit'] } : null
+    case 'owner': {
+      const owner = raw['owner']
+      return isStr(raw['province']) && (owner === null || isStr(owner)) ? { t: 'owner', province: raw['province'], owner } : null
+    }
+    default:
+      return null
+  }
+}
+
 export function parseClientText(text: string): ClientMsg | null {
   if (text.length > MAX_MESSAGE_BYTES) return null
   try {

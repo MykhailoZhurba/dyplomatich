@@ -21,6 +21,9 @@ const net: NetApi = {
   help: (bot, unit, to) => ipcRenderer.send('net:help', bot, unit, to),
   chat: (to, text) => ipcRenderer.send('net:chat', to, text),
   adminChats: () => ipcRenderer.invoke('net:adminChats'),
+  adminInfo: () => ipcRenderer.invoke('net:adminInfo'),
+  adminEdit: (edit) => ipcRenderer.invoke('net:adminEdit', edit),
+  rollback: (turn, phase) => ipcRenderer.invoke('net:rollback', turn, phase),
   leave: () => ipcRenderer.send('net:leave'),
   onView: (cb) => {
     const h = (_: unknown, v: Parameters<typeof cb>[0]) => cb(v)

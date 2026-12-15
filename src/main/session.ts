@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { BotLevel } from '../bot'
-import type { Build, GameMap, Order, PowerId, RetreatChoice } from '../core'
-import type { HostInfo, Result, SavedGameInfo } from '../shared/api'
+import type { AdminEdit, Build, GameMap, Order, Phase, PowerId, RetreatChoice } from '../core'
+import type { AdminInfo, HostInfo, Result, SavedGameInfo } from '../shared/api'
 import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
 import { decodeInvite, encodeInvite, isRelayUrl, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
@@ -271,6 +271,31 @@ export class NetSession {
   /** Лише хост: усі приватні розмови для адмін-панелі */
   adminChats(): ChatMessage[] {
     return this.host?.adminChats() ?? []
+  }
+
+  /** Лише хост: накази всіх, повні союзи й точки відкату */
+  adminInfo(): AdminInfo | null {
+    return this.host?.adminOrders() ?? null
+  }
+
+  /** Лише хост: правка стану. Помилку правила повертаємо як результат, а не кидаємо */
+  adminEdit(edit: AdminEdit): Result {
+    return this.hostCall((h) => h.adminEdit(edit))
+  }
+
+  /** Лише хост: відкат до початку фази */
+  rollback(turn: number, phase: Phase): Result {
+    return this.hostCall((h) => h.rollback(turn, phase))
+  }
+
+  private hostCall(fn: (h: GameHost) => void): Result {
+    if (!this.host) return { ok: false, error: 'Це може лише хост гри' }
+    try {
+      fn(this.host)
+      return { ok: true }
+    } catch (e) {
+      return { ok: false, error: (e as Error).message }
+    }
   }
 
   async leave(): Promise<void> {

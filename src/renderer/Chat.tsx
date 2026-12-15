@@ -136,19 +136,17 @@ export function ChatPanel({ chat, power, others, looks }: PanelProps) {
   )
 }
 
-/** Адмін-панель хоста: лише читання всіх приватних розмов. Закрита за замовчуванням. */
-export function AdminPanel({ looks }: { looks: Record<string, PowerLook | undefined> }) {
+/** Усі приватні розмови, лише читання. Вкладка адмін-панелі хоста */
+export function PrivateChats({ looks }: { looks: Record<string, PowerLook | undefined> }) {
   useLang()
-  const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   useEffect(() => {
-    if (!open) return
     let alive = true
     const load = () => void window.net?.adminChats().then((ms) => alive && setMessages(ms))
     load()
     const timer = setInterval(load, 2000)
     return () => { alive = false; clearInterval(timer) }
-  }, [open])
+  }, [])
 
   const pairs = new Map<string, ChatMessage[]>()
   for (const m of messages) {
@@ -156,20 +154,15 @@ export function AdminPanel({ looks }: { looks: Record<string, PowerLook | undefi
     pairs.set(key, [...(pairs.get(key) ?? []), m])
   }
   return (
-    <section className="card">
-      <button className="small" onClick={() => setOpen(!open)}>{open ? t('admin.close') : t('admin.open')}</button>
-      {open && (
-        <div className="admin">
-          <h3>{t('admin.private')}</h3>
-          {pairs.size === 0 && <p className="empty">{t('admin.none')}</p>}
-          {[...pairs].map(([key, list]) => (
-            <div className="alliance" key={key}>
-              <div className="who">{key.split('|').map((p) => powerName(looks[p], p)).join(t('admin.and'))}</div>
-              <ul className="chat-log">{list.map((m) => <Message key={m.id} m={m} looks={looks} />)}</ul>
-            </div>
-          ))}
+    <div className="admin">
+      <h3>{t('admin.private')}</h3>
+      {pairs.size === 0 && <p className="empty">{t('admin.none')}</p>}
+      {[...pairs].map(([key, list]) => (
+        <div className="alliance" key={key}>
+          <div className="who">{key.split('|').map((p) => powerName(looks[p], p)).join(t('admin.and'))}</div>
+          <ul className="chat-log">{list.map((m) => <Message key={m.id} m={m} looks={looks} />)}</ul>
         </div>
-      )}
-    </section>
+      ))}
+    </div>
   )
 }

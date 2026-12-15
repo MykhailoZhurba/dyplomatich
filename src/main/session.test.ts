@@ -92,6 +92,27 @@ describe('мережева сесія застосунку (хост + кліє�
     const j = await g.s.join({ invite: 'абракадабра', name: 'Х' })
     expect(j).toEqual({ ok: false, error: expect.stringContaining('DYP1-') })
   })
+
+  it('адмін-виклики працюють лише в хоста', async () => {
+    const host = make()
+    expect(host.s.adminInfo()).toBeNull()
+    expect(host.s.adminEdit({ t: 'remove', unit: 'u1' })).toEqual({ ok: false, error: expect.stringContaining('хост') })
+    expect(host.s.rollback(1, 'move').ok).toBe(false)
+    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    if (!r.ok) throw new Error(r.error)
+    host.s.claim('P')
+    host.s.start()
+    await until(() => host.view()?.started === true)
+    expect(host.s.adminInfo()?.rollback).toEqual([{ turn: 1, phase: 'move' }])
+    expect(host.s.adminEdit({ t: 'remove', unit: 'nope' })).toEqual({ ok: false, error: 'Такого юніта немає' })
+    expect(host.s.rollback(1, 'move')).toEqual({ ok: true })
+
+    const guest = make()
+    expect((await guest.s.join({ invite: r.invite, name: 'Гість' })).ok).toBe(true)
+    expect(guest.s.adminInfo()).toBeNull()
+    expect(guest.s.adminEdit({ t: 'remove', unit: 'u1' }).ok).toBe(false)
+    expect(guest.s.rollback(1, 'move').ok).toBe(false)
+  })
 })
 
 describe('адреса в локальній мережі', () => {
