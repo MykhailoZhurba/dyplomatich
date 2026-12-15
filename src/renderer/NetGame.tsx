@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { AdminEdit, Build, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrder } from '../core'
+import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
+import { areFriends, buildSlots, formStatus, provOf, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
@@ -9,13 +9,15 @@ import { ChatPanel, type useChat } from './Chat'
 import { buildBugReport, hostReportInput, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
-import { powerName, provinceName, safe, t, tr, unitName, useLang } from './i18n'
+import { powerName, safe, t, tr, useLang } from './i18n'
 import { weekLabel } from './i18n/calendar'
 import { MapView } from './MapView'
+import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
+import { RetreatPanel } from './RetreatPanel'
 import { Replay } from './replay/Replay'
-import { fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
+import { buildsFromDraft, draftFromBuilds, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 
 interface Props {
@@ -42,8 +44,8 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
   const [selected, setSelected] = useState<string | null>(null)
   const [betray, setBetray] = useState<string[]>(view.myBetray)
   const [retreats, setRetreats] = useState<Record<string, string>>(() => Object.fromEntries(view.myRetreats.map((c) => [c.unit, c.to])))
-  const [builds, setBuilds] = useState<Record<string, string>>(() =>
-    Object.fromEntries((view.myForm?.builds ?? []).map((b) => [`${b.owner}:${provOf(b.at)}`, b.type]))
+  const [builds, setBuilds] = useState<BuildDraft>(() =>
+    draftFromBuilds(view.myForm?.builds ?? [])
   )
   const [disbands, setDisbands] = useState<string[]>(view.myForm?.disbands ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
@@ -146,11 +148,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
   const slots = power && st && st.room > 0 ? buildSlots(map, state, power) : []
   const submitForm = () => {
     if (!power) return
-    const list: Build[] = Object.entries(builds).filter(([, t]) => t).map(([key, type]) => {
-      const [owner, at] = key.split(':') as [string, string]
-      return { owner, type: type as 'army' | 'fleet', at: type === 'fleet' ? (fleetNodes(map, at)[0] ?? at) : at }
-    })
-    net?.form(list, disbands)
+    net?.form(buildsFromDraft(map, builds), [...new Set(disbands)])
   }
 
   const others = map.powers.filter((p) => p !== power && !state.eliminated.includes(p))
@@ -230,15 +228,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
         {!adminMode && power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
           <section className="card">
             <h3>{t('game.retreat')}</h3>
-            {myRetreats.map((r) => (
-              <label key={r.unit.id}>
-                {unitName(r.unit)} {t('game.retreats')}{' '}
-                <select value={retreats[r.unit.id] ?? ''} onChange={(e) => setRetreats({ ...retreats, [r.unit.id]: e.target.value })}>
-                  <option value="">{t('game.disband')}</option>
-                  {retreatOptions(map, state.units, r, (a, b) => areFriends(state, a, b)).map((n) => <option key={n} value={n}>{map.provinces[provOf(n)] ? provinceName(map.provinces[provOf(n)]!) : n}</option>)}
-                </select>
-              </label>
-            ))}
+            <RetreatPanel map={map} state={state} retreats={myRetreats} choices={retreats} onChange={setRetreats} />
             <button className="primary" onClick={submitRetreats}>{done ? t('game.update') : t('game.submitRetreat')}</button>
           </section>
         )}
@@ -246,25 +236,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
           <section className="card">
             <h3>{t('game.form')}</h3>
             <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
-            {st.excess > 0 && (
-              <div>{t('game.remove', { n: st.excess })}{' '}
-                {mine.map((u) => (
-                  <label key={u.id}><input type="checkbox" checked={disbands.includes(u.id)}
-                    onChange={(e) => setDisbands(e.target.checked ? [...disbands, u.id] : disbands.filter((d) => d !== u.id))} />{unitName(u)}</label>
-                ))}
-              </div>
-            )}
-            {slots.map((slot) => (
-              <label key={slot}>
-                {t('game.buildIn', { name: map.provinces[slot] ? provinceName(map.provinces[slot]!) : slot })}{' '}
-                <select value={builds[`${power}:${slot}`] ?? ''} onChange={(e) => setBuilds({ ...builds, [`${power}:${slot}`]: e.target.value })}>
-                  <option value="">{t('game.buildNothing')}</option>
-                  <option value="army">{t('game.buildArmy')}</option>
-                  <option value="fleet">{t('game.buildFleet')}</option>
-                </select>
-              </label>
-            ))}
-            {st.excess <= 0 && slots.length === 0 && <p className="empty">{t('game.noChangesNet')}</p>}
+            <FormPanel map={map} state={state} power={power} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChangesNet')} />
             {(st.excess > 0 || slots.length > 0) && <button className="primary" onClick={submitForm}>{done ? t('game.update') : t('game.submitForm')}</button>}
           </section>
         )}

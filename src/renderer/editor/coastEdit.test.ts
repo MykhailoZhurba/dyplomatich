@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCoast, coastNeighbors, listCoasts, removeCoast, renameCoast, toggleCoastEdge } from './coastEdit'
+import { addCoast, coastNeighbors, listCoasts, removeCoast, renameCoast, setCoastName, toggleCoastEdge } from './coastEdit'
 import { setStartCoast, setStartUnit, startUnitCoast, startUnitKind, type EditorDoc } from './mapEdit'
 
 const geo = { path: 'M0 0L10 0L10 10Z', label: [0, 0] as [number, number], unit: [0, 0] as [number, number], sc: [0, 0] as [number, number] }
@@ -104,5 +104,37 @@ describe('coastEdit', () => {
     expect(setStartUnit(d, 'x', 'army').map.startUnits).toEqual([{ owner: 'A', type: 'army', at: 'x' }])
     const again = setStartUnit(setStartUnit(d, 'x', 'none'), 'x', 'fleet')
     expect(startUnitCoast(again, 'x')).toBe('nc')
+  })
+
+  describe('назви берегів', () => {
+    const named = () => setCoastName(ok(toggleCoastEdge(ok(addCoast(base(), 'x', 'nc')), 'x', 'sc', 's')), 'x', 'nc', 'Північний берег', 'North Coast')
+    const namesOf = (d: EditorDoc) => d.map.provinces.find((p) => p.id === 'x')!.coastNames
+
+    it('задає українську й англійську назви; порожня англійська ключ не лишає', () => {
+      expect(namesOf(named())).toEqual({ nc: { name: 'Північний берег', nameEn: 'North Coast' } })
+      expect(namesOf(setCoastName(named(), 'x', 'nc', 'Берег', ''))).toEqual({ nc: { name: 'Берег' } })
+    })
+    it('порожня назва прибирає запис і ключ coastNames, вихідний документ не змінюється', () => {
+      const d = named()
+      const cleared = setCoastName(d, 'x', 'nc', '  ', 'x')
+      expect('coastNames' in cleared.map.provinces[0]!).toBe(false)
+      expect(namesOf(d)).toBeDefined()
+    })
+    it('берег без ребер втрачає назву', () => {
+      const withNames = named()
+      const d: EditorDoc = { ...withNames, map: { ...withNames.map, startUnits: [] } } // стартовий юніт теж тримає берег у даних
+      const edge = coastNeighbors(d, 'x', 'nc')
+      const bare = edge.reduce((acc, n) => ok(toggleCoastEdge(acc, 'x', 'nc', n)), d)
+      expect(namesOf(bare)).toBeUndefined()
+    })
+    it('обрізає назву до 40 символів', () => {
+      expect([...namesOf(setCoastName(named(), 'x', 'nc', 'я'.repeat(60), ''))!.nc!.name]).toHaveLength(40)
+    })
+    it('перейменування суфікса переносить назву, видалення берега прибирає її', () => {
+      const d = named()
+      expect(namesOf(ok(renameCoast(d, 'x', 'nc', 'wc')))).toEqual({ wc: { name: 'Північний берег', nameEn: 'North Coast' } })
+      const gone = ok(removeCoast(d, 'x', 'nc'))
+      expect('coastNames' in gone.map.provinces[0]!).toBe(false)
+    })
   })
 })

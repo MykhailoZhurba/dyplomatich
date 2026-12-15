@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { URL } from 'node:url'
 import console from 'node:console'
-import { POWERS, CLASS_OF, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES, IMPASSABLE, EN_NAMES } from './europe-seeds.mjs'
+import { POWERS, CLASS_OF, LAND, SEA, EXTRA_ARMY_EDGES, EXTRA_FLEET_EDGES, IMPASSABLE, EN_NAMES, COAST_NAMES } from './europe-seeds.mjs'
 
 const W = 1700
 const REF_W = 1280
@@ -806,7 +806,8 @@ for (let l = 0; l < total; l++) {
     type: sea ? 'water' : coastal.has(l) ? 'coast' : 'land',
     supplyCenter: !sea && s.sc && !IMPASSABLE.includes(s.id),
     ...(!sea && s.owner && !IMPASSABLE.includes(s.id) ? { initialOwner: s.owner } : {}),
-    ...(IMPASSABLE.includes(s.id) ? { impassable: true } : {})
+    ...(IMPASSABLE.includes(s.id) ? { impassable: true } : {}),
+    ...(COAST_NAMES[s.id] ? { coastNames: COAST_NAMES[s.id] } : {})
   })
   geometry[s.id] = {
     path: pathD(l),

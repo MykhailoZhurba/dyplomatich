@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createGame } from '../core'
+import { buildMap, createGame, type MapDef } from '../core'
+import europeDef from '../../maps/europe/map.json'
 import { buildSlots, formStatus } from '../core'
 import { applyMovePhase } from '../core'
-import { convoyChain, convoyDestinations, fleetNodes, moveOptions, relocateOptions, supportableUnits, withConvoys } from './orderDraft'
+import { convoyChain, buildDraftKey, buildsFromDraft, convoyDestinations, draftFromBuilds, moveOptions, relocateOptions, supportableUnits, withConvoys } from './orderDraft'
 import { demoMap } from './mapData'
 
 describe('чернетка наказів', () => {
@@ -49,8 +50,31 @@ describe('чернетка наказів', () => {
     expect(convoyDestinations(demoMap)).toHaveLength(14)
   })
 
-  it('вузли флоту провінції', () => {
-    expect(fleetNodes(demoMap, 'c40')).toEqual(['c40'])
+  describe('чернетка будівництва', () => {
+    const europe = buildMap(europeDef as MapDef)
+    const key = (p: string) => buildDraftKey('RUS', p)
+
+    it('армія й флот на берегу, який вибрав гравець', () => {
+      const list = buildsFromDraft(europe, { [key('petersburg')]: 'fleet:petersburg/w2c', [key('moscow')]: 'army' })
+      expect(list).toEqual(expect.arrayContaining([
+        { owner: 'RUS', type: 'fleet', at: 'petersburg/w2c' },
+        { owner: 'RUS', type: 'army', at: 'moscow' }
+      ]))
+      expect(list).toHaveLength(2)
+    })
+
+    it('відкидає флот на суходолі, чужий берег і порожній вибір', () => {
+      expect(buildsFromDraft(europe, {
+        [key('moscow')]: 'fleet:moscow',
+        [key('petersburg')]: 'fleet:petersburg/nc',
+        [key('warsaw')]: ''
+      })).toEqual([])
+    })
+
+    it('чернетка з уже здано́го ФОРМУ відновлюється без втрат', () => {
+      const builds = [{ owner: 'RUS', type: 'fleet' as const, at: 'petersburg/wc' }, { owner: 'RUS', type: 'army' as const, at: 'moscow' }]
+      expect(buildsFromDraft(europe, draftFromBuilds(builds))).toEqual(builds)
+    })
   })
 
   it('на старті будувати нікуди: ЦС зайняті або чужі, а ліміт повний', () => {

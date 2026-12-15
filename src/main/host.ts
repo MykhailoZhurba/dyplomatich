@@ -344,7 +344,7 @@ export class GameHost {
         const own = new Set(s.units.filter((u) => u.owner === power).map((u) => u.id))
         this.sub.form.set(power, {
           builds: msg.builds.filter((b) => b.owner === power),
-          disbands: msg.disbands.filter((id) => own.has(id))
+          disbands: [...new Set(msg.disbands)].filter((id) => own.has(id))
         })
         return
       }

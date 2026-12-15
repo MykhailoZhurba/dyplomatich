@@ -156,6 +156,15 @@ describe('ФОРМ', () => {
     expect(n.units.filter((u) => u.owner === 'P').map((u) => u.at).sort()).toEqual(['p0', 'p1'])
   })
 
+  it('повторені id у розпуску не дають залишити зайвий юніт', () => {
+    const s = formState(
+      [['u1', 'P', 'army', 'p0'], ['u2', 'P', 'army', 'p1'], ['u3', 'P', 'army', 'p2'], ['u4', 'P', 'army', 'p3']],
+      { scSnapshot: { P: 2, Q: 2, R: 1 } }
+    )
+    const n = applyFormPhase(testMap, s, { builds: [], disbands: ['u1', 'u1'] })
+    expect(n.units.filter((u) => u.owner === 'P')).toHaveLength(2)
+  })
+
   it('флот будується лише на прибережному ЦС з доступом до моря', () => {
     const s = formState([], { scSnapshot: { P: 2, Q: 0, R: 0 } })
     const n = applyFormPhase(testMap, s, { builds: [{ owner: 'P', type: 'fleet', at: 'p1' }], disbands: [] })

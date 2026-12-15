@@ -2,6 +2,7 @@ import type { GameMap, GameState, Node, PowerId, UnitType } from '../types'
 import { homeScs, provOf } from '../map'
 import type { Rng } from './retreat'
 import { findWinner, scCount } from './victory'
+import { canStand } from '../formInfo'
 import { nextDefaultName } from '../unitNames'
 
 export interface Build {
@@ -14,12 +15,6 @@ export interface FormInput {
   builds: Build[]
   /** Id юнітів, які власники прибирають через перевищення ліміту */
   disbands: string[]
-}
-
-const canStand = (map: GameMap, type: UnitType, at: Node): boolean => {
-  const p = map.provinces[provOf(at)]
-  if (!p || p.type === 'water') return false
-  return type === 'army' ? at === p.id : p.type === 'coast' && at in map.fleetAdj
 }
 
 /**
@@ -37,7 +32,7 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
     const mine = units.filter((u) => u.owner === power)
     if (mine.length > limit) {
       const excess = mine.length - limit
-      const chosen = input.disbands.filter((id) => mine.some((u) => u.id === id))
+      const chosen = [...new Set(input.disbands)].filter((id) => mine.some((u) => u.id === id))
       // Власник не вибрав достатньо юнітів: решту прибираємо повністю випадково
       const rest = mine.filter((u) => !chosen.includes(u.id)).map((u) => u.id)
       for (let i = rest.length - 1; i > 0; i--) {

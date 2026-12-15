@@ -93,6 +93,23 @@ describe('ліміти чужої карти', () => {
     e.view.powers[e.map.powers[0]!]!.nameEn = 'x'.repeat(41)
     expect(parseCode(e)).toBe('nameTooLong')
   })
+  it('назви берегів: суфікс має бути в флотських ребрах, довжина й банворди', () => {
+    const ok = fresh('europe')
+    ok.map.provinces.find((p) => p.id === 'petersburg')!.coastNames = { wc: { name: 'Балтійський берег', nameEn: 'Baltic Coast' } }
+    expect(parseMapBundle(ok).ok).toBe(true)
+    const noNode = structuredClone(ok)
+    noNode.map.provinces.find((p) => p.id === 'petersburg')!.coastNames = { zz: { name: 'Берег' } }
+    expect(parseCode(noNode)).toBe('badCoastName')
+    const long = structuredClone(ok)
+    long.map.provinces.find((p) => p.id === 'petersburg')!.coastNames = { wc: { name: 'я'.repeat(41) } }
+    expect(parseCode(long)).toBe('nameTooLong')
+    const bad = structuredClone(ok)
+    bad.map.provinces.find((p) => p.id === 'petersburg')!.coastNames = { wc: { name: 'nigga' } }
+    expect(parseCode(bad)).toBe('badCoastName')
+    const shape = structuredClone(ok)
+    ;(shape.map.provinces.find((p) => p.id === 'petersburg')! as unknown as { coastNames: unknown }).coastNames = { wc: 5 }
+    expect(parseCode(shape)).toBe('mapProvinces')
+  })
   it('розміри полотна 100–10000', () => {
     for (const [width, height] of [[99, 500], [500, 10_001]] as const) {
       const d = fresh()

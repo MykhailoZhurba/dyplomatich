@@ -1,5 +1,5 @@
-import type { GameMap, Node, Order, ProvinceId, Unit } from '../core'
-import { isConvoyMove, neighborNodes, neighborProvinces, provOf } from '../core'
+import type { Build, GameMap, Node, Order, ProvinceId, Unit } from '../core'
+import { buildChoices, isConvoyMove, neighborNodes, neighborProvinces, provOf } from '../core'
 
 /**
  * Ланцюг своїх вільних флотів, яким армія може перепливти з `from` до `to` (найкоротший).
@@ -81,5 +81,29 @@ export const supportableUnits = (units: Unit[], unit: Unit, friends: (a: string,
 export const convoyDestinations = (map: GameMap): ProvinceId[] =>
   Object.values(map.provinces).filter((p) => p.type === 'coast').map((p) => p.id)
 
-export const fleetNodes = (map: GameMap, province: ProvinceId): Node[] =>
-  Object.keys(map.fleetAdj).filter((n) => provOf(n) === province)
+/** Чернетка будівництва: ключ `держава:провінція`, значення `army` або `fleet:<вузол>` (вузол — берег для флоту) */
+export type BuildDraft = Record<string, string>
+
+export const buildDraftKey = (owner: string, province: ProvinceId): string => `${owner}:${province}`
+export const FLEET_PREFIX = 'fleet:'
+
+/** Чернетка з уже здано́го ФОРМУ (повернення на сторінку, перепідключення) */
+export const draftFromBuilds = (builds: Build[]): BuildDraft =>
+  Object.fromEntries(builds.map((b) => [buildDraftKey(b.owner, provOf(b.at)), b.type === 'army' ? 'army' : `${FLEET_PREFIX}${b.at}`]))
+
+/** Наказ ФОРМУ з чернетки: відкидає вибір, який у цій провінції недопустимий (те саме правило, що в рушія) */
+export function buildsFromDraft(map: GameMap, draft: BuildDraft): Build[] {
+  const out: Build[] = []
+  for (const [key, value] of Object.entries(draft)) {
+    const sep = key.indexOf(':')
+    const owner = key.slice(0, sep)
+    const province = key.slice(sep + 1)
+    const choices = buildChoices(map, province)
+    if (value === 'army' && choices.army) out.push({ owner, type: 'army', at: province })
+    else if (value.startsWith(FLEET_PREFIX)) {
+      const at = value.slice(FLEET_PREFIX.length)
+      if (choices.fleet.includes(at)) out.push({ owner, type: 'fleet', at })
+    }
+  }
+  return out
+}

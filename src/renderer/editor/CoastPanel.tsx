@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { provinceName, t, useLang } from '../i18n'
-import { addCoast, coastNeighbors, listCoasts, removeCoast, renameCoast, suggestSuffix, toggleCoastEdge } from './coastEdit'
+import { addCoast, coastNeighbors, listCoasts, removeCoast, renameCoast, setCoastName, suggestSuffix, toggleCoastEdge } from './coastEdit'
+import { MAP_LIMITS } from '../../shared/mapCheck'
 import type { EditorDoc } from './mapEdit'
 
 /** Стан режиму берегів: чернетки берегів без ребер, активний берег вибраної провінції, провінція, берег якої обирають ціллю */
@@ -87,6 +88,23 @@ export function CoastPanel({ doc, id, ui, onUi, onSet, onTarget }: Props) {
                 <button type="button" className="small ghost" disabled={isDraftOnly || (rename[c] ?? c) === c} onClick={() => doRename(c)}>{t('ed.coastRename')}</button>
                 <button type="button" className="small ghost" aria-label={`${t('ed.coastDelete')} ${c}`} onClick={() => remove(c)}>{t('ed.coastDelete')}</button>
               </div>
+              {!isDraftOnly && (
+                <div className="row coast-names">
+                  {([['name', 'ed.coastNameUk'], ['nameEn', 'ed.coastNameEn']] as const).map(([field, label]) => {
+                    const value = prov.coastNames?.[c]?.[field] ?? ''
+                    const commit = (v: string) => {
+                      const cur = prov.coastNames?.[c]
+                      const next = { name: cur?.name ?? '', nameEn: cur?.nameEn ?? '', [field]: v }
+                      if (v !== value) onSet(setCoastName(doc, id, c, next.name, next.nameEn))
+                    }
+                    return (
+                      <input key={`${field}:${value}`} type="text" aria-label={`${t(label)} ${c}`} placeholder={t(label)}
+                        maxLength={MAP_LIMITS.nameLength} defaultValue={value}
+                        onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                    )
+                  })}
+                </div>
+              )}
               {nb.length === 0 ? <span className="hint">{t('ed.coastNoEdges')}</span> : (
                 <ul>{nb.map((n) => (
                   <li key={n}>{nodeName(doc, n)}{' '}

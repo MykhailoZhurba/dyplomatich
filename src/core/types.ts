@@ -17,6 +17,8 @@ export interface Province {
   initialOwner?: PowerId
   /** Непрохідна провінція (напр. Швейцарія): жоден юніт не може в неї зайти, ребер сусідства немає */
   impassable?: boolean
+  /** Картографічні назви берегів за суфіксом вузла (`id/суфікс`); для провінцій із кількома берегами */
+  coastNames?: Record<string, { name: string; nameEn?: string }>
 }
 
 export interface StartUnit {
