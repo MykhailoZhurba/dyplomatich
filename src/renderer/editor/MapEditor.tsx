@@ -194,7 +194,7 @@ export function MapEditor() {
               onStartCut={() => { setCutPicks([]); setMerging(false) }} onCancelCut={() => setCutPicks(null)}
               onDone={(d) => { set(d); setCutPicks(null) }} />
           )}
-          <ValidationPanel doc={doc} />
+          <ValidationPanel doc={doc} onSet={set} />
         </aside>
       </div>
     </div>
