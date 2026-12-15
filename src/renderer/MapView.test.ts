@@ -20,3 +20,14 @@ describe('MapView province labels', () => {
     expect(labelCount(zoomed)).toBe(withGeometry.length)
   })
 })
+
+describe('MapView move animation markup', () => {
+  it('positions units via CSS transform and always renders the owner overlay', () => {
+    const state = createGame(map)
+    const markup = renderToStaticMarkup(createElement(MapView, { map, view, state }))
+    const u = state.units[0]!
+    expect(markup).toMatch(new RegExp(`class="unit"[^>]*style="transform:translate\\([-\\d.]+px, [-\\d.]+px\\)"[^>]*data-unit="${u.id}"`))
+    expect(markup).toContain('class="owner-fill"')
+    expect(markup).toMatch(/class="owner-fill"[^>]*style="fill:#e9dcb4;fill-opacity:0"/)
+  })
+})
