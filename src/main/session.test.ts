@@ -193,6 +193,17 @@ describe('мережева сесія застосунку (хост + кліє�
     expect(j).toEqual({ ok: false, error: expect.stringContaining('DYP1-') })
   })
 
+  it('знімок для звіту є лише в хоста', async () => {
+    const host = make()
+    expect(host.s.debugSnapshot()).toBeNull()
+    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    if (!r.ok) throw new Error(r.error)
+    expect(host.s.debugSnapshot()?.mapId).toBe('demo')
+    const guest = make()
+    await guest.s.join({ invite: r.invite, name: 'Гість' })
+    expect(guest.s.debugSnapshot()).toBeNull()
+  })
+
   it('адмін-виклики працюють лише в хоста', async () => {
     const host = make()
     expect(host.s.adminInfo()).toBeNull()

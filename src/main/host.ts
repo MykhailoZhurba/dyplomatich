@@ -8,7 +8,7 @@ import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
   applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit
 } from '../core'
-import type { AdminInfo } from '../shared/api'
+import type { AdminInfo, HostDebug } from '../shared/api'
 import { MAPS } from '../shared/maps'
 import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
@@ -353,6 +353,20 @@ export class GameHost {
       alliances: this.state.alliances,
       proposals: this.state.proposals,
       rollback
+    }
+  }
+
+  /** Знімок для звіту про помилку: лише перелічені поля (без пароля, токенів і чату) */
+  debugSnapshot(): HostDebug {
+    return {
+      mapId: this.opts.mapId ?? 'demo',
+      started: this.started,
+      state: this.state,
+      frames: this.frames,
+      log: this.log.slice(-50),
+      orders: this.adminOrders(),
+      players: [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null })),
+      bots: [...this.bots]
     }
   }
 

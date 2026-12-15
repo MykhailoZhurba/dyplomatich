@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { isSaveId, NetSession, SAVE_MAX_BYTES } from './session'
 import { fileStore } from './saveStore'
 import { registerMapFiles } from './mapFiles'
+import { registerReportFile } from './reportFile'
 import { openTextFile, saveTextFile } from './files'
 import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
@@ -97,6 +98,7 @@ function registerIpc(win: BrowserWindow): void {
   })
   ipcMain.handle('net:adminChats', () => s.adminChats())
   ipcMain.handle('net:adminInfo', () => s.adminInfo())
+  ipcMain.handle('net:debugSnapshot', () => s.debugSnapshot())
   ipcMain.handle('net:adminEdit', (_e, raw: unknown) => {
     const edit = parseAdminEdit(raw)
     return edit ? s.adminEdit(edit) : { ok: false, error: 'Некоректна правка' }
@@ -132,6 +134,7 @@ function createWindow(): void {
   })
   registerIpc(win)
   registerMapFiles(win)
+  registerReportFile(win)
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }

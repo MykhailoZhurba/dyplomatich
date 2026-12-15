@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { answerHelp, applyBotDiplomacy, applyPledges, botDecisions, botReactions, createRng, phraseFor, playerState, type BotLevel, type HelpRequest, type Pledge, type Reaction } from '../bot'
 import type { HelpStatus } from '../shared/protocol'
+import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
@@ -207,7 +208,8 @@ export function LocalGame({ map, mapId, view, human, botLevel = 'easy', initial,
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
-          <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit} />
+          <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
+            onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts) }))} />
           {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
 
