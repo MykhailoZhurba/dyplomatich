@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from '../shared/protocol'
 import { CHAT_ALL, MAX_CHAT_TEXT } from '../shared/protocol'
-import { getLang, powerName, t, useLang } from './i18n'
+import { getLang, powerName, safe, t, useLang } from './i18n'
 import { PowerIcon, type PowerLook } from './PowerIcon'
 
 const hhmm = (at: number) => new Date(at).toLocaleTimeString(getLang() === 'en' ? 'en-GB' : 'uk-UA', { hour: '2-digit', minute: '2-digit' })
@@ -38,7 +38,7 @@ export function Message({ m, looks }: { m: ChatMessage; looks: Record<string, Po
   return (
     <li className="chat-msg">
       <PowerIcon look={looks[m.from]} id={m.from} size={16} />
-      <span className="time">{hhmm(m.at)}</span> <b style={{ color: from.color }}>{powerName(from, m.from)}</b>: {m.text}
+      <span className="time">{hhmm(m.at)}</span> <b style={{ color: from.color }}>{powerName(from, m.from)}</b>: {safe(m.text)}
     </li>
   )
 }

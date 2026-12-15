@@ -3,6 +3,7 @@ import { en } from './en'
 import { translateMessage } from './messages'
 import { uk, type Key } from './uk'
 import { parseDefaultUnitName } from '../../core/unitNames'
+import { censor } from '../../shared/banwords'
 
 export type Lang = 'uk' | 'en'
 export type { Key }
@@ -37,12 +38,39 @@ export function setLang(lang: Lang): void {
   listeners.forEach((l) => l())
 }
 
-/** Підписка на зміну мови: компонент перемальовується одразу, без перезапуску */
+const STREAMER_KEY = 'streamer-mode'
+let streamer = (() => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(STREAMER_KEY) === '1'
+  } catch {
+    return false
+  }
+})()
+
+/** Режим стрімера: чужі нікнейми, чат і назви юнітів показуються з прихованими образами. Вимкнений за замовчуванням */
+export const getStreamer = (): boolean => streamer
+
+export function setStreamer(on: boolean): void {
+  if (on === streamer) return
+  streamer = on
+  try {
+    localStorage.setItem(STREAMER_KEY, on ? '1' : '0')
+  } catch {
+    // сховище недоступне: режим діє лише до закриття
+  }
+  listeners.forEach((l) => l())
+}
+
+/** Текст від гравців (нікнейм, чат, назва юніта) для показу: у режимі стрімера образи замінюються зірочками */
+export const safe = (text: string): string => (streamer ? censor(text) : text)
+
+/** Підписка на зміну мови й режиму стрімера: компонент перемальовується одразу, без перезапуску */
 export function useLang(): Lang {
-  return useSyncExternalStore((cb) => {
+  useSyncExternalStore((cb) => {
     listeners.add(cb)
     return () => listeners.delete(cb)
-  }, getLang, () => 'uk' as Lang)
+  }, () => `${current}${streamer ? '+s' : ''}`, () => 'uk')
+  return current
 }
 
 /** Переклад за ключем; `{name}` у рядку замінюється значенням із params */
@@ -78,9 +106,9 @@ const ordinalEn = (n: number): string => {
 /** Ім'я юніта для показу: типове українське ім'я в англійському режимі стає «1st Army», власні імена лишаються як є */
 export function unitName(u: { name?: string; type: 'army' | 'fleet'; id: string }): string {
   if (!u.name) return `${t(u.type === 'army' ? 'unit.army' : 'unit.fleet')} ${u.id}`
-  if (current !== 'en') return u.name
+  if (current !== 'en') return safe(u.name)
   const d = parseDefaultUnitName(u.name)
-  return d ? `${ordinalEn(d.n)} ${t(d.type === 'army' ? 'unit.army' : 'unit.fleet')}` : u.name
+  return d ? `${ordinalEn(d.n)} ${t(d.type === 'army' ? 'unit.army' : 'unit.fleet')}` : safe(u.name)
 }
 
 /** Повідомлення рушія й хоста приходять українською: в англійському режимі підставляємо переклад, якщо він відомий */
