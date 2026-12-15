@@ -14,7 +14,7 @@ const TABS: AdminTab[] = ['orders', 'edit', 'rollback', 'chats']
 const TOOLS: Tool[] = ['view', 'move', 'add', 'remove', 'owner']
 const REFRESH_MS = 2000
 
-export const INITIAL_TOOL: ToolState = { tool: 'view', owner: null, type: 'army' }
+const INITIAL_TOOL: ToolState = { tool: 'view', owner: null, type: 'army' }
 
 /** Стан адмін-режиму живе над NetGame, бо той перемонтовується щоразу, коли міняється фаза */
 export function useAdminUi() {

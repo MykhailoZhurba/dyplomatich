@@ -5,7 +5,7 @@ import type { Result } from '../shared/api'
 /** Спільний ліміт розміру файлів, які застосунок читає з диска */
 export const FILE_MAX_BYTES = 20 * 1024 * 1024
 
-export const failure = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : 'Невідома помилка' })
+const failure = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : 'Невідома помилка' })
 
 /** Зберегти текст у файл, який користувач обрав у системному діалозі (шлях renderer не передає) */
 export async function saveTextFile(win: BrowserWindow, text: string, defaultName: string, filterName: string): Promise<Result<{ saved: boolean }>> {

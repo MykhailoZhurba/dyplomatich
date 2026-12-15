@@ -13,12 +13,12 @@ import { customMapId } from './mapHash'
 /** Скільки секунд гравець чекає на всі шматки карти */
 export const MAP_TIMEOUT_MS = 30_000
 /** Стиснута карта не більша за це (64 шматки по 32 КБ), розпакована теж обмежена */
-export const MAX_GZ_BYTES = 2 * 1024 * 1024
-export const MAX_RAW_BYTES = 5 * 1024 * 1024
-export const MAP_CACHE_LIMIT = 20
+const MAX_GZ_BYTES = 2 * 1024 * 1024
+const MAX_RAW_BYTES = 5 * 1024 * 1024
+const MAP_CACHE_LIMIT = 20
 export const CORRUPT_MAP = 'Хост надіслав пошкоджену карту'
 /** Запис партії: розпакований не більший за це */
-export const MAX_REPLAY_RAW_BYTES = 20 * 1024 * 1024
+const MAX_REPLAY_RAW_BYTES = 20 * 1024 * 1024
 export const CORRUPT_REPLAY = 'Хост надіслав пошкоджений запис партії'
 export const REPLAY_LATE = 'Не вдалося отримати запис партії'
 

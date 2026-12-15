@@ -46,7 +46,7 @@ export interface ChatMessage {
 
 export type ErrorCode = 'bad_message' | 'bad_password' | 'bad_version' | 'not_joined' | 'wrong_phase' | 'not_allowed' | 'full'
 
-export interface PlayerInfo {
+interface PlayerInfo {
   id: string
   name: string
   power: PowerId | null
@@ -140,8 +140,9 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
   switch (raw['t']) {
     case 'join':
       if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
+      if (!raw['name'].trim()) return null
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
-      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}) }
+      return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}) }
     case 'claim':
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
     case 'orders': {
@@ -212,7 +213,6 @@ export function parseReplayPart(raw: unknown): Extract<HostMsg, { t: 'replayPart
   return { t: 'replayPart', i: ix, n: nx, data }
 }
 
-/** Розбір тексту з вебсокета: ліміт розміру, JSON, перевірка форми */
 /** Правка адміна від renderer: перевіряємо лише форму, зміст перевіряє рушій */
 export function parseAdminEdit(raw: unknown): AdminEdit | null {
   if (!isObj(raw)) return null
@@ -233,6 +233,7 @@ export function parseAdminEdit(raw: unknown): AdminEdit | null {
   }
 }
 
+/** Розбір тексту з вебсокета: ліміт розміру, JSON, перевірка форми */
 export function parseClientText(text: string): ClientMsg | null {
   if (text.length > MAX_MESSAGE_BYTES) return null
   try {

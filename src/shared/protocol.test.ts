@@ -132,3 +132,13 @@ describe('передача власної карти', () => {
     expect(parseMapPart({ ...part, t: 'view' })).toBeNull()
   })
 })
+
+describe('join: нікнейм', () => {
+  const join = (name: string) => parseClientMsg({ t: 'join', v: 2, name, password: 'pw' })
+  it('обрізає пробіли навколо імені', () => {
+    expect(join('  Іван  ')).toMatchObject({ t: 'join', name: 'Іван' })
+  })
+  it('відкидає ім’я з самих пробілів', () => {
+    expect(join('   ')).toBeNull()
+  })
+})

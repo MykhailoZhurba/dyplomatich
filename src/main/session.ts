@@ -17,7 +17,9 @@ import { connectRelay, type RelayLink } from './relayHost'
 import { openPort, type PortResult } from './upnp'
 import { listen, type Listening } from './wsHost'
 
-export const DEFAULT_PORT = 38250
+const DEFAULT_PORT = 38250
+/** Автозбереження не частіше за цей інтервал */
+const SAVE_INTERVAL_MS = 1000
 
 /** `net:replay`: кадри запису партії, null означає, що отримати запис не вдалося */
 type Emit = (channel: 'net:view' | 'net:error' | 'net:chat' | 'net:map' | 'net:replay', payload: PlayerView | null | string | ChatMessage[] | NetMap | ReplayFrame[]) => void
@@ -96,7 +98,7 @@ export interface SavedGame {
   savedAt: number
 }
 
-export const MAX_LABEL = 60
+const MAX_LABEL = 60
 /** Файл збереження, який хост імпортує, не більший за це */
 export const SAVE_MAX_BYTES = 20 * 1024 * 1024
 
@@ -105,7 +107,7 @@ export const isSaveId = (x: unknown): x is string => typeof x === 'string' && /^
 const newSaveId = (): string => randomBytes(8).toString('base64url')
 
 /** Назва партії: обрізані пробіли, до 60 символів, без заборонених слів. Порожня назва означає «без назви» (undefined) */
-export function checkLabel(x: unknown): Result<{ label?: string }> {
+function checkLabel(x: unknown): Result<{ label?: string }> {
   if (x === undefined || x === null) return { ok: true }
   if (typeof x !== 'string') return { ok: false, error: 'Некоректна назва' }
   const label = x.trim()
@@ -179,6 +181,12 @@ export class NetSession {
   private relay: RelayLink | null = null
   /** Що дописати до збереження: як хост підключений і хто він як гравець */
   private saveMeta: Omit<SavedGame, 'host' | 'savedAt'> | null = null
+  private pendingSave: GameHost | null = null
+  private saveTimer: ReturnType<typeof setTimeout> | null = null
+  /** Хід і фаза останнього запису та його час: за ними вирішуємо, чи писати одразу */
+  private savedKey = ''
+  private savedAt = 0
+  private urgentSave = false
   /** Власна карта гри, яку хостимо (її не треба просити в мережі) */
   private hostCustom: { id: string; title: string; map: MapDef; view: MapView } | null = null
   /** Карта, яку вже віддали renderer, і карта, яку ще збираємо від хоста */
@@ -304,10 +312,40 @@ export class NetSession {
     void this.leave()
   }
 
-  /** Автозбереження: лише розпочата гра, щоб порожнє лобі не затирало попередню партію */
+  /**
+   * Автозбереження: лише розпочата гра, щоб порожнє лобі не затирало попередню партію.
+   * Не частіше за раз на секунду (збереження велике, а onChange приходить і на кожне повідомлення чату);
+   * одразу пишемо, якщо змінилися хід чи фаза або це правка адміна. Решту дописує таймер.
+   */
   private persist(h: GameHost): void {
     if (!h.started || !this.saveMeta || h !== this.host) return
-    this.store.saveGame({ ...this.saveMeta, hostToken: this.client?.token ?? this.saveMeta.hostToken, host: h.snapshot(), savedAt: Date.now() })
+    const key = `${h.state.turn}:${h.state.phase}`
+    const urgent = this.urgentSave || key !== this.savedKey || Date.now() - this.savedAt >= SAVE_INTERVAL_MS
+    this.urgentSave = false
+    if (urgent) return this.writeSave(h)
+    this.pendingSave = h
+    this.saveTimer ??= setTimeout(() => this.flushSave(), Math.max(0, SAVE_INTERVAL_MS - (Date.now() - this.savedAt)))
+  }
+
+  private writeSave(h: GameHost): void {
+    this.cancelSaveTimer()
+    if (!this.saveMeta) return
+    this.savedKey = `${h.state.turn}:${h.state.phase}`
+    this.savedAt = Date.now()
+    this.store.saveGame({ ...this.saveMeta, hostToken: this.client?.token ?? this.saveMeta.hostToken, host: h.snapshot(), savedAt: this.savedAt })
+  }
+
+  /** Дописати відкладене збереження (таймер, вихід із гри) */
+  private flushSave(): void {
+    const h = this.pendingSave
+    this.cancelSaveTimer()
+    if (h && h === this.host) this.writeSave(h)
+  }
+
+  private cancelSaveTimer(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    this.pendingSave = null
   }
 
   /** Що показати в лобі про збережені партії, від новішої */
@@ -527,6 +565,7 @@ export class NetSession {
   private hostCall(fn: (h: GameHost) => void): Result {
     if (!this.host) return { ok: false, error: 'Це може лише хост гри' }
     try {
+      this.urgentSave = true
       fn(this.host)
       return { ok: true }
     } catch (e) {
@@ -535,6 +574,10 @@ export class NetSession {
   }
 
   async leave(): Promise<void> {
+    this.flushSave()
+    this.savedKey = ''
+    this.savedAt = 0
+    this.urgentSave = false
     if (this.mapWait) clearTimeout(this.mapWait.timer)
     this.mapWait = null
     if (this.replayWait) clearTimeout(this.replayWait.timer)

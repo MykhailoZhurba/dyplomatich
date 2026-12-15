@@ -40,7 +40,7 @@ export function registerPack(id: string, pack: GameMapPack): void {
 }
 
 /** Оновлює список власних карт із main (після імпорту, додавання, видалення) */
-export async function refreshMapList(): Promise<void> {
+async function refreshMapList(): Promise<void> {
   listRequested = true
   const api = window.mapLibrary
   if (!api) return

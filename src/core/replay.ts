@@ -13,7 +13,7 @@ export interface ReplayFrame {
 const PHASE_ORDER: Record<Phase, number> = { move: 0, retreat: 1, paint: 2, form: 2 }
 export const phaseRank = (f: { turn: number; phase: Phase }): number => f.turn * 10 + PHASE_ORDER[f.phase]
 
-export const frameOf = (s: GameState): ReplayFrame => ({ turn: s.turn, phase: s.phase, owners: s.owners, units: s.units, winners: s.winners })
+const frameOf = (s: GameState): ReplayFrame => ({ turn: s.turn, phase: s.phase, owners: s.owners, units: s.units, winners: s.winners })
 
 /**
  * Додає стан до запису. Кадр тієї самої фази замінюється (правка адміна, перейменування),
@@ -36,7 +36,7 @@ export const stateAt = (base: GameState, f: ReplayFrame): GameState => ({
 })
 
 /** Скільки контрольних точок відкату тримаємо */
-export const MAX_CHECKPOINTS = 40
+const MAX_CHECKPOINTS = 40
 
 /**
  * Контрольні точки відкату: ПЕРШИЙ стан кожної фази (до правок адміна). Повторна фаза не замінює точку.

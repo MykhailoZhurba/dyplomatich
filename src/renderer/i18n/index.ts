@@ -7,7 +7,6 @@ import { censor } from '../../shared/banwords'
 
 export type Lang = 'uk' | 'en'
 export type { Key }
-export const LANGS: readonly Lang[] = ['uk', 'en']
 const STORAGE_KEY = 'lang'
 
 const DICTS: Record<Lang, Record<Key, string>> = { uk, en }
