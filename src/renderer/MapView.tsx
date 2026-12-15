@@ -243,7 +243,8 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return (
           <g key={p.id}>
             <path d={g.path} fill={p.impassable ? IMPASSABLE : NEUTRAL} />
-            {c && <path d={g.path} fill={c} fillOpacity={0.78} />}
+            {/* завжди в DOM, щоб перефарбування згасало плавно (CSS-перехід) */}
+            <path className="owner-fill" d={g.path} style={{ fill: c ?? NEUTRAL, fillOpacity: c ? 0.78 : 0 }} />
             <path d={g.path} fill="url(#paper)" />
             <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />
           </g>
@@ -297,7 +298,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 <image href={cityImage(p.id)} x={-CITY_SIZE / 2} y={-CITY_SIZE * 0.62} width={CITY_SIZE} height={CITY_SIZE} />
                 <g transform={`translate(${CITY_SIZE * 0.3} ${-CITY_SIZE * 0.45}) scale(0.9)`} filter="url(#shadow)">
                   <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
-                  <polygon points={STAR} fill={ownerColor(p.id) ?? '#b9a57a'} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
+                  <polygon className="owner-fill" points={STAR} style={{ fill: ownerColor(p.id) ?? '#b9a57a' }} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
                 </g>
               </g>
             )}
@@ -328,7 +329,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           ? { cx: 0, cy: -4 * k, rx: 36 * k, ry: 33 * k }
           : { cx: 0, cy: -16, rx: 42, ry: 38 }
         return (
-          <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} data-unit={u.id}
+          <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} style={{ transform: `translate(${pos[0]}px, ${pos[1]}px)` }} data-unit={u.id}
             role={onSelectUnit ? 'button' : undefined} tabIndex={onSelectUnit ? 0 : undefined} aria-label={name} aria-pressed={onSelectUnit ? isSel : undefined}
             onClick={pick} onKeyDown={onActivate(pick)}>
             <title>{name}</title>
