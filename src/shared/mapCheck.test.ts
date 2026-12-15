@@ -19,10 +19,10 @@ describe('вбудовані карти', () => {
     expect(parseMapBundle(d).ok).toBe(true)
     expect(checkPlayable(d.map, d.view)).toEqual([])
   })
-  it('демо проходить розбір і ліміти; єдине зауваження: стартовий флот Q у морі c40, не на ТЦК', () => {
+  it('демо проходить розбір, ліміти й перевірку', () => {
     const d = fresh('demo')
     expect(parseMapBundle(d).ok).toBe(true)
-    expect(checkPlayable(d.map, d.view)).toEqual([{ code: 'startNotHome', params: { at: 'c40', power: 'Q' } }])
+    expect(checkPlayable(d.map, d.view)).toEqual([])
   })
 })
 
@@ -129,14 +129,15 @@ describe('перевірка придатності до гри', () => {
     d.view.geometry['lonely'] = { ...Object.values(d.view.geometry)[0]! }
     expect(codes(d)).toEqual(expect.arrayContaining(['unknownEdge', 'isolated']))
   })
-  it('юніт не того типу, не на рідному ТЦК, двічі в провінції', () => {
+  it('юніт не того типу, на землі чужої держави, двічі в провінції', () => {
     const d = fresh()
     const home = d.map.startUnits[0]!
     d.map.startUnits.push({ ...home }) // дубль
     expect(codes(d)).toContain('startDup')
     const away = fresh()
-    const neutral = away.map.provinces.find((p) => p.type === 'land' && !p.supplyCenter)!
-    away.map.startUnits[0] = { ...away.map.startUnits[0]!, type: 'army', at: neutral.id }
+    const first = away.map.startUnits[0]!
+    const foreign = away.map.provinces.find((p) => p.type === 'land' && p.initialOwner && p.initialOwner !== first.owner && !away.map.startUnits.some((u) => u.at === p.id))!
+    away.map.startUnits[0] = { ...first, type: 'army', at: foreign.id }
     expect(codes(away)).toContain('startNotHome')
     const bad = fresh()
     const sea = bad.map.provinces.find((p) => p.type === 'water')!

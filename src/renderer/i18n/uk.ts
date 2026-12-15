@@ -383,7 +383,7 @@ export const uk = {
   'map.err.badShore': 'Берег {node} можливий лише для флоту в прибережній провінції',
   'map.err.noHomeCenter': 'У держави {power} немає жодного рідного ТЦК',
   'map.err.noStartUnit': 'У держави {power} немає стартового юніта',
-  'map.err.startNotHome': 'Стартовий юніт у {at} має стояти на рідному ТЦК своєї держави ({power})',
+  'map.err.startNotHome': 'Стартовий юніт держави {power} стоїть у {at}, на землі іншої держави',
   'map.err.startDup': 'У провінції {at} кілька стартових юнітів',
   'map.err.engine': '{text}',
   'map.err.invalid': 'Карта не проходить перевірку: {first}',

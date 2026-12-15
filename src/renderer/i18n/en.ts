@@ -385,7 +385,7 @@ export const en: Record<Key, string> = {
   'map.err.badShore': 'Coast {node} is only possible for a fleet in a coastal province',
   'map.err.noHomeCenter': 'Power {power} has no home TRC',
   'map.err.noStartUnit': 'Power {power} has no start unit',
-  'map.err.startNotHome': 'The start unit in {at} must stand on a home TRC of its own power ({power})',
+  'map.err.startNotHome': 'The start unit of {power} in {at} stands on another power’s land',
   'map.err.startDup': 'Province {at} has several start units',
   'map.err.engine': '{text}',
   'map.err.invalid': 'The map fails validation: {first}',

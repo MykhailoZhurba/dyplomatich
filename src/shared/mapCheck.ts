@@ -180,7 +180,7 @@ function startIssues(def: MapDef, byId: Map<string, MapDef['provinces'][number]>
   for (const u of def.startUnits) {
     const p = byId.get(provOf(u.at))
     if (p && ((u.type === 'army' && p.type === 'water') || (u.type === 'fleet' && p.type === 'land'))) out.push(issue('badStartUnit', { unit: u.type, at: u.at }))
-    else if (p && !(p.supplyCenter && p.initialOwner === u.owner)) out.push(issue('startNotHome', { at: u.at, power: u.owner }))
+    else if (p?.initialOwner && p.initialOwner !== u.owner) out.push(issue('startNotHome', { at: u.at, power: u.owner }))
     if (used.has(provOf(u.at))) out.push(issue('startDup', { at: u.at }))
     used.add(provOf(u.at))
   }
