@@ -30,6 +30,16 @@ export interface SavedGameInfo {
   /** Гра йде через реле */
   relay: boolean
   seats: { power: PowerId; player?: string; bot?: BotLevel }[]
+  /** Лише для власної карти: її назва й держави з кольорами (карта лежить у самому збереженні) */
+  customMap?: { title: string; powers: MapView['powers'] }
+}
+
+/** Власна карта гри, що прийшла від хоста (або з його бібліотеки): renderer кладе її в реєстр */
+export interface NetMap {
+  id: string
+  title: string
+  map: MapDef
+  view: MapView
 }
 
 /** Усе, що бачить адмін хоста: накази всіх, повні союзи й точки відкату */
@@ -100,6 +110,8 @@ export interface NetApi {
   /** Підписка на вигляд гри; null означає, що з'єднання закрито */
   onView(cb: (v: PlayerView | null) => void): () => void
   onChat(cb: (messages: ChatMessage[]) => void): () => void
+  /** Власна карта поточної гри стала доступною (з кешу, бібліотеки чи від хоста) */
+  onMap(cb: (map: NetMap) => void): () => void
   onError(cb: (message: string) => void): () => void
 }
 

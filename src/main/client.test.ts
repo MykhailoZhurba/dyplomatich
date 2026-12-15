@@ -7,6 +7,8 @@ describe('кадри від хоста', () => {
     expect(parseHostText('null')).toBeNull()
     expect(parseHostText('42')).toBeNull()
     expect(parseHostText('{"t":"hack"}')).toBeNull()
+    expect(parseHostText('{"t":"mapPart","id":"c-0123456789abcdef","i":5,"n":2,"data":"AAAA"}')).toBeNull()
+    expect(parseHostText('{"t":"mapPart","id":"c-0123456789abcdef","i":1,"n":2,"data":"AAAA"}')).toMatchObject({ t: 'mapPart', i: 1 })
     expect(parseHostText('{"t":"welcome","playerId":"p1","token":"x"}')).toEqual({ t: 'welcome', playerId: 'p1', token: 'x' })
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CHAT_TEXT, MAX_MESSAGE_BYTES, MAX_ORDERS, parseAdminEdit, parseClientMsg, parseClientText } from './protocol'
+import { MAP_PART_BYTES, MAX_CHAT_TEXT, MAX_MAP_PARTS, MAX_MESSAGE_BYTES, MAX_ORDERS, parseAdminEdit, parseClientMsg, parseClientText, parseMapPart } from './protocol'
 
 describe('розбір повідомлень клієнта', () => {
   it('приймає кожен тип наказу й відкидає зайві поля', () => {
@@ -98,5 +98,35 @@ describe('розбір правки адміна', () => {
     for (const x of [null, 5, [], {}, { t: 'nuke' }, { t: 'move', unit: 'u1' }, { t: 'move', unit: 'u'.repeat(65), to: 'p' },
       { t: 'add', owner: 'P', type: 'tank', at: 'p1' }, { t: 'owner', province: 'p1', owner: 5 }, { t: 'owner', province: 'p1' }, { t: 'remove', unit: '' }])
       expect(parseAdminEdit(x)).toBeNull()
+  })
+})
+
+describe('передача власної карти', () => {
+  const id = 'c-0123456789abcdef'
+  const part = { t: 'mapPart', id, i: 0, n: 2, data: 'AAAA' }
+
+  it('getMap без полів, зайве відкидається', () => {
+    expect(parseClientMsg({ t: 'getMap', x: 1 })).toEqual({ t: 'getMap' })
+  })
+
+  it('mapPart: правильний шматок проходить', () => {
+    expect(parseMapPart(part)).toEqual(part)
+    expect(parseMapPart({ ...part, i: MAX_MAP_PARTS - 1, n: MAX_MAP_PARTS })).not.toBeNull()
+  })
+
+  it('mapPart: межі i і n, id, розмір і вміст base64', () => {
+    expect(parseMapPart({ ...part, i: 2 })).toBeNull()
+    expect(parseMapPart({ ...part, i: -1 })).toBeNull()
+    expect(parseMapPart({ ...part, n: 0 })).toBeNull()
+    expect(parseMapPart({ ...part, n: MAX_MAP_PARTS + 1 })).toBeNull()
+    expect(parseMapPart({ ...part, i: 0.5 })).toBeNull()
+    expect(parseMapPart({ ...part, id: 'europe' })).toBeNull()
+    expect(parseMapPart({ ...part, id: '../../x' })).toBeNull()
+    expect(parseMapPart({ ...part, data: '' })).toBeNull()
+    expect(parseMapPart({ ...part, data: '<script>' })).toBeNull()
+    expect(parseMapPart({ ...part, data: 'A'.repeat(Math.ceil(MAP_PART_BYTES / 3) * 4 + 4) })).toBeNull()
+    expect(parseMapPart({ ...part, data: 5 })).toBeNull()
+    expect(parseMapPart(null)).toBeNull()
+    expect(parseMapPart({ ...part, t: 'view' })).toBeNull()
   })
 })

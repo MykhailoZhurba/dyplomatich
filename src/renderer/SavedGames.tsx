@@ -38,7 +38,7 @@ export function SavedGames({ disabled, onResume, onError }: Props) {
       <h3>{t('lobby.saves')}</h3>
       {games.length === 0 && <p className="hint">{t('lobby.savesEmpty')}</p>}
       {games.map((g) => {
-        const powers = getMapPack(g.mapId)?.view.powers
+        const powers = g.customMap?.powers ?? getMapPack(g.mapId)?.view.powers
         return (
           <div className="save-row" key={g.id}>
             {editing?.id === g.id ? (
@@ -48,10 +48,10 @@ export function SavedGames({ disabled, onResume, onError }: Props) {
                 <button type="button" className="small ghost" onClick={() => setEditing(null)}>{t('common.back')}</button>
               </form>
             ) : (
-              <strong className="save-title">{g.label ?? mapLabel(g.mapId)}</strong>
+              <strong className="save-title">{g.label ?? mapLabel(g.mapId, g.customMap?.title)}</strong>
             )}
             <div className="hint">
-              {t('lobby.saveRow', { map: mapLabel(g.mapId), turn: g.turn, phase: t(`phase.${g.phase}`), date: when(g.savedAt) })}
+              {t('lobby.saveRow', { map: mapLabel(g.mapId, g.customMap?.title), turn: g.turn, phase: t(`phase.${g.phase}`), date: when(g.savedAt) })}
               {g.over && <span className="tag">{t('lobby.saveOver')}</span>}
             </div>
             <div className="save-seats">

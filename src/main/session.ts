@@ -1,20 +1,41 @@
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { BotLevel } from '../bot'
-import type { AdminEdit, Build, GameMap, Order, Phase, PowerId, RetreatChoice } from '../core'
-import type { AdminInfo, HostDebug, HostInfo, Result, SavedGameInfo } from '../shared/api'
+import { buildMap, type AdminEdit, type Build, type GameMap, type MapDef, type Order, Phase, PowerId, RetreatChoice } from '../core'
+import type { AdminInfo, HostDebug, HostInfo, NetMap, Result, SavedGameInfo } from '../shared/api'
+import { isCustomMapId } from '../shared/customMap'
+import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
 import { findBanword } from '../shared/banwords'
-import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
+import { DEFAULT_MAP_ID, isMapId, MAPS, type MapView } from '../shared/maps'
 import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
 import { GameHost, type HostSave } from './host'
+import { customMapId } from './mapHash'
+import type { MapLibrary } from './mapLibrary'
+import { bundleFor, CORRUPT_MAP, MAP_TIMEOUT_MS, MapAssembler, type MapCache } from './mapSync'
 import { connectRelay, type RelayLink } from './relayHost'
 import { openPort, type PortResult } from './upnp'
 import { listen, type Listening } from './wsHost'
 
 export const DEFAULT_PORT = 38250
 
-type Emit = (channel: 'net:view' | 'net:error' | 'net:chat', payload: PlayerView | null | string | ChatMessage[]) => void
+type Emit = (channel: 'net:view' | 'net:error' | 'net:chat' | 'net:map', payload: PlayerView | null | string | ChatMessage[] | NetMap) => void
+
+/** Звідки сесія бере власні карти: бібліотека гравця й кеш карт, отриманих від хоста */
+export interface SessionMaps {
+  library?: MapLibrary
+  cache?: MapCache
+}
+
+/** Карта гри, яку хостить ця сесія: рушійна карта, вигляд і (для власної) дані для збереження й передачі */
+interface HostMap {
+  map: GameMap
+  view: MapView
+  customMap?: { title: string; map: MapDef; view: MapView }
+  mapBundle?: { id: string; gz: Buffer }
+}
+
+const MAP_LATE = 'Не вдалося завантажити карту від хоста'
 
 interface Iface {
   family: string | number
@@ -98,7 +119,8 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
 export function parseSavedGame(raw: unknown): SavedGame | null {
   if (!isObj(raw) || !isSaveId(raw['id']) || !isObj(raw['host'])) return null
   const host = raw['host']
-  if (host['v'] !== 1 || !isMapId(host['mapId']) || !isObj(host['state']) || typeof host['password'] !== 'string') return null
+  const customMap = parseSavedMap(host['mapId'], host['customMap'])
+  if (host['v'] !== 1 || !customMap || !isObj(host['state']) || typeof host['password'] !== 'string') return null
   if (!Array.isArray(host['players']) || !host['players'].every((p) => isObj(p) && typeof p['token'] === 'string' && typeof p['name'] === 'string' && typeof p['id'] === 'string')) return null
   if (typeof raw['savedAt'] !== 'number' || typeof raw['name'] !== 'string') return null
   const relay = raw['relay']
@@ -108,7 +130,19 @@ export function parseSavedGame(raw: unknown): SavedGame | null {
   if (raw['hostToken'] !== undefined && typeof raw['hostToken'] !== 'string') return null
   const label = checkLabel(raw['label'])
   const game = raw as unknown as SavedGame
-  return { ...game, label: label.ok ? label.label : undefined }
+  return { ...game, host: { ...game.host, ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
+}
+
+/** Карта збереження: вбудований id (без `customMap`) або `c-` id з картою, що проходить перевірку й має той самий хеш. Інакше null */
+function parseSavedMap(mapId: unknown, raw: unknown): { custom?: NonNullable<HostSave['customMap']> } | null {
+  if (isMapId(mapId)) return raw === undefined ? {} : null
+  if (!isCustomMapId(mapId) || !isObj(raw)) return null
+  const parsed = parseMapBundle({ map: raw['map'], view: raw['view'] })
+  const title = typeof raw['title'] === 'string' && raw['title'].length <= MAP_LIMITS.title ? checkTitle(raw['title']) : null
+  if (!parsed.ok || !title?.ok) return null
+  const { map, view } = parsed.bundle
+  if (customMapId({ map, view }) !== mapId || checkPlayable(map, view).length > 0) return null
+  return { custom: { title: title.title ?? map.id, map, view } }
 }
 
 /** Де сесія тримає збережені партії (по слоту на гру) та токени гравця (код запрошення → токен) */
@@ -144,18 +178,28 @@ export class NetSession {
   private relay: RelayLink | null = null
   /** Що дописати до збереження: як хост підключений і хто він як гравець */
   private saveMeta: Omit<SavedGame, 'host' | 'savedAt'> | null = null
+  /** Власна карта гри, яку хостимо (її не треба просити в мережі) */
+  private hostCustom: { id: string; title: string; map: MapDef; view: MapView } | null = null
+  /** Карта, яку вже віддали renderer, і карта, яку ще збираємо від хоста */
+  private mapSent = ''
+  private mapWait: { id: string; asm: MapAssembler; timer: ReturnType<typeof setTimeout> } | null = null
 
   constructor(
     private emit: Emit,
     private map?: GameMap,
     private open: (port: number) => Promise<PortResult> = openPort,
     private lookupIp: () => Promise<string | undefined> = fetchPublicIp,
-    private store: SessionStore = memoryStore()
+    private store: SessionStore = memoryStore(),
+    private maps: SessionMaps = {}
   ) {}
 
   private newClient(): GameClient {
     return new GameClient({
-      onView: (v) => this.emit('net:view', v),
+      onView: (v) => {
+        this.emit('net:view', v)
+        if (isCustomMapId(v.mapId)) this.ensureMap(v.mapId)
+      },
+      onMapPart: (p) => this.onMapPart(p),
       onChat: (m) => this.emit('net:chat', m),
       onError: (_code, message) => this.emit('net:error', message),
       onReconnecting: () => this.emit('net:error', 'Зв’язок із грою втрачено, перепідключаюся…'),
@@ -173,10 +217,58 @@ export class NetSession {
     return client
   }
 
-  private newHost(opts: { mapId: string; password: string; lang?: 'uk' | 'en' }, save?: HostSave): GameHost {
+  /** Карта для хоста: зі збереження (його власна карта), з бібліотеки чи вбудована. null, якщо карти немає */
+  private hostMap(mapId: string, save?: HostSave): HostMap | null {
+    const lib = !save?.customMap && isCustomMapId(mapId) ? this.maps.library?.get(mapId) : null
+    const custom = save?.customMap ?? (lib ? { title: lib.title, map: lib.map, view: lib.view } : null)
+    if (custom) return { map: this.map ?? buildMap(custom.map), view: custom.view, customMap: custom, mapBundle: bundleFor(mapId, custom.map, custom.view) }
+    const pack = MAPS[mapId]
+    return pack ? { map: this.map ?? pack.map, view: pack.view } : null
+  }
+
+  private newHost(opts: { mapId: string; password: string; lang?: 'uk' | 'en' }, hm: HostMap, save?: HostSave): GameHost {
     const onChange = (h: GameHost) => this.persist(h)
-    const map = this.map ?? MAPS[opts.mapId]!.map
-    return save ? GameHost.restore(save, { map, lang: opts.lang, onChange }) : new GameHost({ map, ...opts, onChange })
+    this.hostCustom = hm.customMap ? { id: opts.mapId, ...hm.customMap } : null
+    const { map, view, mapBundle } = hm
+    return save ? GameHost.restore(save, { map, view, mapBundle, lang: opts.lang, onChange }) : new GameHost({ map, view, mapBundle, customMap: hm.customMap, ...opts, onChange })
+  }
+
+  /** Власна карта гри, що вже відкрилась: віддаємо renderer із хоста, кешу чи бібліотеки, інакше просимо в хоста шматками */
+  private ensureMap(id: string): void {
+    if (this.mapSent === id || this.mapWait?.id === id) return
+    const own = this.hostCustom?.id === id ? this.hostCustom : null
+    const local = own ?? this.maps.cache?.get(id) ?? this.maps.library?.get(id)
+    if (local) return this.deliverMap(id, local.map, local.view, 'title' in local ? local.title : undefined)
+    const timer = setTimeout(() => this.mapFailed(MAP_LATE), MAP_TIMEOUT_MS)
+    this.mapWait = { id, asm: new MapAssembler(id), timer }
+    this.client?.getMap()
+  }
+
+  private deliverMap(id: string, map: MapDef, view: MapView, title?: string): void {
+    this.mapSent = id
+    this.emit('net:map', { id, title: title ?? map.id, map, view })
+  }
+
+  private onMapPart(part: unknown): void {
+    const w = this.mapWait
+    if (!w) return
+    try {
+      const b = w.asm.add(part)
+      if (!b) return
+      clearTimeout(w.timer)
+      this.mapWait = null
+      this.maps.cache?.put(w.id, b)
+      this.deliverMap(w.id, b.map, b.view)
+    } catch {
+      this.mapFailed(CORRUPT_MAP)
+    }
+  }
+
+  /** Карту не отримано чи вона зіпсована: показуємо помилку й виходимо з гри, вона не відкривається */
+  private mapFailed(message: string): void {
+    this.emit('net:error', message)
+    this.emit('net:view', null)
+    void this.leave()
   }
 
   /** Автозбереження: лише розпочата гра, щоб порожнє лобі не затирало попередню партію */
@@ -194,6 +286,7 @@ export class NetSession {
         id: g.id,
         label: g.label,
         mapId: g.host.mapId,
+        ...(g.host.customMap ? { customMap: { title: g.host.customMap.title, powers: g.host.customMap.view.powers } } : {}),
         turn: g.host.state.turn,
         phase: g.host.state.phase,
         savedAt: g.savedAt,
@@ -257,13 +350,15 @@ export class NetSession {
     await this.leave()
     const password = o.password || randomBytes(4).toString('hex')
     const port = o.port ?? DEFAULT_PORT
-    const mapId = isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID
+    const mapId = isMapId(o.mapId) || isCustomMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID
+    const hm = this.hostMap(mapId, resume?.host)
+    if (!hm) return { ok: false, error: 'Карту не знайдено в бібліотеці' }
     const checked = checkLabel(o.label)
     if (!checked.ok) return checked
     const slot = { id: resume?.id ?? newSaveId(), label: resume ? resume.label : checked.label }
-    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, mapId, slot, o.lang, resume)
+    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, mapId, hm, slot, o.lang, resume)
     try {
-      this.host = this.newHost({ mapId, password, lang: o.lang }, resume?.host)
+      this.host = this.newHost({ mapId, password, lang: o.lang }, hm, resume?.host)
       this.srv = await listen(this.host, port)
       this.saveMeta = { ...slot, name: o.name, port: this.srv.port, lang: o.lang, hostToken: resume?.hostToken }
       const up = await this.open(this.srv.port)
@@ -289,10 +384,10 @@ export class NetSession {
   }
 
   /** Гра через реле: ні UPnP, ні проброс портів не потрібні, хост і гравці лише підключаються назовні */
-  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, slot: { id: string; label?: string }, lang?: 'uk' | 'en', resume?: SavedGame): Promise<Result<HostInfo>> {
+  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, hm: HostMap, slot: { id: string; label?: string }, lang?: 'uk' | 'en', resume?: SavedGame): Promise<Result<HostInfo>> {
     if (!isRelayUrl(relayUrl)) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
     try {
-      this.host = this.newHost({ mapId, password, lang }, resume?.host)
+      this.host = this.newHost({ mapId, password, lang }, hm, resume?.host)
       // Та сама кімната й ключ, що й до збереження: код запрошення не змінюється
       const room = resume?.relay?.room ?? randomBytes(9).toString('base64url')
       const key = resume?.relay?.key ?? randomBytes(24).toString('base64url')
@@ -407,6 +502,10 @@ export class NetSession {
   }
 
   async leave(): Promise<void> {
+    if (this.mapWait) clearTimeout(this.mapWait.timer)
+    this.mapWait = null
+    this.mapSent = ''
+    this.hostCustom = null
     this.client?.close()
     this.client = null
     await this.relay?.close()

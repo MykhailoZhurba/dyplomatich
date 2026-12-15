@@ -3,21 +3,23 @@ import { join } from 'node:path'
 import { isSaveId, NetSession, SAVE_MAX_BYTES } from './session'
 import { fileStore } from './saveStore'
 import { registerMapFiles } from './mapFiles'
-import { fileLibrary } from './mapLibrary'
+import { fileLibrary, type MapLibrary } from './mapLibrary'
+import { fileMapCache } from './mapSync'
 import { registerMapLibrary } from './mapLibraryIpc'
 import { registerReportFile } from './reportFile'
 import { openTextFile, saveTextFile } from './files'
+import { isCustomMapId } from '../shared/customMap'
 import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
 
 let session: NetSession | null = null
 
 /** IPC: аргументи від renderer не довіряємо, форму перевіряє той самий парсер, що й на хості */
-function registerIpc(win: BrowserWindow): void {
+function registerIpc(win: BrowserWindow, library: MapLibrary): void {
   const emit = (channel: string, payload: unknown) => {
     if (!win.isDestroyed()) win.webContents.send(channel, payload)
   }
-  session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')))
+  session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')), { library, cache: fileMapCache(join(app.getPath('userData'), 'map-cache')) })
   const s = session
   const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
   ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown; label?: unknown }) => {
@@ -26,7 +28,7 @@ function registerIpc(win: BrowserWindow): void {
     if (!name) return { ok: false, error: 'Вкажіть ім’я' }
     const relay = isRelayUrl(o?.relay) ? o.relay : undefined
     if (o?.relay && !relay) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
-    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk', label: typeof o?.label === 'string' ? o.label : undefined })
+    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) || isCustomMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk', label: typeof o?.label === 'string' ? o.label : undefined })
   })
   ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown }) => {
     const invite = str(o?.invite, 600)
@@ -134,9 +136,10 @@ function createWindow(): void {
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) e.preventDefault()
   })
-  registerIpc(win)
+  const library = fileLibrary(join(app.getPath('userData'), 'maps'))
+  registerIpc(win, library)
   registerMapFiles(win)
-  registerMapLibrary(win, fileLibrary(join(app.getPath('userData'), 'maps')))
+  registerMapLibrary(win, library)
   registerReportFile(win)
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))

@@ -57,8 +57,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
         <h2>{mode === 'host' ? t('lobby.hostTitle') : t('lobby.joinTitle')}</h2>
         <label>{t('lobby.name')}<input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>
         {mode === 'host' && (
-          // Власні карти для мережевої гри з'являться з передачею карти гравцям (PR 2): поки лише вбудовані
-          <label>{t('lobby.map')}<MapSelect value={mapId} onChange={setMapId} builtinOnly /></label>
+          <label>{t('lobby.map')}<MapSelect value={mapId} onChange={setMapId} /></label>
         )}
         {mode === 'host' ? (
           <>
