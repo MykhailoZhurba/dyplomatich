@@ -6,19 +6,50 @@ export interface ClientEvents {
   onView?: (v: PlayerView) => void
   onChat?: (messages: ChatMessage[]) => void
   onError?: (code: string, message: string) => void
+  /** Зв'язок обірвався, клієнт пробує підключитися знову */
+  onReconnecting?: () => void
+  /** Гру покинуто: закрито вручну або всі спроби перепідключитися не вдалися */
   onClose?: () => void
 }
+
+/** Паузи між спробами перепідключення: разом близько двох хвилин, щоб хост через реле встиг повернутися */
+const RECONNECT_MS = [1000, 2000, 5000, 10_000, 15_000, 30_000, 30_000]
 
 /** Клієнт гри: підключається до хоста за кодом запрошення, надсилає накази, отримує вигляд гри */
 export class GameClient {
   view: PlayerView | null = null
   token: string | null = null
   private ws: WebSocket | null = null
+  private closed = false
+  private retry: ReturnType<typeof setTimeout> | undefined
 
-  constructor(private events: ClientEvents = {}) {}
+  constructor(private events: ClientEvents = {}, private reconnectMs: number[] = RECONNECT_MS) {}
 
-  /** Підключення. Помилка мережі перетворюється на зрозуміле повідомлення з порадою. */
+  /**
+   * Підключення. Помилка мережі перетворюється на зрозуміле повідомлення з порадою.
+   * Після вдалого входу обрив не закриває гру: клієнт сам підключається знову зі своїм токеном.
+   */
   connect(invite: Invite, name: string, timeoutMs = 8000): Promise<void> {
+    this.closed = false
+    return this.open(invite, name, timeoutMs, () => this.reconnect(invite, name, timeoutMs, 0))
+  }
+
+  private reconnect(invite: Invite, name: string, timeoutMs: number, attempt: number): void {
+    if (this.closed) return
+    const pause = this.reconnectMs[attempt]
+    if (pause === undefined) {
+      this.closed = true
+      return this.events.onClose?.()
+    }
+    this.events.onReconnecting?.()
+    this.retry = setTimeout(() => {
+      this.open(invite, name, timeoutMs, () => this.reconnect(invite, name, timeoutMs, 0))
+        .catch(() => this.reconnect(invite, name, timeoutMs, attempt + 1))
+    }, pause)
+  }
+
+  /** Одне з'єднання. `onLost` викликається, якщо вже приєднане з'єднання обірвалося саме */
+  private open(invite: Invite, name: string, timeoutMs: number, onLost: () => void): Promise<void> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(invite.relay ? `${invite.relay.url.replace(/\/$/, '')}/room/${invite.relay.room}` : `ws://${invite.host}:${invite.port}`, { handshakeTimeout: timeoutMs })
       this.ws = ws
@@ -46,8 +77,10 @@ export class GameClient {
         }
       })
       ws.on('close', (code) => {
-        if (!joined) reject(new Error(code === 4001 ? 'Хост зараз не в мережі. Нехай запустить гру й спробуйте ще раз.' : code === 4002 ? 'У грі забагато підключень.' : 'З’єднання закрито до приєднання до гри.'))
-        this.events.onClose?.()
+        if (!joined) return reject(new Error(code === 4001 ? 'Хост зараз не в мережі. Нехай запустить гру й спробуйте ще раз.' : code === 4002 ? 'У грі забагато підключень.' : 'З’єднання закрито до приєднання до гри.'))
+        if (ws !== this.ws) return
+        if (this.closed) return this.events.onClose?.()
+        onLost()
       })
     })
   }
@@ -84,7 +117,10 @@ export class GameClient {
   chat(to: string, text: string): void {
     this.send({ t: 'chat', to, text })
   }
+  /** Покинути гру: більше не перепідключатися */
   close(): void {
+    this.closed = true
+    clearTimeout(this.retry)
     this.ws?.close()
   }
 }

@@ -98,22 +98,20 @@ export function resolveMoves(
     return res
   }
 
-  // Переміщення в провінцію власного юніта, що сам іде (мув чи переміщення), є ланцюгом, а не атакою
-  const isChainFollow = (a: Attempt, occ: Unit): boolean => {
-    const t = declared(occ.id).type
-    return a.order.type === 'relocate' && (t === 'move' || t === 'relocate') && !invalid.has(occ.id) && a.unit.owner === occ.owner
-  }
+  // Переміщення ніколи не атакує (рішення власника 2026-12-15): нікого не збиває, не вибиває й не блокує чужий вхід
+  const isRelocate = (a: Attempt): boolean => a.order.type === 'relocate'
 
+  // Зустрічна атака буває лише між двома мувами
   const headToHead = (a: Attempt, b: Attempt): boolean =>
-    !a.convoyed && !b.convoyed && provOf(a.order.to) === provOf(b.unit.at) && provOf(b.order.to) === provOf(a.unit.at)
+    !isRelocate(a) && !isRelocate(b) && !a.convoyed && !b.convoyed && provOf(a.order.to) === provOf(b.unit.at) && provOf(b.order.to) === provOf(a.unit.at)
 
-  // Наказ збивається, якщо на провінцію юніта був мув (навіть невдалий), крім ланцюга й зустрічної атаки.
+  // Наказ збивається, якщо на провінцію юніта був мув (навіть невдалий), крім зустрічної атаки.
   // Залежність лише через конвой, тому повторюємо до стабільності.
   const computeCuts = (attempts: Attempt[]): Set<string> => {
     const cut = new Set<string>()
     for (const a of attempts) {
+      if (isRelocate(a)) continue
       for (const occ of targetsOf(a)) {
-        if (isChainFollow(a, occ)) continue
         const b = attempts.find((x) => x.unit.id === occ.id)
         if (b && headToHead(a, b)) continue
         cut.add(occ.id)
@@ -159,8 +157,6 @@ export function resolveMoves(
 
   const partnerOf = (m: Attempt): Attempt | undefined => {
     for (const occ of targetsOf(m)) {
-      // Обмін переміщеннями між своїми юнітами це коло ланцюга, а не зустрічна атака
-      if (isChainFollow(m, occ)) continue
       const b = moveOf(occ.id)
       if (b && headToHead(m, b)) return b
     }
@@ -168,17 +164,36 @@ export function resolveMoves(
   }
   // Сила, з якою юніт блокує чужий вхід. Програш зустрічної атаки блокувати не дає.
   const prevent = (r: Attempt): number => {
+    if (isRelocate(r)) return 0
     const p = partnerOf(r)
     return p && strength(r) < strength(p) ? 0 : strength(r)
   }
 
   const memo = new Map<string, boolean>()
   const resolving = new Set<string>()
+  /**
+   * Переміщення заходить, лише якщо туди більше ніхто не йде і кожен свій юніт у цілі сам звідти йде (ланцюг).
+   * Юніт, що стоїть, чи чужий не союзний юніт у цілі: переміщення не відбувається, юніт стоїть.
+   */
+  const relocates = (m: Attempt): boolean => {
+    const target = provOf(m.order.to)
+    if (moves.some((r) => r !== m && provOf(r.order.to) === target)) return false
+    return targetsOf(m).every((occ) => {
+      const om = moveOf(occ.id)
+      return occ.owner === m.unit.owner && !!om && succeeds(om)
+    })
+  }
   const succeeds = (m: Attempt): boolean => {
     const id = m.unit.id
     if (memo.has(id)) return memo.get(id) as boolean
     if (resolving.has(id)) return true // коло ланцюга: усі разом рухаються
     resolving.add(id)
+    if (isRelocate(m)) {
+      const ok = relocates(m)
+      resolving.delete(id)
+      memo.set(id, ok)
+      return ok
+    }
     let ok = true
     const target = provOf(m.order.to)
     for (const r of moves) {

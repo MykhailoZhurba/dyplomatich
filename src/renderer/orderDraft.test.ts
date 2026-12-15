@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createGame } from '../core'
 import { buildSlots, formStatus } from '../core'
 import { applyMovePhase } from '../core'
-import { convoyChain, convoyDestinations, fleetNodes, moveOptions, supportableUnits, withConvoys } from './orderDraft'
+import { convoyChain, convoyDestinations, fleetNodes, moveOptions, relocateOptions, supportableUnits, withConvoys } from './orderDraft'
 import { demoMap } from './mapData'
 
 describe('чернетка наказів', () => {
@@ -19,6 +19,17 @@ describe('чернетка наказів', () => {
     const army = unit('u1')
     const blocker = { ...army, id: 'x1', at: 'c11' }
     expect(moveOptions(demoMap, army, [army, blocker])).not.toContain('c11')
+  })
+
+  it('переміщення пропонує лише провінції, куди можна зайти без атаки', () => {
+    const army = unit('u1') // армія P у c01
+    const own = { ...army, id: 'x1', at: 'c11' }
+    const enemy = { ...army, id: 'x2', owner: 'other', at: 'c11' }
+    expect(relocateOptions(demoMap, army, [army])).toContain('c11')
+    expect(relocateOptions(demoMap, army, [army, own])).not.toContain('c11') // свій стоїть
+    expect(relocateOptions(demoMap, army, [army, own], { x1: { type: 'relocate', unit: 'x1', to: 'c01' } })).toContain('c11') // свій іде геть: ланцюг
+    expect(relocateOptions(demoMap, army, [army, enemy])).not.toContain('c11')
+    expect(relocateOptions(demoMap, army, [army, enemy], {}, () => true)).toContain('c11') // союзник
   })
 
   it('флот ходить лише в сусідні вузли', () => {

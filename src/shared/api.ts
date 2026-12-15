@@ -13,10 +13,23 @@ export interface HostInfo {
   advice?: string
 }
 
+/** Збережена мережева партія хоста, як її показує лобі */
+export interface SavedGameInfo {
+  mapId: string
+  turn: number
+  /** Мс від епохи */
+  savedAt: number
+  over: boolean
+}
+
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
   host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en' }): Promise<Result<HostInfo>>
   join(o: { invite: string; name: string }): Promise<Result>
+  /** Остання збережена партія хоста (автозбереження після кожної фази) */
+  savedGame(): Promise<SavedGameInfo | null>
+  /** Продовжити збережену партію з тим самим кодом запрошення */
+  resume(o: { name: string }): Promise<Result<HostInfo>>
   claim(power: PowerId): void
   start(): void
   force(): void

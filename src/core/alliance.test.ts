@@ -61,10 +61,10 @@ describe('зрада союзу', () => {
   const units = [['a1', 'P', 'army', 'p1'], ['a2', 'Q', 'army', 'p2']] as Parameters<typeof stateWith>[0]
   const chain = [rel('a1', 'p2'), rel('a2', 'p3')]
 
-  it('зрада діє одночасно з наказами: ланцюг із колишнім союзником стає атакою', () => {
+  it('зрада діє одночасно з наказами: за колишнім союзником переміщення не йде', () => {
     const s = allied(stateWith(units), 'P', 'Q')
     const { state } = applyMovePhase(testMap, s, chain, [['P', 'Q']])
-    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p3'])
     expect(areAllied(state, 'P', 'Q')).toBe(false)
   })
 
@@ -94,9 +94,9 @@ describe('ланцюг і союзи', () => {
   const units = [['a1', 'P', 'army', 'p1'], ['a2', 'Q', 'army', 'p2']] as Parameters<typeof stateWith>[0]
   const orders = [rel('a1', 'p2'), rel('a2', 'p3')]
 
-  it('між чужими юнітами без союзу переміщення стає атакою і ланцюга немає', () => {
+  it('між чужими юнітами без союзу ланцюга немає, і переміщення не атакує', () => {
     const { state } = applyMovePhase(testMap, stateWith(units), orders)
-    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p3'])
   })
 
   it('між союзниками це ланцюг', () => {
@@ -106,7 +106,7 @@ describe('ланцюг і союзи', () => {
 
   it('після розриву союзу ланцюг знову не працює', () => {
     const { state } = applyMovePhase(testMap, breakAlliance(allied(stateWith(units), 'P', 'Q'), 'P', 'Q'), orders)
-    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p3'])
   })
 
   it('своя держава завжди друг для ланцюга', () => {

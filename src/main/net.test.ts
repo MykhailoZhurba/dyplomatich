@@ -59,6 +59,27 @@ describe('вебсокет між хостом і клієнтами', () => {
     await expect(client().connect({ host: '127.0.0.1', port: 1, password: 'pw' }, 'Хтось', 1500)).rejects.toThrow(/порт/)
   })
 
+  it('після обриву клієнт сам повертається до гри тим самим гравцем', async () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const srv = await listen(host, 0, '127.0.0.1')
+    const invite = { host: '127.0.0.1', port: srv.port, password: 'pw' }
+    let reconnecting = 0
+    let closed = 0
+    const a = new GameClient({ onReconnecting: () => reconnecting++, onClose: () => closed++ }, [50, 50, 50, 50, 50])
+    closers.push(() => a.close())
+    await a.connect(invite, 'Піт')
+    a.claim('P')
+    await until(() => a.view?.yourPower === 'P')
+    const id = a.view?.you
+    await srv.close() // хост на мить зник
+    await until(() => reconnecting > 0)
+    const back = await listen(host, srv.port, '127.0.0.1')
+    closers.push(() => back.close())
+    await until(() => a.view?.you === id && a.view?.players.find((p) => p.id === id)?.connected === true)
+    expect(a.view?.yourPower).toBe('P')
+    expect(closed).toBe(0)
+  })
+
   it('перепідключення з токеном повертає гравця', async () => {
     const { invite } = await server()
     const a = client()

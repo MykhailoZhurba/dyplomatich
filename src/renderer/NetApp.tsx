@@ -8,6 +8,9 @@ import { WaitingRoom } from './WaitingRoom'
 import { t, tr, useLang } from './i18n'
 import { MAPS } from './mapData'
 
+/** Повідомлення main під час перепідключення (src/main/session.ts) */
+const RECONNECTING = 'Зв’язок із грою втрачено, перепідключаюся…'
+
 /** Мережева гра: лобі → кімната очікування → партія */
 export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => void }) {
   useLang()
@@ -23,6 +26,8 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     const off1 = net.onView((v) => {
       setView(v)
       if (!v) setConnected(false)
+      // Зв'язок повернувся: підказку про перепідключення ховаємо
+      else setError((e) => (e === RECONNECTING ? '' : e))
     })
     const off2 = net.onError((m) => setError(m))
     return () => {

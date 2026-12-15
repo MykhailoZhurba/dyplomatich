@@ -1,0 +1,49 @@
+import type { BotLevel } from '../bot'
+import type { GameState, PowerId, ReplayFrame } from '../core'
+import type { ChatMessage } from '../shared/protocol'
+
+const KEY = 'local-save'
+
+/** Автозбереження локальної чи одиночної партії в localStorage */
+export interface LocalSave {
+  v: 1
+  mode: 'local' | 'solo'
+  mapId: string
+  /** Одиночна гра: за кого грає людина і рівень ботів */
+  human?: PowerId
+  botLevel?: BotLevel
+  game: GameState
+  log: string[]
+  chat: ChatMessage[]
+  frames: ReplayFrame[]
+  savedAt: number
+}
+
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
+
+/** Партія, яку можна продовжити: є, читається і ще не завершена */
+export function loadLocalSave(storage: Storage, mapExists: (id: string) => boolean): LocalSave | null {
+  try {
+    const s = JSON.parse(storage.getItem(KEY) ?? 'null') as LocalSave | null
+    if (!s || s.v !== 1 || !mapExists(s.mapId) || !s.game || s.game.winners.length) return null
+    return s
+  } catch {
+    return null
+  }
+}
+
+/** Початок партії не зберігаємо: випадковий вхід у гру не затирає попередню */
+export const worthSaving = (game: GameState): boolean => game.turn > 1 || game.phase !== 'move'
+
+export function writeLocalSave(storage: Storage, save: LocalSave): void {
+  try {
+    storage.setItem(KEY, JSON.stringify(save))
+  } catch {
+    // Сховище переповнене: запис партії найбільший, тож пробуємо без нього
+    try {
+      storage.setItem(KEY, JSON.stringify({ ...save, frames: [] }))
+    } catch {
+      // без збереження гра йде далі
+    }
+  }
+}

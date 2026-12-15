@@ -3,7 +3,7 @@ import {
   answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
   type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
 } from '../bot'
-import type { Build, GameMap, GameState, MoveResult, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
+import type { Build, GameMap, GameState, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
   buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, recordFrame, renameUnit
@@ -27,6 +27,9 @@ const FAIL_WINDOW_MS = 60_000
 const CHAT_LOG_CAP = 500
 const CHAT_BURST = 5
 const CHAT_WINDOW_MS = 5000
+/** Усі інші повідомлення гравця: щонайбільше стільки за MSG_WINDOW_MS, щоб клієнт із помилкою не завалив хоста */
+const MSG_BURST = 30
+const MSG_WINDOW_MS = 5000
 /** Скільки повідомлень бот пише в чат за один розрахунок, щоб не засмічувати розмову */
 const BOT_TALK_CAP = 3
 
@@ -56,6 +59,22 @@ export interface HostOptions {
   rng?: () => number
   /** Годинник хоста (для часу повідомлень і захисту від флуду), у тестах підміняється */
   now?: () => number
+  /** Після кожної зміни стану чи чату: тут сесія робить автозбереження */
+  onChange?: (host: GameHost) => void
+}
+
+/** Збережена партія. Накази поточної фази не зберігаються: гравці здадуть їх знову */
+export interface HostSave {
+  v: 1
+  mapId: string
+  password: string
+  started: boolean
+  state: GameState
+  frames: ReplayFrame[]
+  log: string[]
+  chatLog: ChatMessage[]
+  players: { id: string; name: string; token: string; power: PowerId | null }[]
+  bots: [PowerId, BotLevel][]
 }
 
 const same = (a: string, b: string): boolean => {
@@ -79,6 +98,7 @@ export class GameHost {
   private chatLog: ChatMessage[] = []
   private chatSeq = 0
   private chatTimes = new Map<string, number[]>()
+  private msgTimes = new Map<string, number[]>()
   /** Держави, за які грає бот: накази він здає сам, щойно фаза цього потребує */
   private bots = new Map<PowerId, BotLevel>()
   private botTalk = new Map<PowerId, number>()
@@ -86,12 +106,41 @@ export class GameHost {
   private proposedTurn = new Map<PowerId, number>()
   /** Прохання людей до ботів у поточній фазі ХІД. Обіцяний наказ підставляється лише під час розрахунку */
   private help: { req: HelpRequest; bot: PowerId; reply: HelpReply; order: Order | null }[] = []
-  lastResult: MoveResult | null = null
   /** Запис партії: карта на початку кожної фази. Гравцям іде лише після кінця гри */
   frames: ReplayFrame[] = []
 
   constructor(private opts: HostOptions) {
     this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
+  }
+
+  /** Знімок для автозбереження */
+  snapshot(): HostSave {
+    return {
+      v: 1,
+      mapId: this.opts.mapId ?? 'demo',
+      password: this.opts.password,
+      started: this.started,
+      state: this.state,
+      frames: this.frames,
+      log: this.log,
+      chatLog: this.chatLog,
+      players: [...this.players.values()].map(({ id, name, token, power }) => ({ id, name, token, power })),
+      bots: [...this.bots]
+    }
+  }
+
+  /** Відновлює партію зі збереження. Усі гравці спершу офлайн і повертаються за своїми токенами */
+  static restore(save: HostSave, opts: Omit<HostOptions, 'password' | 'mapId'>): GameHost {
+    const host = new GameHost({ ...opts, password: save.password, mapId: save.mapId })
+    host.started = save.started
+    host.state = save.state
+    host.frames = save.frames
+    host.log = [...save.log, 'Гру відновлено зі збереження']
+    host.chatLog = save.chatLog
+    host.chatSeq = save.chatLog.reduce((m, c) => Math.max(m, c.id), 0)
+    host.players = new Map(save.players.map((p) => [p.id, { ...p, conn: null }]))
+    host.bots = new Map(save.bots)
+    return host
   }
 
   // ---------- мережа ----------
@@ -104,6 +153,7 @@ export class GameHost {
     const player = this.playerOf(conn)
     if (!player) return this.fail(conn, 'not_joined', 'Спершу приєднайтесь до гри')
     if (msg.t === 'chat') return this.chat(player, msg)
+    if (!this.allow(this.msgTimes, player.id, MSG_BURST, MSG_WINDOW_MS)) return this.fail(conn, 'not_allowed', 'Забагато дій, зачекайте кілька секунд')
     try {
       this.dispatch(player, msg)
     } catch (e) {
@@ -163,20 +213,25 @@ export class GameHost {
     if (!conn) return
     if (!p.power) return this.fail(conn, 'not_allowed', 'Писати в чат можна після вибору держави')
     if (msg.to !== CHAT_ALL && (msg.to === p.power || !this.opts.map.powers.includes(msg.to))) return this.fail(conn, 'not_allowed', 'Такого отримувача немає')
+    if (!this.allow(this.chatTimes, p.id, CHAT_BURST, CHAT_WINDOW_MS)) return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
     const now = this.now()
-    const recent = (this.chatTimes.get(p.id) ?? []).filter((t) => now - t < CHAT_WINDOW_MS)
-    if (recent.length >= CHAT_BURST) {
-      this.chatTimes.set(p.id, recent)
-      return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
-    }
-    this.chatTimes.set(p.id, [...recent, now])
     const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: censor(msg.text) }
     this.deliver(m)
+  }
+
+  /** Захист від флуду: не більше `burst` дій гравця за `windowMs` */
+  private allow(times: Map<string, number[]>, id: string, burst: number, windowMs: number): boolean {
+    const now = this.now()
+    const recent = (times.get(id) ?? []).filter((t) => now - t < windowMs)
+    const ok = recent.length < burst
+    times.set(id, ok ? [...recent, now] : recent)
+    return ok
   }
 
   private deliver(m: ChatMessage): void {
     this.chatLog = [...this.chatLog, m].slice(-CHAT_LOG_CAP)
     for (const x of this.players.values()) if (this.canSee(x.power, m)) x.conn?.send({ t: 'chat', messages: [m] })
+    this.opts.onChange?.(this)
   }
 
   private sendHistory(p: Player): void {
@@ -351,7 +406,6 @@ export class GameHost {
         if (s.alliances.some((x) => x.announced && ((x.a === a && x.b === b) || (x.a === b && x.b === a)))) this.note(`Союз ${a} і ${b} розірвано`)
       }
       const { state, result } = applyMovePhase(map, s, orders, betrayals)
-      this.lastResult = result
       this.note(`Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
       this.state = state
     } else if (s.phase === 'retreat') {
@@ -386,6 +440,7 @@ export class GameHost {
       this.frames = recordFrame(this.frames, this.state)
     }
     this.broadcast()
+    this.opts.onChange?.(this)
   }
 
   // ---------- боти ----------
