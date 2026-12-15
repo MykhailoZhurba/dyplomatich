@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createGame } from './game'
-import { recordFrame, stateAt } from './replay'
+import { recordCheckpoint, recordFrame, stateAt } from './replay'
 import { testMap } from './testkit'
 
 describe('запис партії', () => {
@@ -31,5 +31,28 @@ describe('запис партії', () => {
     const st = stateAt({ ...s0, turn: 9, retreats: [{ unit: s0.units[0]!, attackFrom: 'x' }] }, f)
     expect(st.turn).toBe(1)
     expect(st.retreats).toEqual([])
+  })
+})
+
+describe('контрольні точки відкату', () => {
+  const s0 = createGame(testMap)
+  it('тримає ПЕРШИЙ стан фази й не замінює його правкою', () => {
+    const edited = { ...s0, units: s0.units.slice(1) }
+    const list = recordCheckpoint(recordCheckpoint([], s0), edited)
+    expect(list).toHaveLength(1)
+    expect(list[0]).toBe(s0)
+  })
+  it('нова фаза додається, ранішa відкидає пізніші', () => {
+    let list = recordCheckpoint([], s0)
+    list = recordCheckpoint(list, { ...s0, phase: 'paint' })
+    list = recordCheckpoint(list, { ...s0, turn: 2 })
+    expect(list.map((x) => `${x.turn}${x.phase}`)).toEqual(['1move', '1paint', '2move'])
+    list = recordCheckpoint(list, { ...s0, phase: 'retreat' })
+    expect(list.map((x) => `${x.turn}${x.phase}`)).toEqual(['1move', '1retreat'])
+  })
+  it('тримає лише останні cap точок', () => {
+    let list: ReturnType<typeof recordCheckpoint> = []
+    for (let turn = 1; turn <= 5; turn++) list = recordCheckpoint(list, { ...s0, turn }, 3)
+    expect(list.map((x) => x.turn)).toEqual([3, 4, 5])
   })
 })

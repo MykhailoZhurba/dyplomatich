@@ -1,4 +1,4 @@
-import type { Build, Order, PowerId, RetreatChoice } from '../core'
+import type { AdminEdit, Alliance, AllianceProposal, Build, Order, Phase, PowerId, RetreatChoice } from '../core'
 import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 
@@ -20,6 +20,19 @@ export interface SavedGameInfo {
   /** Мс від епохи */
   savedAt: number
   over: boolean
+}
+
+/** Усе, що бачить адмін хоста: накази всіх, повні союзи й точки відкату */
+export interface AdminInfo {
+  orders: [PowerId, Order[]][]
+  betray: [PowerId, PowerId[]][]
+  retreats: [PowerId, RetreatChoice[]][]
+  form: [PowerId, { builds: Build[]; disbands: string[] }][]
+  /** Повні, нефільтровані союзи й пропозиції (власний вигляд хоста ховає чужі таємні) */
+  alliances: Alliance[]
+  proposals: AllianceProposal[]
+  /** Точки відкату без ПОФАРБУВАННЯ, від новішої: початок кожної фази, зокрема поточної */
+  rollback: { turn: number; phase: Phase }[]
 }
 
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
@@ -47,6 +60,12 @@ export interface NetApi {
   chat(to: string, text: string): void
   /** Лише хост: усі приватні розмови (адмін-панель) */
   adminChats(): Promise<ChatMessage[]>
+  /** Лише хост: накази всіх, повні союзи, точки відкату. null, якщо ви не хост */
+  adminInfo(): Promise<AdminInfo | null>
+  /** Лише хост: правка стану (юніти, власники провінцій) */
+  adminEdit(edit: AdminEdit): Promise<Result>
+  /** Лише хост: відкат до початку фази */
+  rollback(turn: number, phase: Phase): Promise<Result>
   leave(): void
   /** Підписка на вигляд гри; null означає, що з'єднання закрито */
   onView(cb: (v: PlayerView | null) => void): () => void

@@ -3,11 +3,12 @@ import {
   answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
   type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
 } from '../bot'
-import type { Build, GameMap, GameState, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
+import type { AdminEdit, Build, GameMap, GameState, Phase, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, recordFrame, renameUnit
+  applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit
 } from '../core'
+import type { AdminInfo } from '../shared/api'
 import { MAPS } from '../shared/maps'
 import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
@@ -72,6 +73,8 @@ export interface HostSave {
   chatLog: ChatMessage[]
   players: { id: string; name: string; token: string; power: PowerId | null }[]
   bots: [PowerId, BotLevel][]
+  /** Точки відкату адміна; у старих збереженнях немає */
+  checkpoints?: GameState[]
 }
 
 const same = (a: string, b: string): boolean => {
@@ -105,6 +108,8 @@ export class GameHost {
   private help: { req: HelpRequest; bot: PowerId; reply: HelpReply; order: Order | null }[] = []
   /** Запис партії: карта на початку кожної фази. Гравцям іде лише після кінця гри */
   frames: ReplayFrame[] = []
+  /** Повні стани на початок кожної фази: звідси адмін відкочує гру */
+  private checkpoints: GameState[] = []
 
   constructor(private opts: HostOptions) {
     this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
@@ -122,7 +127,8 @@ export class GameHost {
       log: this.log,
       chatLog: this.chatLog,
       players: [...this.players.values()].map(({ id, name, token, power }) => ({ id, name, token, power })),
-      bots: [...this.bots]
+      bots: [...this.bots],
+      checkpoints: this.checkpoints
     }
   }
 
@@ -137,6 +143,7 @@ export class GameHost {
     host.chatSeq = save.chatLog.reduce((m, c) => Math.max(m, c.id), 0)
     host.players = new Map(save.players.map((p) => [p.id, { ...p, conn: null }]))
     host.bots = new Map(save.bots)
+    host.checkpoints = save.checkpoints ?? []
     return host
   }
 
@@ -332,9 +339,66 @@ export class GameHost {
     this.afterChange()
   }
 
-  /** Накази всіх, для адмін-панелі хоста. Гравці цього не бачать. */
-  adminOrders(): { orders: [PowerId, Order[]][]; betray: [PowerId, PowerId[]][]; retreats: [PowerId, RetreatChoice[]][]; form: [PowerId, { builds: Build[]; disbands: string[] }][] } {
-    return { orders: [...this.sub.orders], betray: [...this.sub.betray], retreats: [...this.sub.retreats], form: [...this.sub.form] }
+  /** Накази всіх, повні союзи й точки відкату, для адмін-панелі хоста. Гравці цього не бачать. */
+  adminOrders(): AdminInfo {
+    const rollback = this.checkpoints
+      .filter((c) => c.phase !== 'paint')
+      .map((c) => ({ turn: c.turn, phase: c.phase }))
+      .reverse()
+    return {
+      orders: [...this.sub.orders],
+      betray: [...this.sub.betray],
+      retreats: [...this.sub.retreats],
+      form: [...this.sub.form],
+      alliances: this.state.alliances,
+      proposals: this.state.proposals,
+      rollback
+    }
+  }
+
+  /** Правка стану адміном: юніти й власники провінцій. Накази поточної фази скидаються. */
+  adminEdit(edit: AdminEdit): void {
+    if (!this.started) throw new Error('Гру ще не розпочато')
+    if (this.state.winners.length) throw new Error('Гру завершено')
+    const next = applyAdminEdit(this.opts.map, this.state, edit)
+    this.note(this.editLine(edit, this.state))
+    this.state = next
+    if (this.resetSubmissions()) this.note('Накази цієї фази скинуто, здайте їх знову')
+    this.afterChange()
+  }
+
+  private editLine(edit: AdminEdit, prev: GameState): string {
+    switch (edit.t) {
+      case 'move': {
+        const u = prev.units.find((x) => x.id === edit.unit)
+        return `Адмін переставив юніт ${edit.unit} (${u?.owner}): ${u?.at} → ${edit.to}`
+      }
+      case 'add':
+        return `Адмін додав ${edit.type === 'army' ? 'армію' : 'флот'} ${edit.owner} у ${edit.at}`
+      case 'remove':
+        return `Адмін прибрав юніт ${edit.unit}`
+      case 'owner':
+        return `Адмін змінив власника ${edit.province}: ${edit.owner ?? 'нейтральна'}`
+    }
+  }
+
+  /** Відкат до початку фази: повний стан (юніти, власники, союзи) із контрольної точки */
+  rollback(turn: number, phase: Phase): void {
+    const cp = this.checkpoints.find((c) => c.turn === turn && c.phase === phase)
+    if (!cp) throw new Error('Такої точки відкату немає')
+    this.state = cp
+    this.checkpoints = this.checkpoints.filter((c) => phaseRank(c) <= phaseRank(cp))
+    this.resetSubmissions()
+    this.note(`Адмін відкотив гру до початку фази ${phase} ходу ${turn}`)
+    this.afterChange()
+  }
+
+  /** Забуває здані накази й прохання до ботів. Повертає, чи щось було здано */
+  private resetSubmissions(): boolean {
+    const had = this.sub.orders.size + this.sub.betray.size + this.sub.retreats.size + this.sub.form.size > 0
+    this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
+    this.help = []
+    return had
   }
 
   /** Порахувати поточну фазу з тим, що здано, не чекаючи інших */
@@ -346,8 +410,7 @@ export class GameHost {
   /** Підміна стану адміном (правка результату). Накази гравців скидаються. */
   setState(state: GameState): void {
     this.state = state
-    this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
-    this.help = []
+    this.resetSubmissions()
     this.afterChange()
   }
 
@@ -388,6 +451,7 @@ export class GameHost {
     if (s.winners.length) return
     // Фази, що минають самі (ПОФАРБУВАННЯ), теж мають бути в записі
     this.frames = recordFrame(this.frames, s)
+    this.checkpoints = recordCheckpoint(this.checkpoints, s)
     this.botTalk.clear()
     let betrayals: [PowerId, PowerId][] = []
     if (s.phase === 'move') {
@@ -415,8 +479,7 @@ export class GameHost {
       this.note(this.state.winners.length ? `Перемога: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
     }
     this.botsReactToResult(s, betrayals)
-    this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
-    this.help = []
+    this.resetSubmissions()
   }
 
   /** Після будь-якої зміни: якщо всі здали, рахуємо; фази без вводу (ПОФАРБУВАННЯ) проходимо самі */
@@ -433,6 +496,7 @@ export class GameHost {
         this.resolveCurrent()
       }
       this.frames = recordFrame(this.frames, this.state)
+      this.checkpoints = recordCheckpoint(this.checkpoints, this.state)
     }
     this.broadcast()
     this.opts.onChange?.(this)

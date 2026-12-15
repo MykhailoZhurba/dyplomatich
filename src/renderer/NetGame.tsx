@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import type { Build, GameMap, Order, RetreatChoice } from '../core'
+import type { AdminEdit, Build, GameMap, Order, Phase, RetreatChoice } from '../core'
 import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
-import { AdminPanel, ChatPanel, type useChat } from './Chat'
+import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
+import { adminState, othersOrders, pickProvince, pickUnit, toolTargets, type ToolState } from './admin/adminTools'
+import { ChatPanel, type useChat } from './Chat'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import { powerName, provinceName, safe, t, tr, unitName, useLang } from './i18n'
@@ -21,14 +23,19 @@ interface Props {
   mapView: View
   isHost: boolean
   chat: ReturnType<typeof useChat>
+  admin: AdminUi
   onLeave: () => void
 }
 
 /** Партія по мережі: гравець бачить лише свої накази, здає їх хосту й чекає на інших */
-export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
+export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Props) {
   useLang()
   const net = window.net
-  const state = view.state
+  const adminMode = isHost && admin.open
+  const [adminMsg, setAdminMsg] = useState('')
+  const [info, reloadInfo] = useAdminInfo(adminMode, `${view.state.turn}${view.state.phase}${view.log.length}`)
+  // Власний вигляд хоста ховає чужі таємні союзи, адмін бачить усі
+  const state = adminMode && info ? adminState(view.state, info) : view.state
   const power = view.yourPower
   const [drafts, setDrafts] = useState<Record<string, Order>>(() => Object.fromEntries(view.myOrders.map((o) => [o.unit, o])))
   const [selected, setSelected] = useState<string | null>(null)
@@ -63,12 +70,42 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
   const showTargets = state.phase === 'move' && !over && !!selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
   const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, state.units, drafts) : []
 
+  // Адмін-інструмент діє лише на вкладці «Правка»
+  const ts: ToolState = admin.tab === 'edit' ? admin.ts : { ...admin.ts, tool: 'view' }
+  const toolActive = adminMode && ts.tool !== 'view'
+  const runEdit = (edit: AdminEdit) => {
+    void net?.adminEdit(edit).then((r) => {
+      setAdminMsg(r.ok ? '' : r.error)
+      if (r.ok) admin.setTs({ ...admin.ts, unit: undefined, coast: undefined })
+      reloadInfo()
+    })
+  }
+  const runRollback = (turn: number, phase: Phase) => {
+    void net?.rollback(turn, phase).then((r) => {
+      setAdminMsg(r.ok ? '' : r.error)
+      reloadInfo()
+    })
+  }
+  const adminPickProvince = (id: string) => {
+    const r = pickProvince(map, state, ts, id)
+    if (!r) return
+    if ('edit' in r) runEdit(r.edit)
+    else admin.setTs({ ...admin.ts, coast: { province: id, nodes: r.coast } })
+  }
+  const adminTargets = toolActive ? toolTargets(map, state, ts) : []
+
   // Режим вибору підтримуваного: сапмув обрано, але юніта ще не названо. Доступні свої й союзні юніти
   const draftOfSelected = selectedUnit ? drafts[selectedUnit.id] : undefined
   const pickable = state.phase === 'move' && selectedUnit && draftOfSelected?.type === 'supportMove' && !draftOfSelected.target
     ? supportableUnits(state.units, selectedUnit, (a, b) => areFriends(state, a, b)).map((u) => u.id)
     : []
   const selectUnit = (id: string) => {
+    if (toolActive) {
+      const r = pickUnit(state, ts, id)
+      if (r && 'edit' in r) runEdit(r.edit)
+      else if (r) admin.setTs({ ...admin.ts, unit: r.select, coast: undefined })
+      return
+    }
     if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
     else setSelected(mine.some((u) => u.id === id) ? id : null)
   }
@@ -100,9 +137,11 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={mapView} state={state} orders={state.phase === 'move' ? orders : []} selected={selected}
-          onSelectUnit={selectUnit} targets={targets} pickableUnits={pickable}
-          onPickTarget={(to) => selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })} />
+        <MapView map={map} view={mapView} state={state} selected={toolActive ? (ts.unit ?? null) : selected}
+          orders={state.phase === 'move' ? (adminMode && info ? [...orders, ...othersOrders(info, state.units, power)] : orders) : []}
+          onSelectUnit={selectUnit} targets={toolActive ? adminTargets : targets} pickableUnits={toolActive ? [] : pickable}
+          onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
+          onPickProvince={toolActive ? adminPickProvince : undefined} />
         <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
       </div>
       <aside className="sidebar">
@@ -118,9 +157,12 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           <div className="row">
             {over && view.replay && <button className="primary" onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
+            {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
             <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} />
           </div>
         </section>
+
+        {adminMode && <AdminPanel map={map} mapView={mapView} view={view} state={state} info={info} ui={admin} message={adminMsg} onEdit={runEdit} onRollback={runRollback} />}
 
         <section className="card">
           <h3>{t('game.powers')}</h3>
@@ -141,7 +183,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           </div>
         </section>
 
-        {power && !over && state.phase === 'move' && (
+        {!adminMode && power && !over && state.phase === 'move' && (
           <section className="card">
             <h3>{t('game.orders')}</h3>
             {selectedUnit
@@ -159,7 +201,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             {done && <p className="hint" role="status">{t('game.submitted')}</p>}
           </section>
         )}
-        {power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
+        {!adminMode && power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
           <section className="card">
             <h3>{t('game.retreat')}</h3>
             {myRetreats.map((r) => (
@@ -174,7 +216,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
             <button className="primary" onClick={submitRetreats}>{done ? t('game.update') : t('game.submitRetreat')}</button>
           </section>
         )}
-        {power && !over && state.phase === 'form' && st && (
+        {!adminMode && power && !over && state.phase === 'form' && st && (
           <section className="card">
             <h3>{t('game.form')}</h3>
             <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
@@ -201,7 +243,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
           </section>
         )}
 
-        {power && (
+        {!adminMode && power && (
           <section className="card">
             <h3>{t('ally.title')}</h3>
             <div className="row">
@@ -241,7 +283,6 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
         )}
 
         {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
-        {isHost && <AdminPanel looks={mapView.powers} />}
 
         <section className="card">
           <h3>{t('game.log')}</h3>

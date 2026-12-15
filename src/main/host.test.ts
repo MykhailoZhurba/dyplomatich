@@ -553,3 +553,139 @@ describe('запис партії', () => {
     expect(p.view.replay?.at(-1)?.winners).toEqual(['P'])
   })
 })
+
+describe('адмін-панель', () => {
+  const move = (unit: string, to: string) => ({ type: 'move', unit, to })
+  const started = () => {
+    const ctx = setup()
+    ctx.host.start()
+    return ctx
+  }
+  const at = (host: GameHost, id: string) => host.state.units.find((u) => u.id === id)?.at
+
+  it('правку бачать усі, у журналі є рядок без наказів', () => {
+    const { host, p, q } = started()
+    host.adminEdit({ t: 'move', unit: 'u1', to: 'p3' })
+    expect(q.view.state.units.find((u) => u.id === 'u1')?.at).toBe('p3')
+    expect(p.view.log.some((l) => l === 'Адмін переставив юніт u1 (P): p1 → p3')).toBe(true)
+    host.adminEdit({ t: 'add', owner: 'Q', type: 'fleet', at: 'x/nc' })
+    host.adminEdit({ t: 'owner', province: 'p0', owner: null })
+    host.adminEdit({ t: 'remove', unit: 'u2' })
+    expect(host.state.units.some((u) => u.id === 'u2')).toBe(false)
+    expect(q.view.log).toEqual(expect.arrayContaining(['Адмін додав флот Q у x/nc', 'Адмін змінив власника p0: нейтральна', 'Адмін прибрав юніт u2']))
+  })
+
+  it('правка скидає здані накази, рядок про скидання лише якщо щось було здано', () => {
+    const { host, p, q } = started()
+    host.adminEdit({ t: 'owner', province: 'p0', owner: 'P' })
+    expect(host.adminOrders().orders).toEqual([])
+    expect(q.view.log.some((l) => l.includes('Накази цієї фази скинуто'))).toBe(false)
+    host.handle(p, { t: 'orders', orders: [move('u1', 'p0')] })
+    expect(p.view.myOrders).toHaveLength(1)
+    host.adminEdit({ t: 'owner', province: 'p0', owner: 'Q' })
+    expect(p.view.myOrders).toEqual([])
+    expect(p.view.submitted).toEqual([])
+    expect(q.view.log.some((l) => l.includes('Накази цієї фази скинуто'))).toBe(true)
+  })
+
+  it('невалідна правка кидає помилку й не змінює стан', () => {
+    const { host } = started()
+    const before = host.state
+    expect(() => host.adminEdit({ t: 'move', unit: 'u1', to: 'sA' })).toThrow('Туди не можна поставити цей юніт')
+    expect(host.state).toBe(before)
+  })
+
+  it('до старту й після перемоги правка заборонена', () => {
+    const { host } = setup()
+    expect(() => host.adminEdit({ t: 'remove', unit: 'u1' })).toThrow('Гру ще не розпочато')
+    host.start()
+    host.setState({ ...host.state, winners: ['P'] })
+    expect(() => host.adminEdit({ t: 'remove', unit: 'u1' })).toThrow('Гру завершено')
+  })
+
+  it('чужий вигляд не має наказів, а адмін бачить усі таємні союзи', () => {
+    const { host, p, q } = setup()
+    const r = join(host, 'Рік', 'R')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'R' })
+    host.handle(r, { t: 'ally', action: 'accept', other: 'P' })
+    host.handle(p, { t: 'orders', orders: [move('u1', 'p0')] })
+    expect(q.view.state.alliances).toEqual([])
+    expect(JSON.stringify(q.view)).not.toContain('"type":"move"')
+    const info = host.adminOrders()
+    expect(info.alliances).toEqual([{ a: 'P', b: 'R', announced: false }])
+    expect(info.orders[0]?.[0]).toBe('P')
+  })
+
+  it('відкат до попереднього ХОДУ повертає юніти, обрізає запис і точки', () => {
+    const { host, p, q } = started()
+    host.handle(p, { t: 'orders', orders: [move('u1', 'p0')] })
+    host.handle(q, { t: 'orders', orders: [] })
+    expect(host.state.turn).toBe(2)
+    expect(host.adminOrders().rollback).toEqual([{ turn: 2, phase: 'move' }, { turn: 1, phase: 'move' }])
+    host.rollback(1, 'move')
+    expect(at(host, 'u1')).toBe('p1')
+    expect(host.state.turn).toBe(1)
+    expect(host.frames.map((f) => `${f.turn}${f.phase}`)).toEqual(['1move'])
+    expect(host.adminOrders().rollback).toEqual([{ turn: 1, phase: 'move' }])
+    expect(q.view.state.turn).toBe(1)
+    expect(q.view.log.some((l) => l === 'Адмін відкотив гру до початку фази move ходу 1')).toBe(true)
+  })
+
+  it('відкат до початку поточної фази скасовує правки', () => {
+    const { host } = started()
+    host.adminEdit({ t: 'remove', unit: 'u1' })
+    host.rollback(1, 'move')
+    expect(at(host, 'u1')).toBe('p1')
+  })
+
+  it('відкат у ВІДСТУП повертає вибитих', () => {
+    const { host } = started()
+    const u1 = host.state.units.find((u) => u.id === 'u1')!
+    host.setState({ ...host.state, phase: 'retreat', units: host.state.units.filter((u) => u.id !== 'u1'), retreats: [{ unit: u1, attackFrom: 'p0' }] })
+    host.adminEdit({ t: 'owner', province: 'p0', owner: 'Q' })
+    host.rollback(1, 'retreat')
+    expect(host.state.retreats.map((r) => r.unit.id)).toEqual(['u1'])
+    expect(host.state.owners['p0']).toBeNull()
+  })
+
+  it('список відкату без ПОФАРБУВАННЯ й з поточною фазою', () => {
+    const { host, p, q } = started()
+    expect(host.adminOrders().rollback).toEqual([{ turn: 1, phase: 'move' }])
+    host.handle(p, { t: 'orders', orders: [] })
+    host.handle(q, { t: 'orders', orders: [] })
+    expect(host.adminOrders().rollback.some((r) => r.phase === 'paint')).toBe(false)
+    expect(host.adminOrders().rollback[0]).toEqual({ turn: host.state.turn, phase: host.state.phase })
+  })
+
+  it('відкат після перемоги прибирає переможців; невідома точка відхиляється', () => {
+    const { host } = started()
+    host.setState({ ...host.state, winners: ['P'] })
+    host.rollback(1, 'move')
+    expect(host.state.winners).toEqual([])
+    expect(() => host.rollback(9, 'move')).toThrow('Такої точки відкату немає')
+  })
+
+  it('боти здають накази знову після правки', () => {
+    const { host } = setup()
+    host.setBot('R', 'easy')
+    host.start()
+    expect(host.adminOrders().orders.map(([pw]) => pw)).toContain('R')
+    host.adminEdit({ t: 'owner', province: 'p0', owner: 'P' })
+    expect(host.adminOrders().orders.map(([pw]) => pw)).toContain('R')
+    expect(host.state.turn).toBe(1)
+  })
+
+  it('знімок і відновлення зберігають точки, старе збереження без них відновлюється', () => {
+    const { host, p, q } = started()
+    host.handle(p, { t: 'orders', orders: [] })
+    host.handle(q, { t: 'orders', orders: [] })
+    const save = JSON.parse(JSON.stringify(host.snapshot()))
+    const back = GameHost.restore(save, { map: testMap })
+    expect(back.adminOrders().rollback).toEqual(host.adminOrders().rollback)
+    back.rollback(1, 'move')
+    expect(back.state.turn).toBe(1)
+    delete save.checkpoints
+    expect(GameHost.restore(save, { map: testMap }).adminOrders().rollback).toEqual([])
+  })
+})

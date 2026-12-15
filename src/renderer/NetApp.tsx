@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HostInfo } from '../shared/api'
 import type { PlayerView } from '../shared/protocol'
+import { useAdminUi } from './admin/AdminPanel'
 import { useChat } from './Chat'
 import { Lobby } from './Lobby'
 import { NetGame } from './NetGame'
@@ -19,6 +20,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const [view, setView] = useState<PlayerView | null>(null)
   const [error, setError] = useState('')
   const chat = useChat(view?.yourPower ?? null)
+  const admin = useAdminUi()
 
   useEffect(() => {
     const net = window.net
@@ -42,6 +44,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     setView(null)
     setInfo(null)
     chat.reset()
+    admin.setOpen(false)
     onExit()
   }
 
@@ -59,7 +62,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     <>
       {error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <span aria-hidden="true">✕</span></button>}
       {view.started
-        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} onLeave={leave} />
+        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} admin={admin} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}
     </>
   )

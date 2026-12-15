@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CHAT_TEXT, MAX_MESSAGE_BYTES, MAX_ORDERS, parseClientMsg, parseClientText } from './protocol'
+import { MAX_CHAT_TEXT, MAX_MESSAGE_BYTES, MAX_ORDERS, parseAdminEdit, parseClientMsg, parseClientText } from './protocol'
 
 describe('розбір повідомлень клієнта', () => {
   it('приймає кожен тип наказу й відкидає зайві поля', () => {
@@ -83,5 +83,20 @@ describe('розбір повідомлень клієнта', () => {
     expect(parseClientText('{"t":"claim","power":"P"}')).toEqual({ t: 'claim', power: 'P' })
     expect(parseClientText('{не json')).toBeNull()
     expect(parseClientText(' '.repeat(MAX_MESSAGE_BYTES + 1))).toBeNull()
+  })
+})
+
+describe('розбір правки адміна', () => {
+  it('приймає чотири види правок', () => {
+    expect(parseAdminEdit({ t: 'move', unit: 'u1', to: 'p2' })).toEqual({ t: 'move', unit: 'u1', to: 'p2' })
+    expect(parseAdminEdit({ t: 'add', owner: 'P', type: 'fleet', at: 'x/nc' })).toEqual({ t: 'add', owner: 'P', type: 'fleet', at: 'x/nc' })
+    expect(parseAdminEdit({ t: 'remove', unit: 'u1' })).toEqual({ t: 'remove', unit: 'u1' })
+    expect(parseAdminEdit({ t: 'owner', province: 'p1', owner: null })).toEqual({ t: 'owner', province: 'p1', owner: null })
+    expect(parseAdminEdit({ t: 'owner', province: 'p1', owner: 'Q' })).toEqual({ t: 'owner', province: 'p1', owner: 'Q' })
+  })
+  it('відкидає сміття', () => {
+    for (const x of [null, 5, [], {}, { t: 'nuke' }, { t: 'move', unit: 'u1' }, { t: 'move', unit: 'u'.repeat(65), to: 'p' },
+      { t: 'add', owner: 'P', type: 'tank', at: 'p1' }, { t: 'owner', province: 'p1', owner: 5 }, { t: 'owner', province: 'p1' }, { t: 'remove', unit: '' }])
+      expect(parseAdminEdit(x)).toBeNull()
   })
 })

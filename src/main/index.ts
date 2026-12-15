@@ -4,7 +4,7 @@ import { NetSession } from './session'
 import { fileStore } from './saveStore'
 import { registerMapFiles } from './mapFiles'
 import { isMapId } from '../shared/maps'
-import { isRelayUrl, parseClientMsg } from '../shared/protocol'
+import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
 
 let session: NetSession | null = null
 
@@ -80,6 +80,16 @@ function registerIpc(win: BrowserWindow): void {
     if (m?.t === 'chat') s.chat(m.to, m.text)
   })
   ipcMain.handle('net:adminChats', () => s.adminChats())
+  ipcMain.handle('net:adminInfo', () => s.adminInfo())
+  ipcMain.handle('net:adminEdit', (_e, raw: unknown) => {
+    const edit = parseAdminEdit(raw)
+    return edit ? s.adminEdit(edit) : { ok: false, error: 'Некоректна правка' }
+  })
+  ipcMain.handle('net:rollback', (_e, turn: unknown, phase: unknown) => {
+    const okTurn = typeof turn === 'number' && Number.isInteger(turn) && turn >= 1 && turn <= 100000
+    if (!okTurn || (phase !== 'move' && phase !== 'retreat' && phase !== 'paint' && phase !== 'form')) return { ok: false, error: 'Некоректна точка відкату' }
+    return s.rollback(turn, phase)
+  })
   ipcMain.on('net:leave', () => void s.leave())
 }
 

@@ -27,6 +27,8 @@ interface Props {
   onPickTarget?: (node: string) => void
   /** Юніти, яких можна обрати для сапмува: підсвічуються на карті */
   pickableUnits?: string[]
+  /** Адмін: будь-яка провінція (і море) клікається, навіть без підсвітки */
+  onPickProvince?: (id: string) => void
   /** Початкова ділянка карти (напр. приклади в інструкції). Типово вся карта */
   initialBox?: Box
 }
@@ -61,7 +63,7 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], initialBox }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, initialBox }: Props) {
   useLang()
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
@@ -253,6 +255,16 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
       })}
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
+
+      {/* Адмін: клік по будь-якій провінції */}
+      {onPickProvince && provinces.map((p) => {
+        const g = view.geometry[p.id]
+        return g ? (
+          <path key={p.id} className="pick" d={g.path} fill="transparent" pointerEvents="fill" role="button" tabIndex={0}
+            aria-label={t('map.pickProvince', { name: provinceName(p) })} style={{ cursor: 'pointer' }}
+            onClick={() => onPickProvince(p.id)} onKeyDown={onActivate(() => onPickProvince(p.id))} />
+        ) : null
+      })}
 
       {/* Куди можна піти: клік ставить наказ */}
       {[...new Map(targets.map((n) => [provOf(n), n])).values()].map((n) => {
