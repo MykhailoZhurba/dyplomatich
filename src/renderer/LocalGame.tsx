@@ -187,6 +187,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props
           unread={chatUnread} note={t('chat.botsOnly')} />}
       </div>
       <aside className="sidebar">
+        <div className="sidebar-scroll">
         <section className="card">
           <div className="phase">
             <span className="turn">{t('phase.turn', { turn: game.turn })}</span>
@@ -196,12 +197,12 @@ export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
-          <GameMenu onLeave={onExit} />
+          <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit} />
           {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
 
         <section className="card">
-          <h3>{t('game.powers')}</h3>
+          <h2>{t('game.powers')}</h2>
           <div className="scores">
             {powers.map((p) => {
               const n = scOf(p)
@@ -221,7 +222,7 @@ export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props
 
         {!over && game.phase === 'move' && (
           <section className="card">
-            <h3>{t('game.orders')}</h3>
+            <h2>{t('game.orders')}</h2>
             {selectedUnit
               ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts}
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
@@ -232,12 +233,11 @@ export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props
                 bots={powers.filter((p) => p !== human)} asked={help.find((h) => h.req.unit === selectedUnit.id)?.status}
                 onAsk={(bot, to) => askHelp(bot, selectedUnit.id, to)} />
             )}
-            <button className="primary" onClick={resolveMove}>{t('game.resolve')}</button>
           </section>
         )}
         {!over && game.phase === 'retreat' && (
           <section className="card">
-            <h3>{t('game.retreat')}</h3>
+            <h2>{t('game.retreat')}</h2>
             {game.retreats.filter((r) => !solo || r.unit.owner === human).map((r) => (
               <label key={r.unit.id}>
                 {unitName(r.unit)} ({pname(r.unit.owner)}) {t('game.retreats')}{' '}
@@ -247,19 +247,17 @@ export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props
                 </select>
               </label>
             ))}
-            <button className="primary" onClick={resolveRetreat}>{t('game.doRetreat')}</button>
           </section>
         )}
         {!over && game.phase === 'paint' && (
           <section className="card">
-            <h3>{t('game.paint')}</h3>
+            <h2>{t('game.paint')}</h2>
             <p>{t('game.paintHint')}</p>
-            <button className="primary" onClick={resolvePaint}>{t('game.doPaint')}</button>
           </section>
         )}
         {!over && game.phase === 'form' && (
           <section className="card">
-            <h3>{t('game.form')}</h3>
+            <h2>{t('game.form')}</h2>
             {myPowers.map((p) => {
               const st = formStatus(game, p)
               const slots = st.room > 0 ? buildSlots(map, game, p) : []
@@ -288,7 +286,6 @@ export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props
                 </fieldset>
               )
             })}
-            <button className="primary" onClick={resolveForm}>{t('game.doForm')}</button>
           </section>
         )}
 
@@ -328,9 +325,18 @@ export function LocalGame({ map, view, human, botLevel = 'easy', onExit }: Props
         </section>
 
         <section className="card">
-          <h3>{t('game.log')}</h3>
+          <h2>{t('game.log')}</h2>
           {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">{t('game.logEmpty')}</p>}
         </section>
+        </div>
+        {!over && (
+          <div className="sidebar-action">
+            {game.phase === 'move' && <button className="primary" onClick={resolveMove}>{t('game.resolve')}</button>}
+            {game.phase === 'retreat' && <button className="primary" onClick={resolveRetreat}>{t('game.doRetreat')}</button>}
+            {game.phase === 'paint' && <button className="primary" onClick={resolvePaint}>{t('game.doPaint')}</button>}
+            {game.phase === 'form' && <button className="primary" onClick={resolveForm}>{t('game.doForm')}</button>}
+          </div>
+        )}
       </aside>
       {replayOpen && <Replay map={map} view={view} base={game} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>

@@ -6,13 +6,14 @@ interface Props {
   /** Поточний нікнейм; без нього пункт зміни нікнейма не показується (локальна гра) */
   nickname?: string
   onRename?: (name: string) => void
+  leaveConfirm?: string
   onLeave: () => void
 }
 
 type View = 'menu' | 'guide' | 'name'
 
 /** Меню партії: інструкція, зміна нікнейма (в мережі), вихід */
-export function GameMenu({ nickname, onRename, onLeave }: Props) {
+export function GameMenu({ nickname, onRename, leaveConfirm, onLeave }: Props) {
   useLang()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('menu')
@@ -25,7 +26,7 @@ export function GameMenu({ nickname, onRename, onLeave }: Props) {
     onRename?.(name)
     close()
   }
-  const leave = () => { if (window.confirm(t('gameMenu.leaveConfirm'))) { close(); onLeave() } }
+  const leave = () => { if (window.confirm(leaveConfirm ?? t('gameMenu.leaveConfirm'))) { close(); onLeave() } }
   return (
     <>
       <button className="small" onClick={() => setOpen(true)}>{t('app.menu')}</button>

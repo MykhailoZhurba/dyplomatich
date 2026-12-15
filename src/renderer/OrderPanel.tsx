@@ -73,7 +73,11 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
         {kinds.map((k) => (
           <button key={k} type="button" aria-pressed={type === k} className={type === k ? 'active' : undefined}
             title={t(`order.hint.${k}`)} onClick={() => type !== k && set(k)}>
-            <span className="swatch" style={{ background: ORDER_COLORS[k] }} aria-hidden="true" />{t(`order.type.${k}`)}
+            <span className="swatch" style={{ background: ORDER_COLORS[k] }} aria-hidden="true" />
+            <span className="order-kind-copy">
+              <span>{t(`order.type.${k}`)}</span>
+              <small>{t(`order.summary.${k}`)}</small>
+            </span>
           </button>
         ))}
       </div>

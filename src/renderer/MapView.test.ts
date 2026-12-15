@@ -1,0 +1,22 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { createGame } from '../core'
+import { MAPS } from './mapData'
+import { MapView } from './MapView'
+
+const { map, view } = MAPS.europe!
+const labelCount = (markup: string) => (markup.match(/<text\b/g) ?? []).length
+
+describe('MapView province labels', () => {
+  it('hides sea labels at overview and restores them when zoomed', () => {
+    const state = createGame(map)
+    const overview = renderToStaticMarkup(createElement(MapView, { map, view, state }))
+    const zoomed = renderToStaticMarkup(createElement(MapView, { map, view, state, initialBox: { x: 0, y: 0, w: view.width / 2, h: view.height / 2 } }))
+    const withGeometry = Object.values(map.provinces).filter((p) => view.geometry[p.id])
+    const withoutSeaLabels = withGeometry.filter((p) => p.type !== 'water')
+
+    expect(labelCount(overview)).toBe(withoutSeaLabels.length)
+    expect(labelCount(zoomed)).toBe(withGeometry.length)
+  })
+})

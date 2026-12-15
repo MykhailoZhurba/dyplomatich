@@ -84,9 +84,12 @@ body {
 .map-legend li { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Бічна панель */
-.sidebar { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
-.sidebar::-webkit-scrollbar { width: 10px; }
-.sidebar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 5px; }
+.sidebar { min-height: 0; overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.sidebar-scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.sidebar-scroll::-webkit-scrollbar { width: 10px; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 5px; }
+.sidebar-action { padding-top: 8px; }
+.sidebar-action button.primary { margin-top: 0; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .card h2, .card h3 { margin: 0 0 10px; font: 400 20px var(--serif); letter-spacing: 0.04em; color: var(--gold-2); }
@@ -145,10 +148,13 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .unit-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .unit-title strong { display: block; font-size: 16px; color: var(--gold-2); }
 .unit-title small { color: var(--muted); font-size: 13px; }
-.order-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.order-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
 .order-kinds button { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; text-align: left; }
 .order-kinds button.active { background: rgba(214, 178, 94, 0.16); border-color: var(--gold); color: var(--gold-2); box-shadow: inset 0 0 0 1px var(--gold); }
 .order-kinds .swatch { width: 12px; height: 12px; border-radius: 3px; margin: 0; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.order-kind-copy { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.order-kind-copy small { color: var(--muted); font-size: 13px; line-height: 1.2; }
+.order-kinds button.active .order-kind-copy small { color: var(--gold-2); }
 .order-hint { margin: 0 !important; font-size: 13px; }
 .order-panel label { margin: 0; }
 .order-panel select { max-width: 100%; }
@@ -200,7 +206,8 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 /* Вузьке вікно: карта зверху, панель під нею */
 @media (max-width: 1100px) {
   .game { grid-template-columns: 1fr; grid-template-rows: minmax(420px, 65vh) auto; overflow-y: auto; }
-  .sidebar { overflow: visible; padding-right: 0; }
+  .sidebar { display: flex; flex-direction: column; overflow: visible; }
+  .sidebar-scroll { overflow: visible; padding-right: 0; }
 }
 
 /* Системне «зменшити рух»: без пульсації й переходів */

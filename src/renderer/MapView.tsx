@@ -269,6 +269,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         const g = view.geometry[p.id]
         if (!g) return null
         const sea = p.type === 'water'
+        if (sea && !zoomed) return null
         const owned = !!ownerColor(p.id)
         const lab = fitLabel(p, g.fs ?? 15, g.tl)
         return (
