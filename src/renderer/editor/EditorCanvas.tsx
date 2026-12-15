@@ -2,10 +2,11 @@ import { useRef, useState } from 'react'
 import { fitLabel, t, useLang } from '../i18n'
 import { STAR } from '../MapView'
 import { DRAG_THRESHOLD, panBox, zoomAt, type Box } from '../mapZoom'
+import { coastNeighbors } from './coastEdit'
 import { moveVertex, neighborsOf, setGeometry, type EditorDoc } from './mapEdit'
 import { parsePath, type Pt } from './path'
 
-export type EditorMode = 'props' | 'labels' | 'neighbors' | 'borders'
+export type EditorMode = 'props' | 'labels' | 'neighbors' | 'borders' | 'powers'
 export type PointKey = 'label' | 'unit' | 'sc'
 export interface VertexPick { ring: number; i: number }
 
@@ -19,6 +20,8 @@ interface Props {
   selected: string | null
   /** Вершини, обрані для розрізання (режим «Розрізати») */
   cutPicks: VertexPick[] | null
+  /** Активний берег вибраної провінції: підсвічуються лише його флотські сусіди */
+  activeCoast?: string | null
   onClickProvince: (id: string, shift: boolean) => void
   onPickVertex: (pick: VertexPick) => void
   /** Проміжна зміна під час перетягування і її завершення (один крок скасування) */
@@ -29,7 +32,7 @@ interface Props {
 interface Gesture { id: number; base: EditorDoc; apply: (base: EditorDoc, at: Pt) => EditorDoc }
 
 /** Полотно редактора: карта, підписи, оверлеї режимів, ручки перетягування, зум і зсув колесом/мишею */
-export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, onPickVertex, onLive, onSettle }: Props) {
+export function EditorCanvas({ doc, mode, selected, cutPicks, activeCoast, onClickProvince, onPickVertex, onLive, onSettle }: Props) {
   useLang()
   const view = doc.view
   const full: Box = { x: 0, y: 0, w: view.width, h: view.height }
@@ -96,7 +99,9 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, o
   const sel = selected ? doc.map.provinces.find((p) => p.id === selected) : undefined
   const selGeo = selected ? view.geometry[selected] : undefined
   const armyN = selected && mode === 'neighbors' ? neighborsOf(doc, 'army', selected).whole : []
-  const fleetN = selected && mode === 'neighbors' ? neighborsOf(doc, 'fleet', selected).whole : []
+  const fleetN = !selected || mode !== 'neighbors' ? []
+    : activeCoast ? coastNeighbors(doc, selected, activeCoast).map((n) => n.split('/')[0]!)
+    : neighborsOf(doc, 'fleet', selected).whole
   const ownerColor = (id: string) => view.powers[doc.map.provinces.find((p) => p.id === id)?.initialOwner ?? '']?.color
   const r = 3.5 * unitsPerPx
   // Спершу море, потім суходіл: клік потрапляє у верхню провінцію
@@ -134,7 +139,7 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, onClickProvince, o
           const g = view.geometry[p.id]
           if (!g) return null
           const water = p.type === 'water'
-          const start = doc.map.startUnits.find((u) => u.at === p.id)
+          const start = doc.map.startUnits.find((u) => u.at.split('/')[0] === p.id)
           const lab = fitLabel(p, g.fs ?? 15, g.tl)
           return (
             <g key={p.id} pointerEvents="none">

@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { BordersPanel } from './BordersPanel'
+import { coastsShown, EMPTY_COAST_UI, type CoastUi } from './CoastPanel'
 import { bundledDoc, bundledMapTitles } from './bundledMaps'
 import { formatBundle, formatMapJson, formatViewJson } from './docIO'
 import { provinceName, t, tr, useLang } from '../i18n'
 import { downloadText, openBundle, saveBundle } from './editorFiles'
 import { EditorCanvas, type EditorMode, type VertexPick } from './EditorCanvas'
 import { historyReducer, initHistory, type History, type HistoryAction } from './history'
+import { listCoasts, toggleCoastEdge } from './coastEdit'
 import { mergeProvinces, toggleEdge, validateDoc, type EditorDoc } from './mapEdit'
 import { addErrorText, addMap, hasMapLibrary } from '../mapRegistry'
 import { NeighborsPanel } from './NeighborsPanel'
+import { PowersPanel } from './PowersPanel'
 import { LabelsPanel, PropertiesPanel } from './PropertiesPanel'
 import { ValidationPanel } from './ValidationPanel'
 
-const MODES: EditorMode[] = ['props', 'labels', 'neighbors', 'borders']
+const MODES: EditorMode[] = ['props', 'labels', 'neighbors', 'borders', 'powers']
 const START_MAP = 'europe'
 const reducer = (h: History<EditorDoc>, a: HistoryAction<EditorDoc>) => historyReducer(h, a)
 
@@ -26,6 +29,7 @@ export function MapEditor() {
   const [cutPicks, setCutPicks] = useState<VertexPick[] | null>(null)
   const [merging, setMerging] = useState(false)
   const [mergeError, setMergeError] = useState('')
+  const [coastUi, setCoastUi] = useState<CoastUi>(EMPTY_COAST_UI)
   const [message, setMessage] = useState('')
   const [canvasKey, setCanvasKey] = useState(0)
   const [libTitle, setLibTitle] = useState<string | null>(null) // назва, яку вводять для «Моїх карт»; null: поле закрите
@@ -57,6 +61,7 @@ export function MapEditor() {
     setSelected(null)
     setCutPicks(null)
     setMerging(false)
+    setCoastUi(EMPTY_COAST_UI)
     setCanvasKey((k) => k + 1)
   }
   const confirmDiscard = () => !dirty || window.confirm(t('ed.discard'))
@@ -97,6 +102,7 @@ export function MapEditor() {
 
   const chooseMode = (m: EditorMode) => {
     setMode(m)
+    setCoastUi((u) => ({ ...u, active: null, target: null }))
     setCutPicks(null)
     setMerging(false)
   }
@@ -106,13 +112,26 @@ export function MapEditor() {
       const kinds = [selected, id].map((x) => doc.map.provinces.find((p) => p.id === x)?.type)
       if (!shift && kinds.includes('water')) return setMessage(t('ed.armyNoSea'))
       if (shift && kinds.includes('land')) return setMessage(t('ed.fleetNoLand'))
-      return set(toggleEdge(doc, shift ? 'fleet' : 'army', selected, id))
+      if (!shift) return set(toggleEdge(doc, 'army', selected, id))
+      if (coastsShown(doc, coastUi, selected).length > 0 && !coastUi.active) return setMessage(t('ed.coastNeedActive'))
+      if (listCoasts(doc, id).length > 0) return setCoastUi({ ...coastUi, target: id }) // берег цілі обирають кнопками в панелі
+      return fleetEdge(id)
     }
     if (mode === 'borders' && merging && selected && id !== selected) return mergeInto(selected, id)
     setSelected(id)
+    setCoastUi((u) => ({ ...u, active: null, target: null }))
     setCutPicks(null)
     setMerging(false)
     setMergeError('')
+  }
+  /** Флотське ребро від вибраної провінції (чи її активного берега) до вузла `node` */
+  const fleetEdge = (node: string) => {
+    if (!selected) return
+    setCoastUi((u) => ({ ...u, target: null }))
+    if (!coastUi.active) return set(toggleEdge(doc, 'fleet', selected, node))
+    const r = toggleCoastEdge(doc, selected, coastUi.active, node)
+    if (!r.ok) return setMessage(r.error)
+    set(r.doc)
   }
   const mergeInto = (keepId: string, removeId: string) => {
     const name = (x: string) => { const f = doc.map.provinces.find((p) => p.id === x); return f ? provinceName(f) : x }
@@ -160,21 +179,24 @@ export function MapEditor() {
       </div>
       <div className="game">
         <div className="board">
-          <EditorCanvas key={canvasKey} doc={doc} mode={mode} selected={selected} cutPicks={mode === 'borders' ? cutPicks : null}
+          <EditorCanvas key={canvasKey} doc={doc} mode={mode} selected={selected} cutPicks={mode === 'borders' ? cutPicks : null} activeCoast={coastUi.active}
             onClickProvince={onClickProvince} onPickVertex={onPickVertex} onLive={live} onSettle={settle} />
         </div>
         <aside className="sidebar">
-          {!selected && <section className="card"><p>{t('ed.selectHint')}</p></section>}
+          <div className="sidebar-scroll">
+          {mode === 'powers' && <PowersPanel doc={doc} onLive={live} onSet={set} onSettle={settle} />}
+          {!selected && mode !== 'powers' && <section className="card"><p>{t('ed.selectHint')}</p></section>}
           {selected && mode === 'props' && <PropertiesPanel doc={doc} id={selected} onLive={live} onSet={set} onSettle={settle} />}
           {selected && mode === 'labels' && <LabelsPanel doc={doc} id={selected} onLive={live} onSettle={settle} />}
-          {selected && mode === 'neighbors' && <NeighborsPanel doc={doc} id={selected} />}
+          {selected && mode === 'neighbors' && <NeighborsPanel doc={doc} id={selected} coastUi={coastUi} onCoastUi={setCoastUi} onSet={set} onTarget={fleetEdge} />}
           {selected && mode === 'borders' && (
             <BordersPanel doc={doc} id={selected} cutPicks={cutPicks} merging={merging} mergeError={mergeError}
               onStartMerge={() => { setMerging(true); setMergeError(''); setCutPicks(null) }} onCancelMerge={() => setMerging(false)}
               onStartCut={() => { setCutPicks([]); setMerging(false) }} onCancelCut={() => setCutPicks(null)}
               onDone={(d) => { set(d); setCutPicks(null) }} />
           )}
-          <ValidationPanel doc={doc} />
+          </div>
+          <div className="sidebar-action"><ValidationPanel doc={doc} onSet={set} /></div>
         </aside>
       </div>
     </div>

@@ -242,6 +242,8 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .num-field { display: flex; flex-direction: column; gap: 2px; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px; }
 .problems, .coast-list { margin: 0; padding-left: 18px; max-height: 260px; overflow-y: auto; font-size: 13px; color: var(--muted); }
+.problems li { margin: 2px 0; }
+.problems button.small { min-height: 22px; padding: 1px 8px; font-size: 12px; margin: 0 0 0 4px; vertical-align: baseline; }
 .ok { color: #7bc67e; font: 600 12px var(--sans); }
 .card h3 .error { font: 600 12px var(--sans); }
 
