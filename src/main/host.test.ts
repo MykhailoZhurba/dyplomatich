@@ -31,6 +31,28 @@ const setup = () => {
   return { host, p, q }
 }
 
+describe('знімок для звіту про помилку', () => {
+  it('має накази всіх, але без пароля, токенів і чату', () => {
+    const host = new GameHost({ map: testMap, password: 'sEcr3t-pw-99', rng: () => 0 })
+    const p = join(host, 'Піт', 'P', { password: 'sEcr3t-pw-99' })
+    const q = join(host, 'Кім', 'Q', { password: 'sEcr3t-pw-99' })
+    host.start()
+    const qUnit = host.state.units.find((u) => u.owner === 'Q')!
+    host.handle(q, { t: 'orders', orders: [{ type: 'hold', unit: qUnit.id }] })
+    host.handle(p, { t: 'chat', to: 'all', text: 'ТАЄМНИЙ-ЧАТ' })
+    const tokens = host.snapshot().players.map((x) => x.token)
+    expect(tokens).toHaveLength(2)
+    const d = host.debugSnapshot()
+    const json = JSON.stringify(d)
+    expect(json).not.toContain('sEcr3t-pw-99')
+    for (const tk of tokens) expect(json).not.toContain(tk)
+    expect(json).not.toContain('ТАЄМНИЙ-ЧАТ')
+    expect(d.orders.orders.find(([pw]) => pw === 'Q')?.[1]).toHaveLength(1)
+    expect(d.players.map((x) => x.name)).toEqual(['Піт', 'Кім'])
+    expect(d.log.length).toBeLessThanOrEqual(50)
+  })
+})
+
 describe('зміна нікнейма', () => {
   it('гравець змінює своє ім\u2019я, і всі бачать нове', () => {
     const { host, p, q } = setup()

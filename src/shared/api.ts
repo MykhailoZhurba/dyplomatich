@@ -1,4 +1,4 @@
-import type { AdminEdit, Alliance, AllianceProposal, Build, Order, Phase, PowerId, RetreatChoice } from '../core'
+import type { AdminEdit, Alliance, AllianceProposal, Build, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
 import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 
@@ -42,6 +42,18 @@ export interface AdminInfo {
   rollback: { turn: number; phase: Phase }[]
 }
 
+/** Знімок хоста для звіту про помилку: лише дозволені поля, без пароля, токенів, ключа реле й чату */
+export interface HostDebug {
+  mapId: string
+  started: boolean
+  state: GameState
+  frames: ReplayFrame[]
+  log: string[]
+  orders: AdminInfo
+  players: { id: string; name: string; power: PowerId | null; connected: boolean }[]
+  bots: [PowerId, BotLevel][]
+}
+
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
   host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }): Promise<Result<HostInfo>>
@@ -75,6 +87,8 @@ export interface NetApi {
   adminChats(): Promise<ChatMessage[]>
   /** Лише хост: накази всіх, повні союзи, точки відкату. null, якщо ви не хост */
   adminInfo(): Promise<AdminInfo | null>
+  /** Лише хост: знімок для звіту про помилку. null, якщо ви не хост */
+  debugSnapshot(): Promise<HostDebug | null>
   /** Лише хост: правка стану (юніти, власники провінцій) */
   adminEdit(edit: AdminEdit): Promise<Result>
   /** Лише хост: відкат до початку фази */
@@ -94,9 +108,15 @@ export interface MapFileApi {
   open(): Promise<Result<{ text?: string }>>
 }
 
+/** Звіт про помилку: діалог збереження відкриває main */
+export interface ReportFileApi {
+  save(o: { text: string; name: string }): Promise<Result<{ saved: boolean }>>
+}
+
 declare global {
   interface Window {
     net?: NetApi
     mapFiles?: MapFileApi
+    reportFile?: ReportFileApi
   }
 }

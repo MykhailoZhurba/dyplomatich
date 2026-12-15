@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { BotLevel } from '../bot'
 import type { AdminEdit, Build, GameMap, Order, Phase, PowerId, RetreatChoice } from '../core'
-import type { AdminInfo, HostInfo, Result, SavedGameInfo } from '../shared/api'
+import type { AdminInfo, HostDebug, HostInfo, Result, SavedGameInfo } from '../shared/api'
 import { findBanword } from '../shared/banwords'
 import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
 import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
@@ -379,6 +379,11 @@ export class NetSession {
   /** Лише хост: накази всіх, повні союзи й точки відкату */
   adminInfo(): AdminInfo | null {
     return this.host?.adminOrders() ?? null
+  }
+
+  /** Лише хост: знімок для звіту про помилку */
+  debugSnapshot(): HostDebug | null {
+    return this.host?.debugSnapshot() ?? null
   }
 
   /** Лише хост: правка стану. Помилку правила повертаємо як результат, а не кидаємо */

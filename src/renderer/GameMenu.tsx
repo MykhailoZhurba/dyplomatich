@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Guide } from './Guide'
-import { getStreamer, setStreamer, t, useLang } from './i18n'
+import { REPORT_DESCRIPTION_MAX } from './bugReport'
+import { getStreamer, setStreamer, t, tr, useLang } from './i18n'
+import type { Result } from '../shared/api'
 
 interface Props {
   /** Поточний нікнейм; без нього пункт зміни нікнейма не показується (локальна гра) */
@@ -8,17 +10,30 @@ interface Props {
   onRename?: (name: string) => void
   leaveConfirm?: string
   onLeave: () => void
+  /** Зберегти звіт про помилку; без нього пункту немає. `host` дає іншу примітку про приватність */
+  onReport?: (description: string) => Promise<Result<{ saved: boolean }>>
+  reportHost?: boolean
 }
 
-type View = 'menu' | 'guide' | 'name'
+type View = 'menu' | 'guide' | 'name' | 'report'
 
 /** Меню партії: інструкція, зміна нікнейма (в мережі), вихід */
-export function GameMenu({ nickname, onRename, leaveConfirm, onLeave }: Props) {
+export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, reportHost }: Props) {
   useLang()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('menu')
   const [draft, setDraft] = useState('')
-  const close = () => { setOpen(false); setView('menu') }
+  const [description, setDescription] = useState('')
+  const [reportMsg, setReportMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const close = () => { setOpen(false); setView('menu'); setReportMsg('') }
+  const sendReport = async () => {
+    if (!onReport) return
+    setBusy(true)
+    const r = await onReport(description.trim()).catch((e: unknown): Result<{ saved: boolean }> => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+    setBusy(false)
+    setReportMsg(!r.ok ? t('report.failed', { error: tr(r.error) }) : r.saved ? t('report.saved') : '')
+  }
   const saveName = () => {
     const name = draft.trim()
     if (!name) return
@@ -39,6 +54,7 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave }: Props) {
                 <button className="menu-item" onClick={() => setView('guide')}><span className="menu-title">{t('menu.guide')}</span></button>
                 {onRename && <button className="menu-item" onClick={() => { setDraft(nickname ?? ''); setView('name') }}><span className="menu-title">{t('gameMenu.nickname')}</span></button>}
                 <button className="menu-item" aria-pressed={getStreamer()} onClick={() => setStreamer(!getStreamer())}><span className="menu-title">{t(getStreamer() ? 'streamer.on' : 'streamer.off')}</span><span className="menu-note">{t('streamer.note')}</span></button>
+                {onReport && <button className="menu-item" onClick={() => { setReportMsg(''); setView('report') }}><span className="menu-title">{t('gameMenu.report')}</span></button>}
                 <button className="menu-item danger" onClick={leave}><span className="menu-title">{t('gameMenu.leave')}</span></button>
                 <button className="ghost" onClick={close}>{t('common.close')}</button>
               </>
@@ -52,6 +68,19 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave }: Props) {
                   <button className="primary" disabled={!draft.trim()} onClick={saveName}>{t('gameMenu.save')}</button>
                   <button className="ghost" onClick={() => setView('menu')}>{t('guide.back')}</button>
                 </div>
+              </>
+            )}
+            {view === 'report' && (
+              <>
+                <h2>{t('report.title')}</h2>
+                <label className="menu-note" htmlFor="report-text">{t('report.describe')}</label>
+                <textarea id="report-text" className="text-input" rows={6} maxLength={REPORT_DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
+                <p className="menu-note">{t(reportHost ? 'report.privacyHost' : 'report.privacy')}</p>
+                <div className="row">
+                  <button className="primary" disabled={busy} onClick={sendReport}>{t('report.save')}</button>
+                  <button className="ghost" onClick={() => setView('menu')}>{t('guide.back')}</button>
+                </div>
+                {reportMsg && <p className="menu-note" role="status">{reportMsg}</p>}
               </>
             )}
             {view === 'guide' && <Guide onBack={() => setView('menu')} />}

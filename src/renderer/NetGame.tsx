@@ -6,6 +6,7 @@ import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
 import { adminState, othersOrders, pickProvince, pickUnit, toolTargets, type ToolState } from './admin/adminTools'
 import { ChatPanel, type useChat } from './Chat'
+import { buildBugReport, hostReportInput, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import { powerName, provinceName, safe, t, tr, unitName, useLang } from './i18n'
@@ -46,6 +47,15 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
   )
   const [disbands, setDisbands] = useState<string[]>(view.myForm?.disbands ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
+
+  const report = async (description: string) => {
+    const orders = Object.values(drafts)
+    if (isHost) {
+      const d = await net?.debugSnapshot()
+      if (d) return saveBugReport(buildBugReport(hostReportInput(d, description)))
+    }
+    return saveBugReport(buildBugReport({ mode: isHost ? 'host' : 'player', mapId: view.mapId, description, state: view.state, log: view.log, replay: view.replay ?? [], orders, view }))
+  }
 
   const pname = (p: string) => powerName(mapView.powers[p], p)
   const pcolor = (p: string) => mapView.powers[p]?.color ?? '#888'
@@ -158,7 +168,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
             {over && view.replay && <button className="primary" onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
-            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} />
+            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} />
           </div>
         </section>
 
