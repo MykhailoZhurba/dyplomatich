@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { GameMap, Order, Unit } from '../core'
 import { MAX_UNIT_NAME, provOf } from '../core'
-import { provinceName, t, unitName, useLang } from './i18n'
+import { nodeName, t, unitName, useLang } from './i18n'
 import { convoyChain, convoyDestinations, moveOptions, relocateOptions } from './orderDraft'
 import { ORDER_COLORS, ORDER_TYPES } from './orderLook'
 
@@ -66,7 +66,7 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
       {options.map((o) => <option key={o} value={o}>{text(o)}</option>)}
     </select>
   )
-  const name = (id: string) => (map.provinces[provOf(id)] ? provinceName(map.provinces[provOf(id)]!) : id)
+  const name = (id: string) => nodeName(map, id)
   const label = (u: Unit) => `${unitName(u)} (${powerName(u.owner)}, ${name(u.at)})`
   // Переміщення без атаки нікуди неможливе: кнопку не показуємо
   const kinds = ORDER_TYPES.filter((k) => (k !== 'convoy' || type === 'convoy') && (k !== 'relocate' || type === 'relocate' || relocations.length > 0))

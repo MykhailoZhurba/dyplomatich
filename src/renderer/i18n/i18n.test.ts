@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defaultUnitName } from '../../core'
+import { buildMap, type MapDef } from '../../core'
 import { MAPS } from '../../shared/maps'
+import europeDef from '../../../maps/europe/map.json'
 import { en } from './en'
-import { fitLabel, getStreamer, powerName, provinceName, safe, setLang, setStreamer, t, tr, unitName } from './index'
+import { fitLabel, getStreamer, nodeName, powerName, provinceName, safe, setLang, setStreamer, t, tr, unitName } from './index'
 import { translateMessage } from './messages'
 import { uk } from './uk'
 
@@ -24,6 +26,26 @@ describe('режим стрімера', () => {
     expect(safe('ти nigga')).toBe('ти *****')
     expect(safe('бляха, атакую')).toBe('бляха, атакую')
     expect(unitName({ name: 'Hitler', type: 'army', id: 'a1' })).toBe('******')
+  })
+})
+
+describe('назви вузлів і берегів', () => {
+  const europe = buildMap(europeDef as MapDef)
+
+  it('берег підписаний картографічною назвою у поточній мові', () => {
+    expect(nodeName(europe, 'petersburg/w2c')).toBe(`${provinceName(europe.provinces['petersburg']!)}, Мурманський берег`)
+    setLang('en')
+    expect(nodeName(europe, 'petersburg/w2c')).toBe(`${provinceName(europe.provinces['petersburg']!)}, Murman Coast`)
+  })
+
+  it('провінція без берега лишається звичайною назвою', () => {
+    expect(nodeName(europe, 'moscow')).toBe(provinceName(europe.provinces['moscow']!))
+  })
+
+  it('без назви берега підпис за першим морем поруч', () => {
+    const bare = buildMap({ ...(europeDef as MapDef), provinces: (europeDef as MapDef).provinces.map((p) => ({ ...p, coastNames: undefined })) })
+    const sea = bare.fleetAdj['petersburg/w2c']!.map((n) => bare.provinces[n.split('/')[0]!]!).find((p) => p.type === 'water')!
+    expect(nodeName(bare, 'petersburg/w2c')).toBe(`${provinceName(bare.provinces['petersburg']!)}, берег — ${sea.name}`)
   })
 })
 

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { en } from './en'
 import { translateMessage } from './messages'
 import { uk, type Key } from './uk'
+import type { GameMap, Node } from '../../core/types'
 import { parseDefaultUnitName } from '../../core/unitNames'
 import { censor } from '../../shared/banwords'
 
@@ -83,6 +84,26 @@ export const mapTitle = (id: string): string => DICTS[current][`map.${id}` as Ke
 
 /** Назва провінції в поточній мові; без англійської назви лишається українська */
 export const provinceName = (p: { name: string; nameEn?: string }): string => (current === 'en' && p.nameEn) || p.name
+
+/**
+ * Назва берега вузла `провінція/суфікс` у поточній мові: картографічна з даних карти (`coastNames`),
+ * без неї перше море поруч («берег — Баренцове море»), інакше сам суфікс
+ */
+export function coastName(map: GameMap, node: Node): string {
+  const [id = '', suffix = ''] = node.split('/')
+  const c = map.provinces[id]?.coastNames?.[suffix]
+  if (c) return (current === 'en' && c.nameEn) || c.name
+  const sea = (map.fleetAdj[node] ?? []).map((n) => map.provinces[n.split('/')[0] ?? '']).find((p) => p?.type === 'water')
+  return sea ? t('node.coastSea', { sea: provinceName(sea) }) : suffix
+}
+
+/** Назва вузла: провінція, а для берега ще й його назва («Петербург, Мурманський берег») */
+export function nodeName(map: GameMap, node: Node): string {
+  const [id = '', suffix] = node.split('/')
+  const p = map.provinces[id]
+  if (!p) return node
+  return suffix ? `${provinceName(p)}, ${coastName(map, node)}` : provinceName(p)
+}
 
 /** Назва держави з view.json: `look` може бути відсутній (невідома держава) */
 export const powerName = (look: { name: string; nameEn?: string } | undefined, id: string): string =>

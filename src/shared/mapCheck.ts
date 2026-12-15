@@ -47,9 +47,11 @@ const isList = (x: unknown, ok: (e: unknown) => boolean): boolean => Array.isArr
 const issue = (code: string, params?: MapIssue['params']): MapIssue => (params ? { code, params } : { code })
 const okId = (id: string, re: RegExp): boolean => re.test(id) && !RESERVED.has(id.split('/')[0] ?? '')
 
+const isCoastNames = (c: unknown): boolean =>
+  isObj(c) && Object.values(c).every((n) => isObj(n) && isStr(n.name) && (n.nameEn === undefined || isStr(n.nameEn)))
 const isProvince = (p: unknown): boolean =>
   isObj(p) && isStr(p.id) && isStr(p.name) && (p.nameEn === undefined || isStr(p.nameEn)) && ['land', 'coast', 'water'].includes(p.type as string) && typeof p.supplyCenter === 'boolean' &&
-  (p.initialOwner === undefined || isStr(p.initialOwner)) && (p.impassable === undefined || typeof p.impassable === 'boolean')
+  (p.initialOwner === undefined || isStr(p.initialOwner)) && (p.impassable === undefined || typeof p.impassable === 'boolean') && (p.coastNames === undefined || isCoastNames(p.coastNames))
 const isStartUnit = (u: unknown): boolean => isObj(u) && isStr(u.owner) && ['army', 'fleet'].includes(u.type as string) && isStr(u.at)
 const isGeometry = (g: unknown): boolean =>
   isObj(g) && isStr(g.path) && isPt(g.label) && isPt(g.unit) && isPt(g.sc) && [g.fs, g.rot, g.tl].every((n) => n === undefined || isNum(n))
@@ -74,6 +76,17 @@ function viewShapeIssue(v: unknown): MapIssue | null {
 
 const tooLong = (...names: (string | undefined)[]): boolean => names.some((n) => n !== undefined && [...n].length > MAP_LIMITS.nameLength)
 
+/** Назви берегів: суфікс мусить бути вузлом у флотських ребрах, назва не задовга й без заборонених слів */
+function coastNameIssue(p: MapDef['provinces'][number], nodes: Set<string>): MapIssue | null {
+  for (const [suffix, c] of Object.entries(p.coastNames ?? {})) {
+    const id = `${p.id}/${suffix}`
+    if (RESERVED.has(suffix) || !nodes.has(id)) return issue('badCoastName', { id })
+    if (tooLong(c.name, c.nameEn)) return issue('nameTooLong', { id })
+    if (findBanword(c.name) || (c.nameEn && findBanword(c.nameEn))) return issue('badCoastName', { id })
+  }
+  return null
+}
+
 /** Ліміти для даних, які вже мають правильну форму */
 function limitIssue(map: MapDef, view: MapView): MapIssue | null {
   const L = MAP_LIMITS
@@ -82,9 +95,12 @@ function limitIssue(map: MapDef, view: MapView): MapIssue | null {
   if (map.armyEdges.length + map.fleetEdges.length > L.edges) return issue('tooManyEdges', { max: L.edges })
   if (map.startUnits.length > L.provinces) return issue('tooManyProvinces', { max: L.provinces })
   if (view.width < L.sizeMin || view.width > L.sizeMax || view.height < L.sizeMin || view.height > L.sizeMax) return issue('viewSize', { min: L.sizeMin, max: L.sizeMax })
+  const nodes = new Set(map.fleetEdges.flat())
   for (const p of map.provinces) {
     if (!okId(p.id, NODE_ID) || p.id.includes('/')) return issue('badId', { id: p.id })
     if (tooLong(p.name, p.nameEn)) return issue('nameTooLong', { id: p.id })
+    const bad = coastNameIssue(p, nodes)
+    if (bad) return bad
   }
   for (const id of map.powers) if (!okId(id, POWER_ID)) return issue('badId', { id })
   for (const e of [...map.armyEdges, ...map.fleetEdges, ...map.startUnits.map((u) => [u.at, u.at])]) {
