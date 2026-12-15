@@ -40,6 +40,11 @@ const net: NetApi = {
     ipcRenderer.on('net:chat', h)
     return () => ipcRenderer.removeListener('net:chat', h)
   },
+  onMap: (cb) => {
+    const h = (_: unknown, m: Parameters<typeof cb>[0]) => cb(m)
+    ipcRenderer.on('net:map', h)
+    return () => ipcRenderer.removeListener('net:map', h)
+  },
   onError: (cb) => {
     const h = (_: unknown, m: string) => cb(m)
     ipcRenderer.on('net:error', h)

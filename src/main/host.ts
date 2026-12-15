@@ -3,14 +3,14 @@ import {
   answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
   type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
 } from '../bot'
-import type { AdminEdit, Build, GameMap, GameState, Phase, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
+import type { AdminEdit, Build, GameMap, GameState, MapDef, Phase, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
   applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
-import { MAPS } from '../shared/maps'
-import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
+import { MAPS, type MapView } from '../shared/maps'
+import { CHAT_ALL, MAP_PART_BYTES, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
 export interface Conn {
@@ -30,6 +30,8 @@ const MSG_BURST = 30
 const MSG_WINDOW_MS = 5000
 /** Скільки повідомлень бот пише в чат за один розрахунок, щоб не засмічувати розмову */
 const BOT_TALK_CAP = 3
+/** Власну карту гравець може просити в хоста не частіше за це */
+const MAP_REQUEST_MS = 10_000
 
 interface Player {
   id: string
@@ -49,6 +51,12 @@ interface Submissions {
 export interface HostOptions {
   map: GameMap
   mapId?: string
+  /** Вигляд карти (кольори й назви держав): у вбудованих карт береться з `MAPS` */
+  view?: MapView
+  /** Власна карта: gzip канонічного JSON { map, view } для гравців, у яких її немає */
+  mapBundle?: { id: string; gz: Buffer }
+  /** Власна карта для збереження партії */
+  customMap?: { title: string; map: MapDef; view: MapView }
   password: string
   victoryMode?: VictoryMode
   maxPlayers?: number
@@ -65,6 +73,8 @@ export interface HostOptions {
 export interface HostSave {
   v: 1
   mapId: string
+  /** Власна карта партії (для `c-` id): збереження самодостатнє */
+  customMap?: { title: string; map: MapDef; view: MapView }
   password: string
   started: boolean
   state: GameState
@@ -99,6 +109,8 @@ export class GameHost {
   private chatSeq = 0
   private chatTimes = new Map<string, number[]>()
   private msgTimes = new Map<string, number[]>()
+  /** Коли з'єднання востаннє просило карту */
+  private mapAsked = new WeakMap<Conn, number>()
   /** Держави, за які грає бот: накази він здає сам, щойно фаза цього потребує */
   private bots = new Map<PowerId, BotLevel>()
   private botTalk = new Map<PowerId, number>()
@@ -120,6 +132,7 @@ export class GameHost {
     return {
       v: 1,
       mapId: this.opts.mapId ?? 'demo',
+      ...(this.opts.customMap ? { customMap: this.opts.customMap } : {}),
       password: this.opts.password,
       started: this.started,
       state: this.state,
@@ -133,8 +146,8 @@ export class GameHost {
   }
 
   /** Відновлює партію зі збереження. Усі гравці спершу офлайн і повертаються за своїми токенами */
-  static restore(save: HostSave, opts: Omit<HostOptions, 'password' | 'mapId'>): GameHost {
-    const host = new GameHost({ ...opts, password: save.password, mapId: save.mapId })
+  static restore(save: HostSave, opts: Omit<HostOptions, 'password' | 'mapId' | 'customMap'>): GameHost {
+    const host = new GameHost({ ...opts, password: save.password, mapId: save.mapId, customMap: save.customMap })
     host.started = save.started
     host.state = save.state
     host.frames = save.frames
@@ -157,6 +170,7 @@ export class GameHost {
     const player = this.playerOf(conn)
     if (!player) return this.fail(conn, 'not_joined', 'Спершу приєднайтесь до гри')
     if (msg.t === 'chat') return this.chat(player, msg)
+    if (msg.t === 'getMap') return this.sendMap(conn)
     if (!this.allow(this.msgTimes, player.id, MSG_BURST, MSG_WINDOW_MS)) return this.fail(conn, 'not_allowed', 'Забагато дій, зачекайте кілька секунд')
     try {
       this.dispatch(player, msg)
@@ -180,6 +194,7 @@ export class GameHost {
     if (this.byConn.has(conn)) return this.fail(conn, 'not_allowed', 'Ви вже приєднані')
     if (this.throttled(conn)) return this.fail(conn, 'bad_password', 'Забагато невдалих спроб, зачекайте хвилину')
     if (msg.v !== PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
+    if (this.opts.mapBundle && !msg.maps) return this.fail(conn, 'bad_version', 'Гра на власній карті: оновіть застосунок')
     if (!same(msg.password, this.opts.password)) {
       if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), this.now()])
       return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
@@ -198,6 +213,20 @@ export class GameHost {
     conn.send({ t: 'welcome', playerId: p.id, token: p.token })
     this.broadcast()
     this.sendHistory(p)
+  }
+
+  /** Віддає власну карту шматками gzip. На вбудованій карті мовчить; частіше раз на 10 с не відповідає */
+  private sendMap(conn: Conn): void {
+    const bundle = this.opts.mapBundle
+    if (!bundle) return
+    const now = this.now()
+    const last = this.mapAsked.get(conn)
+    if (last !== undefined && now - last < MAP_REQUEST_MS) return this.fail(conn, 'not_allowed', 'Забагато дій, зачекайте кілька секунд')
+    this.mapAsked.set(conn, now)
+    const n = Math.max(1, Math.ceil(bundle.gz.length / MAP_PART_BYTES))
+    for (let i = 0; i < n; i++) {
+      conn.send({ t: 'mapPart', id: bundle.id, i, n, data: bundle.gz.subarray(i * MAP_PART_BYTES, (i + 1) * MAP_PART_BYTES).toString('base64') })
+    }
   }
 
   // ---------- чат ----------
@@ -544,7 +573,7 @@ export class GameHost {
   }
 
   private powerLabel(power: PowerId): string {
-    const look = MAPS[this.opts.mapId ?? '']?.view.powers[power]
+    const look = (this.opts.view ?? MAPS[this.opts.mapId ?? '']?.view)?.powers[power]
     return (this.opts.lang === 'en' ? look?.nameEn : undefined) ?? look?.name ?? power
   }
 

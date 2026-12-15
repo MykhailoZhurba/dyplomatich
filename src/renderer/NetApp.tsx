@@ -7,7 +7,8 @@ import { Lobby } from './Lobby'
 import { NetGame } from './NetGame'
 import { WaitingRoom } from './WaitingRoom'
 import { t, tr, useLang } from './i18n'
-import { MAPS } from './mapData'
+import { isCustomMapId } from '../shared/customMap'
+import { makeCustomPack, registerPack, useMapPack } from './mapRegistry'
 
 /** Повідомлення main під час перепідключення (src/main/session.ts) */
 const RECONNECTING = 'Зв’язок із грою втрачено, перепідключаюся…'
@@ -21,6 +22,8 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const [error, setError] = useState('')
   const chat = useChat(view?.yourPower ?? null)
   const admin = useAdminUi()
+  const pack = useMapPack(view?.mapId ?? '')
+  const toast = error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <span aria-hidden="true">✕</span></button>
 
   useEffect(() => {
     const net = window.net
@@ -32,9 +35,12 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
       else setError((e) => (e === RECONNECTING ? '' : e))
     })
     const off2 = net.onError((m) => setError(m))
+    // Власна карта, якої немає в бібліотеці гравця, приходить від хоста
+    const off3 = net.onMap((m) => registerPack(m.id, makeCustomPack(m.title, m.map, m.view)))
     return () => {
       off1()
       off2()
+      off3()
     }
   }, [])
 
@@ -50,17 +56,20 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
 
   if (!connected) {
     return (
-      <Lobby mode={mode} onBack={onExit}
-        onHosted={(i) => { setInfo(i); setConnected(true) }}
-        onJoined={() => setConnected(true)} />
+      <>
+        {toast}
+        <Lobby mode={mode} onBack={onExit}
+          onHosted={(i) => { setInfo(i); setConnected(true) }}
+          onJoined={() => setConnected(true)} />
+      </>
     )
   }
   if (!view) return <div className="menu"><p className="hint">{t('net.connecting')}</p></div>
-  const pack = MAPS[view.mapId]
+  if (pack === 'loading' || (!pack && isCustomMapId(view.mapId))) return <div className="menu"><p className="hint">{t('maps.loading')}</p><button onClick={leave}>{t('common.leave')}</button></div>
   if (!pack) return <div className="menu"><p className="hint">{t('net.unknownMap', { id: view.mapId })}</p><button onClick={leave}>{t('common.leave')}</button></div>
   return (
     <>
-      {error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <span aria-hidden="true">✕</span></button>}
+      {toast}
       {view.started
         ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} admin={admin} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}

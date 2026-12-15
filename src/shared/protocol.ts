@@ -1,8 +1,13 @@
 import type { BotLevel, HelpReply } from '../bot'
+import { isCustomMapId } from './customMap'
 import { MAX_UNIT_NAME, type AdminEdit, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
 
-/** Версія протоколу: хост відхиляє клієнтів з іншою */
+/** Версія протоколу. Нові можливості позначаються прапорцями в join, щоб новий клієнт міг грати зі старим хостом */
 export const PROTOCOL_VERSION = 2
+/** Власну карту хост віддає шматками gzip: розмір шматка до кодування в base64 і найбільше шматків */
+export const MAP_PART_BYTES = 32 * 1024
+export const MAX_MAP_PARTS = 64
+const MAP_PART_CHARS = Math.ceil(MAP_PART_BYTES / 3) * 4
 export const MAX_ORDERS = 200
 export const MAX_MESSAGE_BYTES = 64 * 1024
 export const MAX_CHAT_TEXT = 500
@@ -10,7 +15,7 @@ export const MAX_CHAT_TEXT = 500
 export const CHAT_ALL = 'all'
 
 export type ClientMsg =
-  | { t: 'join'; v: number; name: string; password: string; token?: string }
+  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true }
   | { t: 'claim'; power: PowerId }
   /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
   | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
@@ -24,6 +29,8 @@ export type ClientMsg =
   | { t: 'chat'; to: string; text: string }
   /** Прохання до бота `bot` підтримати атаку юніта `unit` на провінцію `to` або (без `to`) його оборону */
   | { t: 'help'; bot: PowerId; unit: string; to?: string }
+  /** Попросити в хоста власну карту гри (відповідь: шматки `mapPart`) */
+  | { t: 'getMap' }
 
 /** Повідомлення чату: відправника, час і id ставить хост */
 export interface ChatMessage {
@@ -83,6 +90,8 @@ export type HostMsg =
   /** Нові повідомлення чату (або історія при вході), лише ті, що гравцю дозволено бачити */
   | { t: 'chat'; messages: ChatMessage[] }
   | { t: 'error'; code: ErrorCode; message: string }
+  /** Шматок `i` з `n` стиснутої (gzip) карти `id`; `data` це base64 */
+  | { t: 'mapPart'; id: string; i: number; n: number; data: string }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isStr = (x: unknown, max = 64): x is string => typeof x === 'string' && x.length > 0 && x.length <= max
@@ -126,7 +135,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'join':
       if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
-      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}) }
+      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}) }
     case 'claim':
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
     case 'orders': {
@@ -166,9 +175,22 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (!isStr(raw['bot']) || !isStr(raw['unit']) || !(raw['to'] === undefined || isStr(raw['to']))) return null
       return { t: 'help', bot: raw['bot'], unit: raw['unit'], ...(raw['to'] !== undefined ? { to: raw['to'] as string } : {}) }
     }
+    case 'getMap':
+      return { t: 'getMap' }
     default:
       return null
   }
+}
+
+/** Перевіряє шматок карти від хоста: id власної карти, межі `i < n <= 64`, base64 не довший за шматок */
+export function parseMapPart(raw: unknown): Extract<HostMsg, { t: 'mapPart' }> | null {
+  if (!isObj(raw) || raw['t'] !== 'mapPart') return null
+  const { id, i, n, data } = raw
+  if (!isCustomMapId(id) || !Number.isInteger(i) || !Number.isInteger(n)) return null
+  const [ix, nx] = [i as number, n as number]
+  if (nx < 1 || nx > MAX_MAP_PARTS || ix < 0 || ix >= nx) return null
+  if (typeof data !== 'string' || data.length === 0 || data.length > MAP_PART_CHARS || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return null
+  return { t: 'mapPart', id, i: ix, n: nx, data }
 }
 
 /** Розбір тексту з вебсокета: ліміт розміру, JSON, перевірка форми */

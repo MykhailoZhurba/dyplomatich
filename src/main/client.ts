@@ -1,10 +1,12 @@
 import WebSocket from 'ws'
 import type { Build, Order, PowerId, RetreatChoice } from '../core'
-import { PROTOCOL_VERSION, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { PROTOCOL_VERSION, parseMapPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
 
 export interface ClientEvents {
   onView?: (v: PlayerView) => void
   onChat?: (messages: ChatMessage[]) => void
+  /** Шматок власної карти від хоста (форму вже перевірено) */
+  onMapPart?: (part: Extract<HostMsg, { t: 'mapPart' }>) => void
   onError?: (code: string, message: string) => void
   /** Зв'язок обірвався, клієнт пробує підключитися знову */
   onReconnecting?: () => void
@@ -58,7 +60,7 @@ export class GameClient {
       ws.once('error', (e) => {
         if (!joined) fail(e)
       })
-      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, name, password: invite.password, ...(this.token ? { token: this.token } : {}) }))
+      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, maps: true, name, password: invite.password, ...(this.token ? { token: this.token } : {}) }))
       ws.on('message', (data) => {
         const msg = parseHostText(data.toString())
         if (!msg) return
@@ -71,6 +73,8 @@ export class GameClient {
           this.events.onView?.(msg.view)
         } else if (msg.t === 'chat') {
           this.events.onChat?.(msg.messages)
+        } else if (msg.t === 'mapPart') {
+          this.events.onMapPart?.(msg)
         } else {
           if (!joined) reject(new Error(msg.message))
           this.events.onError?.(msg.code, msg.message)
@@ -89,6 +93,10 @@ export class GameClient {
     this.ws?.send(JSON.stringify(m))
   }
 
+  /** Попросити в хоста власну карту гри: відповідь іде шматками в `onMapPart` */
+  getMap(): void {
+    this.send({ t: 'getMap' })
+  }
   claim(power: PowerId): void {
     this.send({ t: 'claim', power })
   }
@@ -135,6 +143,7 @@ export function parseHostText(text: string): HostMsg | null {
   }
   if (typeof m !== 'object' || m === null) return null
   const t = (m as { t?: unknown }).t
+  if (t === 'mapPart') return parseMapPart(m)
   return t === 'welcome' || t === 'view' || t === 'chat' || t === 'error' ? (m as HostMsg) : null
 }
 
