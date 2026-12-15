@@ -1,12 +1,13 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { BordersPanel } from './BordersPanel'
 import { bundledDoc, bundledMapTitles } from './bundledMaps'
-import { formatMapJson, formatViewJson } from './docIO'
+import { formatBundle, formatMapJson, formatViewJson } from './docIO'
 import { provinceName, t, tr, useLang } from '../i18n'
 import { downloadText, openBundle, saveBundle } from './editorFiles'
 import { EditorCanvas, type EditorMode, type VertexPick } from './EditorCanvas'
 import { historyReducer, initHistory, type History, type HistoryAction } from './history'
-import { mergeProvinces, toggleEdge, type EditorDoc } from './mapEdit'
+import { mergeProvinces, toggleEdge, validateDoc, type EditorDoc } from './mapEdit'
+import { addErrorText, addMap, hasMapLibrary } from '../mapRegistry'
 import { NeighborsPanel } from './NeighborsPanel'
 import { LabelsPanel, PropertiesPanel } from './PropertiesPanel'
 import { ValidationPanel } from './ValidationPanel'
@@ -17,7 +18,7 @@ const reducer = (h: History<EditorDoc>, a: HistoryAction<EditorDoc>) => historyR
 
 /** Редактор карти: правки зберігаються в пам'яті, у файл потрапляють через «Зберегти як…» */
 export function MapEditor() {
-  useLang()
+  const lang = useLang()
   const [h, dispatch] = useReducer(reducer, START_MAP, (id) => initHistory(bundledDoc(id)))
   const [mapId, setMapId] = useState(START_MAP)
   const [mode, setMode] = useState<EditorMode>('props')
@@ -27,6 +28,7 @@ export function MapEditor() {
   const [mergeError, setMergeError] = useState('')
   const [message, setMessage] = useState('')
   const [canvasKey, setCanvasKey] = useState(0)
+  const [libTitle, setLibTitle] = useState<string | null>(null) // назва, яку вводять для «Моїх карт»; null: поле закрите
   const saved = useRef(h.present)
   const doc = h.present
   const dirty = doc !== saved.current
@@ -80,6 +82,14 @@ export function MapEditor() {
       setMessage(t('ed.saved'))
     }
   }
+  // Лише карта без помилок перевірки потрапляє до «Моїх карт» (мова змінює тексти, не кількість)
+  const playable = useMemo(() => (lang ? validateDoc(doc).length === 0 : false), [doc, lang])
+  const addToLibrary = async (title: string) => {
+    const r = await addMap(formatBundle(doc, title.trim()), title.trim())
+    if (!r.ok) return setMessage(t('ed.libFail', { error: addErrorText(r) }))
+    setLibTitle(null)
+    setMessage(t('ed.libAdded'))
+  }
   const exportRepo = () => {
     downloadText('map.json', formatMapJson(doc.map))
     setTimeout(() => downloadText('view.json', formatViewJson(doc.view)), 300)
@@ -129,6 +139,16 @@ export function MapEditor() {
         <button onClick={() => void open()}>{t('ed.open')}</button>
         <button onClick={() => void save()}>{t('ed.saveAs')}</button>
         <button onClick={exportRepo}>{t('ed.export')}</button>
+        {hasMapLibrary() && libTitle === null && (
+          <button disabled={!playable} title={playable ? undefined : t('ed.libNeedFix')} onClick={() => setLibTitle(doc.map.id)}>{t('ed.addToLibrary')}</button>
+        )}
+        {libTitle !== null && (
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void addToLibrary(libTitle) }}>
+            <input autoFocus value={libTitle} maxLength={60} aria-label={t('ed.libTitle')} placeholder={t('ed.libTitle')} onChange={(e) => setLibTitle(e.target.value)} />
+            <button type="submit" className="small">OK</button>
+            <button type="button" className="small ghost" onClick={() => setLibTitle(null)}>{t('common.back')}</button>
+          </form>
+        )}
         <span className="sep" />
         <div className="seg" role="tablist" aria-label={t('ed.mode')}>
           {MODES.map((m) => <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''} onClick={() => chooseMode(m)}>{t(`ed.mode.${m}`)}</button>)}

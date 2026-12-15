@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { isSaveId, NetSession, SAVE_MAX_BYTES } from './session'
 import { fileStore } from './saveStore'
 import { registerMapFiles } from './mapFiles'
+import { fileLibrary } from './mapLibrary'
+import { registerMapLibrary } from './mapLibraryIpc'
 import { registerReportFile } from './reportFile'
 import { openTextFile, saveTextFile } from './files'
 import { isMapId } from '../shared/maps'
@@ -134,6 +136,7 @@ function createWindow(): void {
   })
   registerIpc(win)
   registerMapFiles(win)
+  registerMapLibrary(win, fileLibrary(join(app.getPath('userData'), 'maps')))
   registerReportFile(win)
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))

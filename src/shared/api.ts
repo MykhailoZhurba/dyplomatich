@@ -1,6 +1,9 @@
 import type { AdminEdit, Alliance, AllianceProposal, Build, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
 import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
+import type { MapDef } from '../core'
+import type { MapIssue } from './mapCheck'
+import type { MapView } from './maps'
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
 
@@ -108,6 +111,29 @@ export interface MapFileApi {
   open(): Promise<Result<{ text?: string }>>
 }
 
+/** Власна карта в бібліотеці користувача, як її показує список */
+export interface CustomMapInfo {
+  id: string
+  title: string
+  powers: number
+  provinces: number
+}
+
+/** Результат додавання карти: у разі відмови `issue` це перша проблема (текст UI бере з `map.err.<code>`) */
+export type MapAddResult = { ok: true; id?: string } | { ok: false; error: string; issue?: MapIssue }
+export type MapGetResult = { ok: true; map: MapDef; view: MapView; title: string } | { ok: false; error: string }
+
+/** Бібліотека власних карт у main: файли імпорту читає main, вміст не проходить через renderer */
+export interface MapLibraryApi {
+  list(): Promise<CustomMapInfo[]>
+  get(id: string): Promise<MapGetResult>
+  /** Діалог відкриття файлу; `id` відсутній, якщо діалог закрито */
+  import(): Promise<MapAddResult>
+  /** Додати карту з тексту файлу редактора (назва необов'язкова) */
+  add(o: { text: string; title?: string }): Promise<MapAddResult>
+  remove(id: string): Promise<Result>
+}
+
 /** Звіт про помилку: діалог збереження відкриває main */
 export interface ReportFileApi {
   save(o: { text: string; name: string }): Promise<Result<{ saved: boolean }>>
@@ -117,6 +143,7 @@ declare global {
   interface Window {
     net?: NetApi
     mapFiles?: MapFileApi
+    mapLibrary?: MapLibraryApi
     reportFile?: ReportFileApi
   }
 }

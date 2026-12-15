@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { BotLevel } from '../bot'
-import { mapTitle, powerName, t, useLang } from './i18n'
-import { MAPS } from './mapData'
+import { powerName, t, useLang } from './i18n'
+import { MapSelect } from './MapSelect'
+import { useMapPack } from './mapRegistry'
 
 interface Props {
   mapId: string
@@ -12,23 +13,21 @@ interface Props {
 /** Налаштування одиночної гри: карта, своя держава, сила ботів */
 export function SoloSetup({ mapId, onMap, onStart }: Props) {
   useLang()
-  const pack = MAPS[mapId]!
+  const found = useMapPack(mapId)
+  const pack = found && found !== 'loading' ? found : null
   const [level, setLevel] = useState<BotLevel>('easy')
-  const [power, setPower] = useState<string>(pack.map.powers[0] ?? '')
-  const pick = (id: string) => {
-    onMap(id)
-    setPower(MAPS[id]!.map.powers[0] ?? '')
-  }
+  const [chosen, setPower] = useState('')
+  // Держава з іншої карти не підходить: беремо першу
+  const power = pack?.map.powers.includes(chosen) ? chosen : (pack?.map.powers[0] ?? '')
   return (
     <div className="menu">
       <section className="card form-card">
         <h2>{t('solo.title')}</h2>
-        <label>{t('lobby.map')}<select value={mapId} onChange={(e) => pick(e.target.value)}>
-          {Object.keys(MAPS).map((id) => <option key={id} value={id}>{mapTitle(id)}</option>)}
-        </select></label>
+        <label>{t('lobby.map')}<MapSelect value={mapId} onChange={onMap} /></label>
+        {!pack && <p className="hint">{found === 'loading' ? t('maps.loading') : t('maps.missing')}</p>}
         <h3>{t('solo.pickPower')}</h3>
         <div className="powers">
-          {pack.map.powers.map((p) => (
+          {pack?.map.powers.map((p) => (
             <button key={p} className={p === power ? 'power mine' : 'power'} onClick={() => setPower(p)} style={{ borderColor: pack.view.powers[p]?.color }}>
               <span className="dot" style={{ background: pack.view.powers[p]?.color }} />
               {powerName(pack.view.powers[p], p)}
