@@ -4,6 +4,7 @@ import { provOf } from '../../core'
 import { checkPlayable } from '../../shared/mapCheck'
 import { issueText } from '../mapIssues'
 import type { MapView, ProvinceGeometry } from '../mapData'
+import { listCoasts } from './coastEdit'
 import { centroid, parsePath, ringArea, samePt, serializePath, type Pt, type Ring } from './path'
 
 /** Усе, що редагує редактор: опис карти (map.json) і її вигляд (view.json) */
@@ -37,16 +38,32 @@ export function setProvince(doc: EditorDoc, id: string, patch: ProvincePatch): E
   return { ...doc, map: { ...doc.map, provinces, startUnits } }
 }
 
+/** Юніт, що стоїть на провінції `id` (цілій чи на одному з її берегів) */
+const unitIn = (doc: EditorDoc, id: string) => doc.map.startUnits.find((u) => provOf(u.at) === id)
+
 /** Стартовий юніт провінції: немає, армія чи флот (власник береться з initialOwner) */
 export function startUnitKind(doc: EditorDoc, id: string): StartUnitKind {
-  return doc.map.startUnits.find((u) => u.at === id)?.type ?? 'none'
+  return unitIn(doc, id)?.type ?? 'none'
 }
 
+/** Берег, на якому стоїть стартовий флот провінції з розділеними берегами; null, якщо юніт не на березі */
+export function startUnitCoast(doc: EditorDoc, id: string): string | null {
+  return unitIn(doc, id)?.at.split('/')[1] ?? null
+}
+
+/** Ставить юніт: флот у провінції з розділеними берегами стає на свій чи перший берег */
 export function setStartUnit(doc: EditorDoc, id: string, kind: StartUnitKind): EditorDoc {
   const owner = doc.map.provinces.find((p) => p.id === id)?.initialOwner
-  const rest = doc.map.startUnits.filter((u) => u.at !== id)
-  const startUnits = kind === 'none' || !owner ? rest : [...rest, { owner, type: kind, at: id }]
-  return { ...doc, map: { ...doc.map, startUnits } }
+  const rest = doc.map.startUnits.filter((u) => provOf(u.at) !== id)
+  if (kind === 'none' || !owner) return { ...doc, map: { ...doc.map, startUnits: rest } }
+  const coast = kind === 'fleet' ? startUnitCoast(doc, id) ?? listCoasts(doc, id)[0] : undefined
+  return { ...doc, map: { ...doc.map, startUnits: [...rest, { owner, type: kind, at: coast ? `${id}/${coast}` : id }] } }
+}
+
+/** Переставляє стартовий флот на інший берег (суфікс має існувати в даних) */
+export function setStartCoast(doc: EditorDoc, id: string, suffix: string): EditorDoc {
+  if (!listCoasts(doc, id).includes(suffix)) return doc
+  return { ...doc, map: { ...doc.map, startUnits: doc.map.startUnits.map((u) => (provOf(u.at) === id && u.type === 'fleet' ? { ...u, at: `${id}/${suffix}` } : u)) } }
 }
 
 /** Змінює підписи, точки й розмір тексту провінції; undefined прибирає необов'язкове поле */

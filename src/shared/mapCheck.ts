@@ -152,7 +152,10 @@ export function checkPlayable(def: MapDef, view: MapView): MapIssue[] {
     else if (!parsePath(g.path)) out.push(issue('badPath', { id: p.id }))
   }
   for (const id of Object.keys(view.geometry)) if (!byId.has(id)) out.push(issue('orphanGeometry', { id }))
-  for (const id of def.powers) if (!view.powers[id]) out.push(issue('noPowerLook', { id }))
+  for (const id of def.powers) {
+    if (!view.powers[id]) out.push(issue('noPowerLook', { id }))
+    else if (!view.powers[id]!.name.trim()) out.push(issue('noPowerName', { id }))
+  }
   const connected = new Set<string>()
   for (const [kind, edges] of [['army', def.armyEdges], ['fleet', def.fleetEdges]] as const) {
     for (const [a, b] of edges) {

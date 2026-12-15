@@ -1,6 +1,7 @@
 import { powerName, provinceName, t, useLang } from '../i18n'
 import { TextField, NumField } from './fields'
-import { setGeometry, setProvince, setStartUnit, startUnitKind, type EditorDoc, type StartUnitKind } from './mapEdit'
+import { listCoasts } from './coastEdit'
+import { setGeometry, setProvince, setStartCoast, setStartUnit, startUnitCoast, startUnitKind, type EditorDoc, type StartUnitKind } from './mapEdit'
 
 interface Props {
   doc: EditorDoc
@@ -17,6 +18,7 @@ export function PropertiesPanel({ doc, id, onLive, onSet, onSettle }: Props) {
   if (!p) return null
   const water = p.type === 'water'
   const unit = startUnitKind(doc, id)
+  const coasts = listCoasts(doc, id)
   return (
     <section className="card">
       <h3>{t('ed.properties')} {provinceName(p)} <small className="muted">({id})</small></h3>
@@ -45,6 +47,13 @@ export function PropertiesPanel({ doc, id, onLive, onSet, onSettle }: Props) {
             {p.type !== 'land' && <option value="fleet">{t('unit.fleetLower')}</option>}
           </select>
         </label>
+        {unit === 'fleet' && coasts.length > 0 && (
+          <label>{t('ed.coastUnit')}
+            <select value={startUnitCoast(doc, id) ?? ''} onChange={(e) => onSet(setStartCoast(doc, id, e.target.value))}>
+              {coasts.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        )}
         {!p.initialOwner && !water && <p className="hint">{t('ed.startUnitHint')}</p>}
       </div>
     </section>
