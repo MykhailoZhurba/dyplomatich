@@ -58,6 +58,8 @@ describe('розбір повідомлень клієнта', () => {
     expect(parseClientMsg({ ...ok, name: 'x'.repeat(33) })).toBeNull()
     expect(parseClientMsg({ ...ok, password: 'x'.repeat(129) })).toBeNull()
     expect(parseClientMsg({ ...ok, token: 5 })).toBeNull()
+    expect(parseClientMsg({ ...ok, maps: true })).toEqual({ ...ok, maps: true })
+    expect(parseClientMsg({ ...ok, maps: 'yes' })).toEqual(ok)
   })
 
   it('перевіряє відступ і ФОРМ', () => {

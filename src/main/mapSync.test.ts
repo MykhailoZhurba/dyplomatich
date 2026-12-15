@@ -40,9 +40,9 @@ class FakeConn implements Conn {
 }
 
 const customHost = (now: () => number = () => 0) => new GameHost({ map: buildMap(def), mapId: id, view, mapBundle: bundle, customMap: { title: 'Моя', map: def, view }, password: 'pw', now })
-const joined = (host: GameHost, v = PROTOCOL_VERSION) => {
+const joined = (host: GameHost, maps = true, v = PROTOCOL_VERSION) => {
   const c = new FakeConn()
-  host.handle(c, { t: 'join', v, name: 'Гість', password: 'pw' })
+  host.handle(c, { t: 'join', v, name: 'Гість', password: 'pw', ...(maps ? { maps: true as const } : {}) })
   return c
 }
 const partsOf = (c: FakeConn) => c.parts().map((p) => ({ t: 'mapPart', id: p.id, i: p.i, n: p.n, data: p.data }))
@@ -90,11 +90,12 @@ describe('хост віддає власну карту', () => {
   })
 
   it('старий клієнт на власній карті отримує зрозумілу помилку, на вбудованій грає', () => {
-    const old = joined(customHost(), 2)
+    const old = joined(customHost(), false)
     expect(old.msgs[0]).toMatchObject({ t: 'error', code: 'bad_version' })
     const builtin = new GameHost({ map: MAPS['demo']!.map, mapId: 'demo', password: 'pw' })
-    expect(joined(builtin, 2).msgs[0]).toMatchObject({ t: 'welcome' })
-    expect(joined(builtin, 1).msgs[0]).toMatchObject({ t: 'error', code: 'bad_version' })
+    expect(joined(builtin, false).msgs[0]).toMatchObject({ t: 'welcome' })
+    expect(joined(builtin, true).msgs[0]).toMatchObject({ t: 'welcome' })
+    expect(joined(builtin, true, 3).msgs[0]).toMatchObject({ t: 'error', code: 'bad_version' })
   })
 
   it('шматок Європи в обгортці реле менший за MAX_FRAME', () => {

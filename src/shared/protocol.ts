@@ -2,10 +2,8 @@ import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
 import { MAX_UNIT_NAME, type AdminEdit, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
 
-/** Версія протоколу. 3: передача власної карти (getMap / mapPart) */
-export const PROTOCOL_VERSION = 3
-/** Найстаріша версія, з якою хост ще грає на вбудованій карті; на власній потрібна поточна */
-export const MIN_PROTOCOL_VERSION = 2
+/** Версія протоколу. Нові можливості позначаються прапорцями в join, щоб новий клієнт міг грати зі старим хостом */
+export const PROTOCOL_VERSION = 2
 /** Власну карту хост віддає шматками gzip: розмір шматка до кодування в base64 і найбільше шматків */
 export const MAP_PART_BYTES = 32 * 1024
 export const MAX_MAP_PARTS = 64
@@ -17,7 +15,7 @@ export const MAX_CHAT_TEXT = 500
 export const CHAT_ALL = 'all'
 
 export type ClientMsg =
-  | { t: 'join'; v: number; name: string; password: string; token?: string }
+  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true }
   | { t: 'claim'; power: PowerId }
   /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
   | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
@@ -137,7 +135,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'join':
       if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
-      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}) }
+      return { t: 'join', v: raw['v'], name: raw['name'], password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}) }
     case 'claim':
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
     case 'orders': {

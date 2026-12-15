@@ -10,7 +10,7 @@ import {
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { MAPS, type MapView } from '../shared/maps'
-import { CHAT_ALL, MAP_PART_BYTES, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
+import { CHAT_ALL, MAP_PART_BYTES, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
 export interface Conn {
@@ -193,8 +193,8 @@ export class GameHost {
   private join(conn: Conn, msg: Extract<ClientMsg, { t: 'join' }>): void {
     if (this.byConn.has(conn)) return this.fail(conn, 'not_allowed', 'Ви вже приєднані')
     if (this.throttled(conn)) return this.fail(conn, 'bad_password', 'Забагато невдалих спроб, зачекайте хвилину')
-    if (msg.v < MIN_PROTOCOL_VERSION || msg.v > PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
-    if (this.opts.mapBundle && msg.v < PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Гра на власній карті: оновіть застосунок')
+    if (msg.v !== PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
+    if (this.opts.mapBundle && !msg.maps) return this.fail(conn, 'bad_version', 'Гра на власній карті: оновіть застосунок')
     if (!same(msg.password, this.opts.password)) {
       if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), this.now()])
       return this.fail(conn, 'bad_password', 'Неправильний пароль гри')

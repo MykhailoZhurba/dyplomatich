@@ -60,7 +60,7 @@ export class GameClient {
       ws.once('error', (e) => {
         if (!joined) fail(e)
       })
-      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, name, password: invite.password, ...(this.token ? { token: this.token } : {}) }))
+      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, maps: true, name, password: invite.password, ...(this.token ? { token: this.token } : {}) }))
       ws.on('message', (data) => {
         const msg = parseHostText(data.toString())
         if (!msg) return
