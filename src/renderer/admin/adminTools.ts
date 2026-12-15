@@ -33,7 +33,7 @@ export function toolTargets(map: GameMap, state: GameState, ts: ToolState): Prov
 }
 
 /** Правка для вибраного вузла, або null, якщо інструмент її не дає */
-export function editFor(ts: ToolState, node: Node): AdminEdit | null {
+function editFor(ts: ToolState, node: Node): AdminEdit | null {
   if (ts.tool === 'move' && ts.unit) return { t: 'move', unit: ts.unit, to: node }
   if (ts.tool === 'add' && ts.owner) return { t: 'add', owner: ts.owner, type: ts.type, at: node }
   return null

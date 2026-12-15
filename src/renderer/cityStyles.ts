@@ -9,7 +9,7 @@ import russian from './assets/city-russian.png?inline'
 import nordic from './assets/city-nordic.png?inline'
 
 /** Архітектурні стилі міст (спрайти з tools/render-sprites.mjs) */
-export const CITY_IMAGES = { british, french, german, gabled, baroque, mediterranean, ottoman, russian, nordic }
+const CITY_IMAGES = { british, french, german, gabled, baroque, mediterranean, ottoman, russian, nordic }
 export type CityStyle = keyof typeof CITY_IMAGES
 
 /** Стиль міста за id провінції: британська цегла, французька катедра, німецький фахверк, голландські фронтони, барокові бані,

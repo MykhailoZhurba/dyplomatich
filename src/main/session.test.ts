@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerView } from '../shared/protocol'
 import { decodeInvite } from '../shared/protocol'
 import { NetSession, memoryStore, parseSavedGame, isSaveId, pickLanIp, fetchPublicIp, type SavedGame, type SessionStore } from './session'
@@ -10,6 +10,68 @@ const until = async (cond: () => boolean, ms = 3000) => {
     await new Promise((r) => setTimeout(r, 10))
   }
 }
+
+describe('автозбереження з обмеженням частоти', () => {
+  afterEach(() => vi.useRealTimers())
+  const setup = async () => {
+    const store = memoryStore()
+    let saves = 0
+    const counting: SessionStore = { ...store, saveGame: (g) => (saves++, store.saveGame(g)) }
+    const s = new NetSession(() => undefined, undefined, async () => ({ ok: true, publicIp: '127.0.0.1' }), async () => undefined, counting)
+    await s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    s.claim('P')
+    s.start()
+    await until(() => saves > 0)
+    const internal = s as unknown as { persist(h: unknown): void; host: { state: { turn: number }; started: boolean } }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    return { s, internal, saves: () => saves, base: () => (saves = 0) }
+  }
+
+  it('20 змін за секунду дають один запис', async () => {
+    const { s, internal, saves, base } = await setup()
+    await vi.advanceTimersByTimeAsync(1100)
+    base()
+    for (let i = 0; i < 20; i++) internal.persist(internal.host)
+    expect(saves()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(saves()).toBe(2) // відкладений хвіст дописано таймером
+    await s.leave()
+  })
+
+  it('leave() дописує відкладене збереження', async () => {
+    const { s, internal, saves, base } = await setup()
+    await vi.advanceTimersByTimeAsync(1100)
+    base()
+    internal.persist(internal.host)
+    internal.persist(internal.host)
+    expect(saves()).toBe(1)
+    await s.leave()
+    expect(saves()).toBe(2)
+  })
+
+  it('зміна фази пишеться одразу', async () => {
+    const { s, internal, saves, base } = await setup()
+    await vi.advanceTimersByTimeAsync(1100)
+    base()
+    internal.persist(internal.host)
+    const h = internal.host as unknown as { state: Record<string, unknown> }
+    h.state = { ...h.state, turn: (h.state['turn'] as number) + 1 }
+    internal.persist(internal.host)
+    expect(saves()).toBe(2)
+    await s.leave()
+  })
+
+  it('правка адміна пишеться одразу', async () => {
+    const { s, internal, saves, base } = await setup()
+    await vi.advanceTimersByTimeAsync(1100)
+    base()
+    internal.persist(internal.host)
+    expect(saves()).toBe(1)
+    s.rollback(1, 'move')
+    expect(saves()).toBe(2)
+    await s.leave()
+  })
+})
 
 describe('мережева сесія застосунку (хост + клієнт)', () => {
   const sessions: NetSession[] = []

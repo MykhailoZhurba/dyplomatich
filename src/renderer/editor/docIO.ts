@@ -4,7 +4,6 @@ import type { EditorDoc } from './mapEdit'
 import { parseMapBundleText } from '../../shared/mapCheck'
 import { issueText } from '../mapIssues'
 
-export { MAP_FILE_MAX_BYTES } from '../../shared/mapFile'
 
 /** map.json: відступ в 1 пробіл, як у maps/<id>/map.json */
 export const formatMapJson = (map: MapDef): string => `${JSON.stringify(map, null, 1)}\n`

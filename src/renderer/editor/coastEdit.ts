@@ -7,8 +7,8 @@ import type { EditorDoc, EditResult } from './mapEdit'
  * Розділені береги неявні: провінція типу coast без звичайного флотського вузла, лише з вузлами `id/суфікс`
  * у fleetEdges і startUnits[].at. Тож берег без ребер і юніта на карті не існує (редактор тримає такі «чернетки» окремо).
  */
-export const COAST_SUFFIX = /^[a-z0-9]{1,4}$/
-export const COAST_HINTS = ['nc', 'sc', 'ec', 'wc'] as const
+const COAST_SUFFIX = /^[a-z0-9]{1,4}$/
+const COAST_HINTS = ['nc', 'sc', 'ec', 'wc'] as const
 
 type Edge = [string, string]
 const node = (id: string, suffix: string) => `${id}/${suffix}`

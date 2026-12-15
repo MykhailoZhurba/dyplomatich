@@ -7,7 +7,7 @@ import { moveVertex, neighborsOf, setGeometry, type EditorDoc } from './mapEdit'
 import { parsePath, type Pt } from './path'
 
 export type EditorMode = 'props' | 'labels' | 'neighbors' | 'borders' | 'powers'
-export type PointKey = 'label' | 'unit' | 'sc'
+type PointKey = 'label' | 'unit' | 'sc'
 export interface VertexPick { ring: number; i: number }
 
 const INK = '#4a3b26'

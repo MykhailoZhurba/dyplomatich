@@ -33,7 +33,7 @@ export function useChat(power: string | null) {
 
 const look = (looks: Record<string, PowerLook | undefined>, p: string): PowerLook => looks[p] ?? { name: p, color: '#888' }
 
-export function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook | undefined> }) {
+function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook | undefined> }) {
   const from = look(looks, m.from)
   return (
     <li className="chat-msg">
