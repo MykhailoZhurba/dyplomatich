@@ -1,6 +1,7 @@
 import type { Result } from '../../shared/api'
-import { t } from '../i18n'
-import { MAP_FILE_MAX_BYTES, formatBundle, parseBundle } from './docIO'
+import { MAP_LIMITS } from '../../shared/mapCheck'
+import { issueText } from '../mapIssues'
+import { formatBundle, parseBundle } from './docIO'
 import type { EditorDoc } from './mapEdit'
 
 /** Завантаження тексту як файлу (запасний шлях без Electron і «Експорт для репозиторію») */
@@ -42,7 +43,7 @@ export async function openBundle(): Promise<Result<{ doc?: EditorDoc }>> {
     text = r.text
   } else {
     const file = await pickBrowserFile()
-    if (file && file.size > MAP_FILE_MAX_BYTES) return { ok: false, error: t('ed.io.tooBig') }
+    if (file && file.size > MAP_LIMITS.jsonLength) return { ok: false, error: issueText({ code: 'tooBig' }) }
     text = await file?.text()
   }
   if (text === undefined) return { ok: true }

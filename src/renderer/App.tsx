@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { BotLevel } from '../bot'
 import { Backdrop } from './Backdrop'
 import { Guide } from './Guide'
@@ -7,8 +7,10 @@ import { LangSwitch } from './LangSwitch'
 import { LocalGame } from './LocalGame'
 import { SoloSetup } from './SoloSetup'
 import { NetApp } from './NetApp'
-import { getStreamer, mapTitle, setStreamer, t, useLang } from './i18n'
+import { getStreamer, setStreamer, t, useLang } from './i18n'
 import { DEFAULT_MAP_ID, MAPS } from './mapData'
+import { MapSelect } from './MapSelect'
+import { customMapOf, makeCustomPack, mapLabel, registerPack, useMapPack } from './mapRegistry'
 import { leaveWithConfirm } from './leaveGuard'
 import { loadLocalSave, type LocalSave } from './localSave'
 
@@ -34,8 +36,12 @@ export function App() {
   const [soloLevel, setSoloLevel] = useState<BotLevel>('easy')
   // Партія, яку продовжуємо з меню: передається лише першому запуску LocalGame
   const [resumed, setResumed] = useState<LocalSave | null>(null)
-  const saved = mode === 'menu' ? loadLocalSave(localStorage, (id) => id in MAPS) : null
+  const saved = useMemo(() => (mode === 'menu' ? loadLocalSave(localStorage, (id) => id in MAPS) : null), [mode])
+  const pack = useMapPack(mapId)
+  const ready = pack && pack !== 'loading' ? pack : null
+  const mapNote = pack === 'loading' ? t('maps.loading') : t('maps.missing')
   const resume = (s: LocalSave) => {
+    if (s.customMap) registerPack(s.mapId, makeCustomPack(s.customMap.title, s.customMap.map, s.customMap.view))
     setResumed(s)
     setMapId(s.mapId)
     setSoloPower(s.mode === 'solo' ? (s.human ?? null) : null)
@@ -60,9 +66,7 @@ export function App() {
         <h1 className="brand">DIPLOMATYCH <small>{t(`app.mode.${mode}`)}</small></h1>
         <div className="spacer" />
         {mode === 'local' && (
-          <select value={mapId} onChange={(e) => { setResumed(null); setMapId(e.target.value) }} aria-label={t('app.map')}>
-            {Object.keys(MAPS).map((id) => <option key={id} value={id}>{mapTitle(id)}</option>)}
-          </select>
+          <MapSelect value={mapId} onChange={(id) => { setResumed(null); setMapId(id) }} ariaLabel={t('app.map')} />
         )}
         {matchActive && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
         {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
@@ -72,7 +76,7 @@ export function App() {
         <div className="menu">
           <section className="card form-card">
             <h2>{t('menu.start')}</h2>
-            {saved && <MenuItem primary onClick={() => resume(saved)} title={t('menu.continue')} note={t('menu.note.continue', { mode: t(saved.mode === 'solo' ? 'menu.solo' : 'menu.local'), map: mapTitle(saved.mapId), turn: saved.game.turn })} />}
+            {saved && <MenuItem primary onClick={() => resume(saved)} title={t('menu.continue')} note={t('menu.note.continue', { mode: t(saved.mode === 'solo' ? 'menu.solo' : 'menu.local'), map: mapLabel(saved.mapId, saved.customMap?.title), turn: saved.game.turn })} />}
             <MenuItem primary={!saved} onClick={() => setMode('solo')} title={t('menu.solo')} note={t('menu.note.solo')} />
             <MenuItem disabled={!hasNet} onClick={() => setMode('host')} title={t('menu.create')} note={t('menu.note.create')} />
             <MenuItem disabled={!hasNet} onClick={() => setMode('join')} title={t('menu.join')} note={t('menu.note.join')} />
@@ -84,9 +88,10 @@ export function App() {
           </section>
         </div>
       )}
-      {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} mapId={mapId} initial={resumed ?? undefined} view={MAPS[mapId]!.view} onExit={returnToMenu} />}
+      {(mode === 'local' || (mode === 'solo' && soloPower)) && !ready && <div className="menu"><p className="hint">{mapNote}</p></div>}
+      {mode === 'local' && ready && <LocalGame key={`${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} onExit={returnToMenu} />}
       {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={(power, level) => { setSoloLevel(level); setSoloPower(power) }} />}
-      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} mapId={mapId} initial={resumed ?? undefined} view={MAPS[mapId]!.view} human={soloPower} botLevel={soloLevel} onExit={returnToMenu} />}
+      {mode === 'solo' && soloPower && ready && <LocalGame key={`solo-${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} human={soloPower} botLevel={soloLevel} onExit={returnToMenu} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}

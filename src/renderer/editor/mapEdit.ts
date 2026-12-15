@@ -1,6 +1,8 @@
 import type { MapDef, ProvinceType } from '../../core'
-import { provinceName, t, tr } from '../i18n'
-import { provOf, buildMap, validateMap } from '../../core'
+import { provinceName, t } from '../i18n'
+import { provOf } from '../../core'
+import { checkPlayable } from '../../shared/mapCheck'
+import { issueText } from '../mapIssues'
 import type { MapView, ProvinceGeometry } from '../mapData'
 import { centroid, parsePath, ringArea, samePt, serializePath, type Pt, type Ring } from './path'
 
@@ -346,27 +348,5 @@ export function mergeProvinces(doc: EditorDoc, keepId: string, removeId: string)
 
 /** Перевірка карти: правила рушія плюс геометрія та ізольовані провінції (повідомлення в мові інтерфейсу) */
 export function validateDoc(doc: EditorDoc): string[] {
-  const errors: string[] = []
-  const ids = doc.map.provinces.map((p) => p.id)
-  const known = new Set(ids)
-  for (const id of ids) if (ids.indexOf(id) !== ids.lastIndexOf(id)) errors.push(t('ed.val.dupId', { id }))
-  for (const p of doc.map.provinces) {
-    const g = doc.view.geometry[p.id]
-    if (!g) errors.push(t('ed.val.noGeometry', { name: provinceName(p), id: p.id }))
-    else if (!parsePath(g.path)) errors.push(t('ed.val.badPath', { id: p.id }))
-  }
-  for (const id of Object.keys(doc.view.geometry)) if (!known.has(id)) errors.push(t('ed.val.orphanGeometry', { id }))
-  const connected = new Set<string>()
-  for (const [a, b] of [...doc.map.armyEdges, ...doc.map.fleetEdges]) {
-    for (const n of [a, b]) {
-      if (!known.has(provOf(n))) errors.push(t('ed.val.unknownEdge', { a, b, prov: provOf(n) }))
-      connected.add(provOf(n))
-    }
-  }
-  for (const p of doc.map.provinces) if (!p.impassable && !connected.has(p.id)) errors.push(t('ed.val.isolated', { name: provinceName(p), id: p.id }))
-  for (const u of doc.map.startUnits) {
-    const kind = doc.map.provinces.find((p) => p.id === provOf(u.at))?.type
-    if ((u.type === 'army' && kind === 'water') || (u.type === 'fleet' && kind === 'land')) errors.push(t('ed.val.badStartUnit', { unit: t(u.type === 'army' ? 'unit.armyLower' : 'unit.fleetLower'), at: u.at }))
-  }
-  return [...new Set([...errors, ...validateMap(buildMap(doc.map)).map(tr)])]
+  return [...new Set(checkPlayable(doc.map, doc.view).map(issueText))]
 }

@@ -25,6 +25,8 @@ export interface MapView {
 
 export interface GameMapPack {
   title: string
+  /** Опис карти для збереження разом з партією: лише в власних карт */
+  def?: MapDef
   map: GameMap
   view: MapView
 }

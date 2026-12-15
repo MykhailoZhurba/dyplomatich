@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { HostInfo } from '../shared/api'
 import { DEFAULT_RELAY } from '../shared/relayDefault'
-import { getLang, mapTitle, t, tr, useLang } from './i18n'
-import { DEFAULT_MAP_ID, MAPS } from './mapData'
+import { getLang, t, tr, useLang } from './i18n'
+import { DEFAULT_MAP_ID } from './mapData'
+import { MapSelect } from './MapSelect'
 import { SavedGames } from './SavedGames'
 
 interface Props {
@@ -56,9 +57,8 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
         <h2>{mode === 'host' ? t('lobby.hostTitle') : t('lobby.joinTitle')}</h2>
         <label>{t('lobby.name')}<input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>
         {mode === 'host' && (
-          <label>{t('lobby.map')}<select value={mapId} onChange={(e) => setMapId(e.target.value)}>
-            {Object.keys(MAPS).map((id) => <option key={id} value={id}>{mapTitle(id)}</option>)}
-          </select></label>
+          // Власні карти для мережевої гри з'являться з передачею карти гравцям (PR 2): поки лише вбудовані
+          <label>{t('lobby.map')}<MapSelect value={mapId} onChange={setMapId} builtinOnly /></label>
         )}
         {mode === 'host' ? (
           <>
