@@ -3,8 +3,9 @@ import { networkInterfaces } from 'node:os'
 import type { BotLevel } from '../bot'
 import type { AdminEdit, Build, GameMap, Order, Phase, PowerId, RetreatChoice } from '../core'
 import type { AdminInfo, HostInfo, Result, SavedGameInfo } from '../shared/api'
+import { findBanword } from '../shared/banwords'
 import { DEFAULT_MAP_ID, isMapId, MAPS } from '../shared/maps'
-import { decodeInvite, encodeInvite, isRelayUrl, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
 import { GameHost, type HostSave } from './host'
 import { connectRelay, type RelayLink } from './relayHost'
@@ -59,6 +60,10 @@ export async function fetchPublicIp(url = 'https://api.ipify.org'): Promise<stri
 
 /** Партія хоста на диску: стан гри й те, що треба, щоб гравці повернулися за тим самим кодом */
 export interface SavedGame {
+  /** Ім'я слота на диску, див. isSaveId */
+  id: string
+  /** Назва партії, яку дав хост */
+  label?: string
   host: HostSave
   /** Нікнейм і токен самого хоста як гравця */
   name: string
@@ -69,21 +74,62 @@ export interface SavedGame {
   savedAt: number
 }
 
-/** Де сесія тримає збережену партію та токени гравця (код запрошення → токен) */
+export const MAX_LABEL = 60
+/** Файл збереження, який хост імпортує, не більший за це */
+export const SAVE_MAX_BYTES = 20 * 1024 * 1024
+
+/** Ідентифікатор слота: з нього будується ім'я файлу, тож інших символів не допускаємо */
+export const isSaveId = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(x)
+const newSaveId = (): string => randomBytes(8).toString('base64url')
+
+/** Назва партії: обрізані пробіли, до 60 символів, без заборонених слів. Порожня назва означає «без назви» (undefined) */
+export function checkLabel(x: unknown): Result<{ label?: string }> {
+  if (x === undefined || x === null) return { ok: true }
+  if (typeof x !== 'string') return { ok: false, error: 'Некоректна назва' }
+  const label = x.trim()
+  if ([...label].length > MAX_LABEL) return { ok: false, error: 'Назва задовга' }
+  if (label && findBanword(label)) return { ok: false, error: 'Така назва неприпустима' }
+  return label ? { ok: true, label } : { ok: true }
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/** Перевіряє форму збереження з диска чи з імпортованого файлу. Недійсне дає null. */
+export function parseSavedGame(raw: unknown): SavedGame | null {
+  if (!isObj(raw) || !isSaveId(raw['id']) || !isObj(raw['host'])) return null
+  const host = raw['host']
+  if (host['v'] !== 1 || !isMapId(host['mapId']) || !isObj(host['state']) || typeof host['password'] !== 'string') return null
+  if (!Array.isArray(host['players']) || !host['players'].every((p) => isObj(p) && typeof p['token'] === 'string' && typeof p['name'] === 'string' && typeof p['id'] === 'string')) return null
+  if (typeof raw['savedAt'] !== 'number' || typeof raw['name'] !== 'string') return null
+  const relay = raw['relay']
+  if (relay !== undefined && !(isObj(relay) && isRelayUrl(relay['url']) && isRoomId(relay['room']) && typeof relay['key'] === 'string')) return null
+  const port = raw['port']
+  if (port !== undefined && !(typeof port === 'number' && Number.isInteger(port) && port >= 0 && port < 65536)) return null
+  if (raw['hostToken'] !== undefined && typeof raw['hostToken'] !== 'string') return null
+  const label = checkLabel(raw['label'])
+  const game = raw as unknown as SavedGame
+  return { ...game, label: label.ok ? label.label : undefined }
+}
+
+/** Де сесія тримає збережені партії (по слоту на гру) та токени гравця (код запрошення → токен) */
 export interface SessionStore {
-  loadGame(): SavedGame | null
+  listGames(): SavedGame[]
+  loadGame(id: string): SavedGame | null
   saveGame(g: SavedGame): void
+  deleteGame(id: string): void
   token(invite: string): string | undefined
   setToken(invite: string, token: string): void
 }
 
 /** Сховище в пам'яті: для тестів і коли диск недоступний */
 export function memoryStore(): SessionStore {
-  let game: SavedGame | null = null
+  const games = new Map<string, SavedGame>()
   const tokens = new Map<string, string>()
   return {
-    loadGame: () => game,
-    saveGame: (g) => { game = g },
+    listGames: () => [...games.values()],
+    loadGame: (id) => games.get(id) ?? null,
+    saveGame: (g) => void games.set(g.id, g),
+    deleteGame: (id) => void games.delete(id),
     token: (code) => tokens.get(code),
     setToken: (code, token) => void tokens.set(code, token)
   }
@@ -139,30 +185,87 @@ export class NetSession {
     this.store.saveGame({ ...this.saveMeta, hostToken: this.client?.token ?? this.saveMeta.hostToken, host: h.snapshot(), savedAt: Date.now() })
   }
 
-  /** Що показати в лобі про збережену партію */
-  savedGame(): SavedGameInfo | null {
-    const g = this.store.loadGame()
-    if (!g || g.host.v !== 1 || !isMapId(g.host.mapId)) return null
-    return { mapId: g.host.mapId, turn: g.host.state.turn, savedAt: g.savedAt, over: g.host.state.winners.length > 0 }
+  /** Що показати в лобі про збережені партії, від новішої */
+  savedGames(): SavedGameInfo[] {
+    return this.store
+      .listGames()
+      .sort((a, b) => b.savedAt - a.savedAt)
+      .map((g) => ({
+        id: g.id,
+        label: g.label,
+        mapId: g.host.mapId,
+        turn: g.host.state.turn,
+        phase: g.host.state.phase,
+        savedAt: g.savedAt,
+        over: g.host.state.winners.length > 0,
+        relay: !!g.relay,
+        seats: [
+          ...g.host.players.flatMap((p) => (p.power ? [{ power: p.power, player: p.name }] : [])),
+          ...g.host.bots.map(([power, bot]) => ({ power, bot }))
+        ]
+      }))
   }
 
   /** Продовжити збережену партію: той самий код запрошення (реле й пароль), гравці повертаються за токенами */
-  async resumeGame(o: { name: string }): Promise<Result<HostInfo>> {
-    const g = this.store.loadGame()
-    if (!g || g.host.v !== 1 || !isMapId(g.host.mapId)) return { ok: false, error: 'Збереженої гри немає' }
+  async resumeGame(o: { name: string; id: string }): Promise<Result<HostInfo>> {
+    const g = isSaveId(o.id) ? this.store.loadGame(o.id) : null
+    if (!g) return { ok: false, error: 'Збереження не знайдено' }
     return this.hostGame({ name: o.name, password: g.host.password, port: g.port, mapId: g.host.mapId, relay: g.relay?.url, lang: g.lang }, g)
   }
 
-  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en' }, resume?: SavedGame): Promise<Result<HostInfo>> {
+  /** Видалити збереження. Партію, що йде зараз, не чіпаємо: автозбереження створило б слот знову */
+  deleteSave(id: string): Result {
+    if (!isSaveId(id) || !this.store.loadGame(id)) return { ok: false, error: 'Збереження не знайдено' }
+    if (this.saveMeta?.id === id) return { ok: false, error: 'Ця гра зараз іде' }
+    this.store.deleteGame(id)
+    return { ok: true }
+  }
+
+  /** Назва партії (порожня прибирає її). Для гри, що йде, змінюється й те, що пише автозбереження */
+  renameSave(id: string, label: unknown): Result {
+    const g = isSaveId(id) ? this.store.loadGame(id) : null
+    if (!g) return { ok: false, error: 'Збереження не знайдено' }
+    const c = checkLabel(label)
+    if (!c.ok) return c
+    this.store.saveGame({ ...g, label: c.label })
+    if (this.saveMeta?.id === id) this.saveMeta = { ...this.saveMeta, label: c.label }
+    return { ok: true }
+  }
+
+  /** Текст файлу збереження для експорту (з паролем і токенами, тож лише для хоста) */
+  exportSave(id: string): string | null {
+    const g = isSaveId(id) ? this.store.loadGame(id) : null
+    return g ? JSON.stringify(g) : null
+  }
+
+  /** Додати збереження з файлу під новим id, щоб воно не затерло наявне */
+  importSave(text: string): Result<{ id: string }> {
+    if (Buffer.byteLength(text) > SAVE_MAX_BYTES) return { ok: false, error: 'Файл завеликий (понад 20 МБ)' }
+    let raw: unknown
+    try {
+      raw = JSON.parse(text)
+    } catch {
+      return { ok: false, error: 'Файл не схожий на збереження Diplomatych' }
+    }
+    const g = isObj(raw) ? parseSavedGame({ ...raw, id: newSaveId() }) : null
+    if (!g) return { ok: false, error: 'Файл не схожий на збереження Diplomatych' }
+    this.store.saveGame(g)
+    return { ok: true, id: g.id }
+  }
+
+  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }, resume?: SavedGame): Promise<Result<HostInfo>> {
     await this.leave()
     const password = o.password || randomBytes(4).toString('hex')
     const port = o.port ?? DEFAULT_PORT
     const mapId = isMapId(o.mapId) ? o.mapId : DEFAULT_MAP_ID
-    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, mapId, o.lang, resume)
+    const checked = checkLabel(o.label)
+    if (!checked.ok) return checked
+    const slot = { id: resume?.id ?? newSaveId(), label: resume ? resume.label : checked.label }
+    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, mapId, slot, o.lang, resume)
     try {
       this.host = this.newHost({ mapId, password, lang: o.lang }, resume?.host)
       this.srv = await listen(this.host, port)
-      this.saveMeta = { name: o.name, port: this.srv.port, lang: o.lang, hostToken: resume?.hostToken }
+      this.saveMeta = { ...slot, name: o.name, port: this.srv.port, lang: o.lang, hostToken: resume?.hostToken }
       const up = await this.open(this.srv.port)
       this.release = up.release
       const found = up.publicIp ?? (await this.lookupIp())
@@ -186,7 +289,7 @@ export class NetSession {
   }
 
   /** Гра через реле: ні UPnP, ні проброс портів не потрібні, хост і гравці лише підключаються назовні */
-  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, lang?: 'uk' | 'en', resume?: SavedGame): Promise<Result<HostInfo>> {
+  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, slot: { id: string; label?: string }, lang?: 'uk' | 'en', resume?: SavedGame): Promise<Result<HostInfo>> {
     if (!isRelayUrl(relayUrl)) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
     try {
       this.host = this.newHost({ mapId, password, lang }, resume?.host)
@@ -194,7 +297,7 @@ export class NetSession {
       const room = resume?.relay?.room ?? randomBytes(9).toString('base64url')
       const key = resume?.relay?.key ?? randomBytes(24).toString('base64url')
       this.relay = await connectRelay(this.host, relayUrl, room, key)
-      this.saveMeta = { name, lang, relay: { url: relayUrl, room, key }, hostToken: resume?.hostToken }
+      this.saveMeta = { ...slot, name, lang, relay: { url: relayUrl, room, key }, hostToken: resume?.hostToken }
       const invite = { host: '', port: 0, password, relay: { url: relayUrl, room } }
       const code = encodeInvite(invite)
       await this.connectClient(invite, code, name, resume?.hostToken)

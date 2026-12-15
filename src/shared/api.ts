@@ -15,11 +15,18 @@ export interface HostInfo {
 
 /** Збережена мережева партія хоста, як її показує лобі */
 export interface SavedGameInfo {
+  id: string
+  /** Назва, яку дав хост */
+  label?: string
   mapId: string
   turn: number
+  phase: Phase
   /** Мс від епохи */
   savedAt: number
   over: boolean
+  /** Гра йде через реле */
+  relay: boolean
+  seats: { power: PowerId; player?: string; bot?: BotLevel }[]
 }
 
 /** Усе, що бачить адмін хоста: накази всіх, повні союзи й точки відкату */
@@ -37,12 +44,18 @@ export interface AdminInfo {
 
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
-  host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en' }): Promise<Result<HostInfo>>
+  host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }): Promise<Result<HostInfo>>
   join(o: { invite: string; name: string }): Promise<Result>
-  /** Остання збережена партія хоста (автозбереження після кожної фази) */
-  savedGame(): Promise<SavedGameInfo | null>
+  /** Збережені партії хоста (автозбереження після кожної фази), від новішої */
+  savedGames(): Promise<SavedGameInfo[]>
   /** Продовжити збережену партію з тим самим кодом запрошення */
-  resume(o: { name: string }): Promise<Result<HostInfo>>
+  resume(o: { name: string; id: string }): Promise<Result<HostInfo>>
+  deleteSave(id: string): Promise<Result>
+  renameSave(id: string, label: string): Promise<Result>
+  /** Зберегти партію у файл (діалог у main, файл не проходить через renderer) */
+  exportSave(id: string): Promise<Result<{ saved: boolean }>>
+  /** Додати партію з файлу (діалог у main). id відсутній, якщо діалог закрито */
+  importSave(): Promise<Result<{ id?: string }>>
   claim(power: PowerId): void
   start(): void
   force(): void

@@ -1,8 +1,9 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
-import { NetSession } from './session'
+import { isSaveId, NetSession, SAVE_MAX_BYTES } from './session'
 import { fileStore } from './saveStore'
 import { registerMapFiles } from './mapFiles'
+import { openTextFile, saveTextFile } from './files'
 import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
 
@@ -16,13 +17,13 @@ function registerIpc(win: BrowserWindow): void {
   session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')))
   const s = session
   const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
-  ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown }) => {
+  ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown; label?: unknown }) => {
     const name = str(o?.name, 32)
     const port = typeof o?.port === 'number' && Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : undefined
     if (!name) return { ok: false, error: 'Вкажіть ім’я' }
     const relay = isRelayUrl(o?.relay) ? o.relay : undefined
     if (o?.relay && !relay) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
-    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk' })
+    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk', label: typeof o?.label === 'string' ? o.label : undefined })
   })
   ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown }) => {
     const invite = str(o?.invite, 600)
@@ -30,10 +31,25 @@ function registerIpc(win: BrowserWindow): void {
     if (!invite || !name) return { ok: false, error: 'Вкажіть ім’я та код запрошення' }
     return s.join({ invite, name })
   })
-  ipcMain.handle('net:savedGame', () => s.savedGame())
-  ipcMain.handle('net:resume', (_e, o: { name?: unknown }) => {
+  const noSave = { ok: false, error: 'Збереження не знайдено' } as const
+  ipcMain.handle('net:savedGames', () => s.savedGames())
+  ipcMain.handle('net:resume', (_e, o: { name?: unknown; id?: unknown }) => {
     const name = str(o?.name, 32)
-    return name ? s.resumeGame({ name }) : { ok: false, error: 'Вкажіть ім’я' }
+    if (!name) return { ok: false, error: 'Вкажіть ім’я' }
+    return isSaveId(o?.id) ? s.resumeGame({ name, id: o.id }) : noSave
+  })
+  ipcMain.handle('net:deleteSave', (_e, id: unknown) => (isSaveId(id) ? s.deleteSave(id) : noSave))
+  ipcMain.handle('net:renameSave', (_e, id: unknown, label: unknown) => (isSaveId(id) ? s.renameSave(id, label) : noSave))
+  ipcMain.handle('net:exportSave', async (_e, id: unknown) => {
+    const text = isSaveId(id) ? s.exportSave(id) : null
+    if (!text) return noSave
+    const name = (s.savedGames().find((g) => g.id === id)?.label ?? 'diplomatych-save').replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40)
+    return saveTextFile(win, text, `${name}.json`, 'Збереження Diplomatych (JSON)')
+  })
+  ipcMain.handle('net:importSave', async () => {
+    const r = await openTextFile(win, 'Збереження Diplomatych (JSON)', SAVE_MAX_BYTES)
+    if (!r.ok || r.text === undefined) return r
+    return s.importSave(r.text)
   })
   ipcMain.on('net:claim', (_e, power: unknown) => {
     const m = parseClientMsg({ t: 'claim', power })
