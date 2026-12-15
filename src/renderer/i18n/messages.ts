@@ -12,6 +12,7 @@ const RULES: [RegExp, string][] = [
   [/^Версії програми не збігаються, оновіть застосунок$/, 'App versions do not match, please update the app'],
   [/^Неправильний пароль гри$/, 'Wrong game password'],
   [/^Гра заповнена$/, 'The game is full'],
+  [/^Нікнейм містить заборонене слово$/, 'The nickname contains a banned word'],
   [/^Писати в чат можна після вибору держави$/, 'You can chat after choosing a power'],
   [/^Такого отримувача немає$/, 'No such recipient'],
   [/^Забагато повідомлень, зачекайте кілька секунд$/, 'Too many messages, wait a few seconds'],

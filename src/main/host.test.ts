@@ -31,12 +31,24 @@ const setup = () => {
   return { host, p, q }
 }
 
+describe('фільтр нікнеймів', () => {
+  it('хост не пускає гравця із забороненим словом у нікнеймі', () => {
+    const host = new GameHost({ map: testMap, password: 'pw', rng: () => 0 })
+    const c = join(host, 'F.u.c.k')
+    expect(c.lastError?.message).toBe('Нікнейм містить заборонене слово')
+    expect(c.msgs.some((m) => m.t === 'welcome')).toBe(false)
+  })
+})
+
 describe('зміна нікнейма', () => {
   it('гравець змінює своє ім\u2019я, і всі бачать нове', () => {
     const { host, p, q } = setup()
     host.handle(p, { t: 'setName', name: 'Новий' })
     expect(q.view.players.find((x) => x.id === p.view.you)?.name).toBe('Новий')
     expect(parseClientMsg({ t: 'setName', name: '   ' })).toBeNull()
+    host.handle(p, { t: 'setName', name: 'Kurwa' })
+    expect(p.lastError?.message).toBe('Нікнейм містить заборонене слово')
+    expect(q.view.players.find((x) => x.id === p.view.you)?.name).toBe('Новий')
     expect(parseClientMsg({ t: 'setName', name: 'я'.repeat(33) })).toBeNull()
   })
 })

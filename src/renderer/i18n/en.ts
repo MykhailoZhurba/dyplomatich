@@ -33,6 +33,7 @@ export const en: Record<Key, string> = {
   'menu.noNet': 'Online play only works in the desktop app (Electron), not in a browser.',
   'lobby.noNet': 'The network is unavailable in this mode. Run the app through Electron.',
   'lobby.needName': 'Enter your name',
+  'lobby.badName': 'The nickname contains a banned word. Pick another one so streams stay safe',
   'lobby.hostTitle': 'Host a game',
   'lobby.joinTitle': 'Join a game',
   'lobby.name': 'Your name',
