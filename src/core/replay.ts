@@ -47,3 +47,18 @@ export function recordCheckpoint(list: readonly GameState[], s: GameState, cap =
   if (list.some((c) => phaseRank(c) === r)) return [...list]
   return [...list.filter((c) => phaseRank(c) < r), s].slice(-cap)
 }
+
+const isRec = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const isStr = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 128
+
+/** Перевіряє форму запису партії з мережі: масив кадрів, кожен із ходом, фазою, власниками, юнітами й переможцями. Недійсне дає null */
+export function parseFrames(raw: unknown, maxFrames = 20_000): ReplayFrame[] | null {
+  if (!Array.isArray(raw) || raw.length > maxFrames) return null
+  for (const f of raw) {
+    if (!isRec(f) || !Number.isInteger(f['turn']) || typeof f['phase'] !== 'string' || !(f['phase'] in PHASE_ORDER)) return null
+    if (!isRec(f['owners']) || !Object.values(f['owners']).every((o) => o === null || isStr(o))) return null
+    if (!Array.isArray(f['units']) || !f['units'].every((u) => isRec(u) && isStr(u['id']) && isStr(u['owner']) && (u['type'] === 'army' || u['type'] === 'fleet') && isStr(u['at']))) return null
+    if (!Array.isArray(f['winners']) || !f['winners'].every(isStr)) return null
+  }
+  return raw as ReplayFrame[]
+}

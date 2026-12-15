@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { BotLevel } from '../bot'
-import { buildMap, type AdminEdit, type Build, type GameMap, type MapDef, type Order, Phase, PowerId, RetreatChoice } from '../core'
+import { buildMap, type ReplayFrame, type AdminEdit, type Build, type GameMap, type MapDef, type Order, Phase, PowerId, RetreatChoice } from '../core'
 import type { AdminInfo, HostDebug, HostInfo, NetMap, Result, SavedGameInfo } from '../shared/api'
 import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
@@ -12,14 +12,15 @@ import { GameClient } from './client'
 import { GameHost, type HostSave } from './host'
 import { customMapId } from './mapHash'
 import type { MapLibrary } from './mapLibrary'
-import { bundleFor, CORRUPT_MAP, MAP_TIMEOUT_MS, MapAssembler, type MapCache } from './mapSync'
+import { bundleFor, CORRUPT_MAP, CORRUPT_REPLAY, MAP_TIMEOUT_MS, MapAssembler, REPLAY_LATE, ReplayAssembler, type MapCache } from './mapSync'
 import { connectRelay, type RelayLink } from './relayHost'
 import { openPort, type PortResult } from './upnp'
 import { listen, type Listening } from './wsHost'
 
 export const DEFAULT_PORT = 38250
 
-type Emit = (channel: 'net:view' | 'net:error' | 'net:chat' | 'net:map', payload: PlayerView | null | string | ChatMessage[] | NetMap) => void
+/** `net:replay`: кадри запису партії, null означає, що отримати запис не вдалося */
+type Emit = (channel: 'net:view' | 'net:error' | 'net:chat' | 'net:map' | 'net:replay', payload: PlayerView | null | string | ChatMessage[] | NetMap | ReplayFrame[]) => void
 
 /** Звідки сесія бере власні карти: бібліотека гравця й кеш карт, отриманих від хоста */
 export interface SessionMaps {
@@ -182,6 +183,7 @@ export class NetSession {
   private hostCustom: { id: string; title: string; map: MapDef; view: MapView } | null = null
   /** Карта, яку вже віддали renderer, і карта, яку ще збираємо від хоста */
   private mapSent = ''
+  private replayWait: { asm: ReplayAssembler; timer: ReturnType<typeof setTimeout> } | null = null
   private mapWait: { id: string; asm: MapAssembler; timer: ReturnType<typeof setTimeout> } | null = null
 
   constructor(
@@ -200,6 +202,7 @@ export class NetSession {
         if (isCustomMapId(v.mapId)) this.ensureMap(v.mapId)
       },
       onMapPart: (p) => this.onMapPart(p),
+      onReplayPart: (p) => this.onReplayPart(p),
       onChat: (m) => this.emit('net:chat', m),
       onError: (_code, message) => this.emit('net:error', message),
       onReconnecting: () => this.emit('net:error', 'Зв’язок із грою втрачено, перепідключаюся…'),
@@ -262,6 +265,36 @@ export class NetSession {
     } catch {
       this.mapFailed(CORRUPT_MAP)
     }
+  }
+
+  /** Просимо в хоста запис партії (renderer натиснув «Переглянути запис»); результат іде в `net:replay` */
+  getReplay(): void {
+    if (this.replayWait || !this.client) return
+    const timer = setTimeout(() => this.replayFailed(REPLAY_LATE), MAP_TIMEOUT_MS)
+    this.replayWait = { asm: new ReplayAssembler(), timer }
+    this.client.getReplay()
+  }
+
+  private onReplayPart(part: unknown): void {
+    const w = this.replayWait
+    if (!w) return
+    try {
+      const frames = w.asm.add(part)
+      if (!frames) return
+      clearTimeout(w.timer)
+      this.replayWait = null
+      this.emit('net:replay', frames)
+    } catch {
+      this.replayFailed(CORRUPT_REPLAY)
+    }
+  }
+
+  /** Запис не отримано: гру не закриваємо, лише повідомляємо й знімаємо «Завантаження…» */
+  private replayFailed(message: string): void {
+    if (this.replayWait) clearTimeout(this.replayWait.timer)
+    this.replayWait = null
+    this.emit('net:error', message)
+    this.emit('net:replay', null)
   }
 
   /** Карту не отримано чи вона зіпсована: показуємо помилку й виходимо з гри, вона не відкривається */
@@ -504,6 +537,8 @@ export class NetSession {
   async leave(): Promise<void> {
     if (this.mapWait) clearTimeout(this.mapWait.timer)
     this.mapWait = null
+    if (this.replayWait) clearTimeout(this.replayWait.timer)
+    this.replayWait = null
     this.mapSent = ''
     this.hostCustom = null
     this.client?.close()

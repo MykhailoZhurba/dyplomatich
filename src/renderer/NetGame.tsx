@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { AdminEdit, Build, GameMap, Order, Phase, RetreatChoice } from '../core'
+import { useEffect, useState } from 'react'
+import type { AdminEdit, Build, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
 import { areFriends, buildSlots, formStatus, provOf, retreatOptions, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
@@ -47,6 +47,22 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
   )
   const [disbands, setDisbands] = useState<string[]>(view.myForm?.disbands ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
+  /** Запис партії: від старого хоста приходить у view, від нового його треба попросити */
+  const [fetched, setFetched] = useState<ReplayFrame[] | null>(null)
+  const [replayLoading, setReplayLoading] = useState(false)
+  const frames = view.replay ?? fetched
+  useEffect(() => net?.onReplay((f) => {
+    setReplayLoading(false)
+    if (f) {
+      setFetched(f)
+      setReplayOpen(true)
+    }
+  }), [net])
+  const openReplay = () => {
+    if (frames) return setReplayOpen(true)
+    setReplayLoading(true)
+    net?.getReplay()
+  }
 
   const report = async (description: string) => {
     const orders = Object.values(drafts)
@@ -54,7 +70,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
       const d = await net?.debugSnapshot()
       if (d) return saveBugReport(buildBugReport(hostReportInput(d, description)))
     }
-    return saveBugReport(buildBugReport({ mode: isHost ? 'host' : 'player', mapId: view.mapId, description, state: view.state, log: view.log, replay: view.replay ?? [], orders, view }))
+    return saveBugReport(buildBugReport({ mode: isHost ? 'host' : 'player', mapId: view.mapId, description, state: view.state, log: view.log, replay: frames ?? [], orders, view }))
   }
 
   const pname = (p: string) => powerName(mapView.powers[p], p)
@@ -165,7 +181,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
           <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
           {over && <div className="winner" role="status">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
-            {over && view.replay && <button className="primary" onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
+            {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
             <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} />
@@ -299,7 +315,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
           <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{tr(l)}</li>)}</ul>
         </section>
       </aside>
-      {replayOpen && view.replay && <Replay map={map} view={mapView} base={state} frames={view.replay} onClose={() => setReplayOpen(false)} />}
+      {replayOpen && frames && <Replay map={map} view={mapView} base={state} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>
   )
 }

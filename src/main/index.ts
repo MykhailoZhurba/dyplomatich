@@ -96,6 +96,7 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
     const m = parseClientMsg({ t: 'help', bot, unit, ...(to === undefined || to === null ? {} : { to }) })
     if (m?.t === 'help') s.help(m.bot, m.unit, m.to)
   })
+  ipcMain.on('net:getReplay', () => s.getReplay())
   ipcMain.on('net:chat', (_e, to: unknown, text: unknown) => {
     const m = parseClientMsg({ t: 'chat', to, text })
     if (m?.t === 'chat') s.chat(m.to, m.text)
