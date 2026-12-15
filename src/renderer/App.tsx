@@ -35,6 +35,11 @@ export function App() {
     setSession((s) => s + 1)
     setSoloPower(null)
   }
+  const returnToMenu = () => { setMode('menu'); setSoloPower(null) }
+  const leaveGame = () => {
+    if ((mode === 'local' || (mode === 'solo' && soloPower)) && !window.confirm(t('gameMenu.localLeaveConfirm'))) return
+    returnToMenu()
+  }
   const hasNet = typeof window !== 'undefined' && !!window.net
   return (
     <div className="app">
@@ -48,7 +53,7 @@ export function App() {
           </select>
         )}
         {(mode === 'local' || (mode === 'solo' && soloPower)) && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
-        {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide') && <button className="ghost" onClick={() => { setMode('menu'); setSoloPower(null) }}>{t('app.menu')}</button>}
+        {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
         <LangSwitch />
       </header>
       {mode === 'menu' && (
@@ -65,9 +70,9 @@ export function App() {
           </section>
         </div>
       )}
-      {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} onExit={() => setMode('menu')} />}
+      {mode === 'local' && <LocalGame key={`${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} onExit={returnToMenu} />}
       {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={(power, level) => { setSoloLevel(level); setSoloPower(power) }} />}
-      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} human={soloPower} botLevel={soloLevel} onExit={() => { setMode('menu'); setSoloPower(null) }} />}
+      {mode === 'solo' && soloPower && <LocalGame key={`solo-${session}-${mapId}`} map={MAPS[mapId]!.map} view={MAPS[mapId]!.view} human={soloPower} botLevel={soloLevel} onExit={returnToMenu} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}
