@@ -1,6 +1,7 @@
 /* Тема: штабний стіл. Темна рамка, карта як стара мапа на пергаменті.
    Контраст тексту не нижче WCAG AA (4.5:1), фокус клавіатури видно всюди, рух вимикається за системним налаштуванням. */
 :root {
+  --move-ms: 900ms;
   --bg: #11151c;
   --panel: #1a2029;
   --panel-2: #222a36;
@@ -61,7 +62,10 @@ body {
 .board > svg { max-height: 100%; max-width: 100%; width: auto; height: 100%; border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 0 6px #3a2f1d, 0 0 0 8px #6b5530; }
 .board > svg:focus-visible { outline-offset: 10px; }
 
-.unit { cursor: pointer; transition: transform 0.15s; }
+.unit { cursor: pointer; transition: transform var(--move-ms) cubic-bezier(0.45, 0, 0.25, 1); animation: unit-in 0.4s ease-out; }
+@keyframes unit-in { from { opacity: 0; } to { opacity: 1; } }
+/* Перефарбування провінцій і ТЦК: після прибуття юнітів */
+.owner-fill { transition: fill 0.7s ease, fill-opacity 0.7s ease; transition-delay: var(--move-ms); }
 .unit:hover .token { filter: brightness(1.15); }
 .unit:focus-visible { outline: none; }
 .unit .focus-ring { opacity: 0; pointer-events: none; }
