@@ -9,6 +9,7 @@ import { SoloSetup } from './SoloSetup'
 import { NetApp } from './NetApp'
 import { mapTitle, t, useLang } from './i18n'
 import { DEFAULT_MAP_ID, MAPS } from './mapData'
+import { leaveWithConfirm } from './leaveGuard'
 
 type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide'
 
@@ -36,10 +37,8 @@ export function App() {
     setSoloPower(null)
   }
   const returnToMenu = () => { setMode('menu'); setSoloPower(null) }
-  const leaveGame = () => {
-    if ((mode === 'local' || (mode === 'solo' && soloPower)) && !window.confirm(t('gameMenu.localLeaveConfirm'))) return
-    returnToMenu()
-  }
+  const matchActive = mode === 'local' || (mode === 'solo' && !!soloPower)
+  const leaveGame = () => leaveWithConfirm(matchActive, () => window.confirm(t('gameMenu.localLeaveConfirm')), returnToMenu)
   const hasNet = typeof window !== 'undefined' && !!window.net
   return (
     <div className="app">
@@ -52,7 +51,7 @@ export function App() {
             {Object.keys(MAPS).map((id) => <option key={id} value={id}>{mapTitle(id)}</option>)}
           </select>
         )}
-        {(mode === 'local' || (mode === 'solo' && soloPower)) && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
+        {matchActive && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
         {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
         <LangSwitch />
       </header>
