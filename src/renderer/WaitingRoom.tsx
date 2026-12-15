@@ -3,7 +3,7 @@ import type { BotLevel } from '../bot'
 import type { GameMap } from '../core'
 import type { HostInfo } from '../shared/api'
 import type { PlayerView } from '../shared/protocol'
-import { powerName, t, tr, useLang } from './i18n'
+import { powerName, safe, t, tr, useLang } from './i18n'
 import type { MapView } from './mapData'
 
 interface Props {
@@ -20,7 +20,7 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
   useLang()
   const [copied, setCopied] = useState(false)
   const [level, setLevel] = useState<BotLevel>('easy')
-  const taken = new Map(view.players.filter((p) => p.power).map((p) => [p.power as string, p.name]))
+  const taken = new Map(view.players.filter((p) => p.power).map((p) => [p.power as string, safe(p.name)]))
   const botPowers = new Set(view.bots.map((b) => b.power))
   const copy = async () => {
     if (!info) return

@@ -6,7 +6,7 @@ import { BotSeats } from './BotSeats'
 import { AdminPanel, ChatPanel, type useChat } from './Chat'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
-import { powerName, provinceName, t, tr, unitName, useLang } from './i18n'
+import { powerName, provinceName, safe, t, tr, unitName, useLang } from './i18n'
 import { weekLabel } from './i18n/calendar'
 import { MapView } from './MapView'
 import { OrderPanel } from './OrderPanel'
@@ -46,7 +46,7 @@ export function NetGame({ view, map, mapView, isHost, chat, onLeave }: Props) {
   /** Хто грає за державу: ім'я гравця (і чи він у мережі) або бот */
   const holder = (p: string): { label: string; offline?: boolean } | null => {
     const pl = view.players.find((x) => x.power === p)
-    if (pl) return { label: pl.name, offline: !pl.connected }
+    if (pl) return { label: safe(pl.name), offline: !pl.connected }
     return view.bots.some((b) => b.power === p) ? { label: t('bots.tag') } : null
   }
   const unitMap = new Map(state.units.map((u) => [u.id, u]))

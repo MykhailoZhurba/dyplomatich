@@ -7,7 +7,7 @@ import { LangSwitch } from './LangSwitch'
 import { LocalGame } from './LocalGame'
 import { SoloSetup } from './SoloSetup'
 import { NetApp } from './NetApp'
-import { mapTitle, t, useLang } from './i18n'
+import { getStreamer, mapTitle, setStreamer, t, useLang } from './i18n'
 import { DEFAULT_MAP_ID, MAPS } from './mapData'
 import { leaveWithConfirm } from './leaveGuard'
 import { loadLocalSave, type LocalSave } from './localSave'
@@ -79,6 +79,7 @@ export function App() {
             <MenuItem onClick={() => setMode('local')} title={t('menu.local')} note={t('menu.note.local')} />
             <MenuItem onClick={() => setMode('editor')} title={t('menu.editor')} note={t('menu.note.editor')} />
             <MenuItem onClick={() => setMode('guide')} title={t('menu.guide')} note={t('menu.note.guide')} />
+            <MenuItem onClick={() => setStreamer(!getStreamer())} title={t(getStreamer() ? 'streamer.on' : 'streamer.off')} note={t('streamer.note')} />
             {!hasNet && <p className="hint">{t('menu.noNet')}</p>}
           </section>
         </div>

@@ -2,13 +2,30 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defaultUnitName } from '../../core'
 import { MAPS } from '../../shared/maps'
 import { en } from './en'
-import { fitLabel, powerName, provinceName, setLang, t, tr, unitName } from './index'
+import { fitLabel, getStreamer, powerName, provinceName, safe, setLang, setStreamer, t, tr, unitName } from './index'
 import { translateMessage } from './messages'
 import { uk } from './uk'
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
 
-afterEach(() => setLang('uk'))
+afterEach(() => {
+  setLang('uk')
+  setStreamer(false)
+})
+
+describe('режим стрімера', () => {
+  it('вимкнений за замовчуванням і нічого не ховає', () => {
+    expect(getStreamer()).toBe(false)
+    expect(safe('ти nigga')).toBe('ти nigga')
+  })
+
+  it('увімкнений ховає образи в чаті, нікнеймах і назвах юнітів', () => {
+    setStreamer(true)
+    expect(safe('ти nigga')).toBe('ти *****')
+    expect(safe('бляха, атакую')).toBe('бляха, атакую')
+    expect(unitName({ name: 'Hitler', type: 'army', id: 'a1' })).toBe('******')
+  })
+})
 
 describe('словники', () => {
   it('англійський має ті самі ключі, що й український', () => {
