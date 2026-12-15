@@ -4,41 +4,41 @@ export function scCount(map: GameMap, owners: GameState['owners'], power: PowerI
   return Object.values(map.provinces).filter((p) => p.supplyCenter && owners[p.id] === power).length
 }
 
-/** Групи живих держав, пов'язаних союзами (союзник союзника теж у групі) */
-export function allianceGroups(map: GameMap, state: Pick<GameState, 'eliminated' | 'alliances'>): PowerId[][] {
-  const alive = map.powers.filter((p) => !state.eliminated.includes(p))
-  const seen = new Set<PowerId>()
-  const groups: PowerId[][] = []
-  for (const start of alive) {
-    if (seen.has(start)) continue
-    const group: PowerId[] = []
-    const stack = [start]
-    while (stack.length) {
-      const p = stack.pop() as PowerId
-      if (seen.has(p)) continue
-      seen.add(p)
-      group.push(p)
-      for (const a of state.alliances) {
-        const other = a.a === p ? a.b : a.b === p ? a.a : null
-        if (other && alive.includes(other)) stack.push(other)
-      }
-    }
-    groups.push(group)
+/** Чи кожна пара держав у наборі має прямий союз */
+function allAllied(powers: PowerId[], alliances: GameState['alliances']): boolean {
+  const has = (x: PowerId, y: PowerId) => alliances.some((a) => (a.a === x && a.b === y) || (a.a === y && a.b === x))
+  return powers.every((x, i) => powers.slice(i + 1).every((y) => has(x, y)))
+}
+
+/** Усі набори живих держав, де кожна має прямий союз з кожною (самотня держава теж такий набір) */
+function alliedSets(alive: PowerId[], alliances: GameState['alliances']): PowerId[][] {
+  const sets: PowerId[][] = []
+  for (let mask = 1; mask < 1 << alive.length; mask++) {
+    const set = alive.filter((_, i) => mask & (1 << i))
+    if (allAllied(set, alliances)) sets.push(set)
   }
-  return groups
+  return sets
 }
 
 /**
- * Переможці. Режими: група союзників тримає більше половини всіх ЦС, або лишилась одна група (чи одна держава).
- * Самотня держава це група з одного.
+ * Переможці. Перемагають разом лише **прямі** союзники: кожна держава набору має союз з кожною іншою
+ * (союзник союзника без власного союзу не рахується; рішення власника 2026-12-15).
+ * Режими: (а) набір тримає більше половини всіх ЦС; якщо таких наборів кілька з однаковою найбільшою сумою, переможця нема;
+ * (б) «останній живий»: усі живі держави прямо союзні між собою (чи лишилась одна).
  */
 export function findWinner(
   map: GameMap,
   state: Pick<GameState, 'owners' | 'eliminated' | 'victoryMode' | 'alliances'>
 ): PowerId[] {
-  const groups = allianceGroups(map, state)
-  if (state.victoryMode === 'last') return groups.length === 1 ? (groups[0] as PowerId[]) : []
+  const alive = map.powers.filter((p) => !state.eliminated.includes(p))
+  if (state.victoryMode === 'last') return alive.length > 0 && allAllied(alive, state.alliances) ? alive : []
   const total = Object.values(map.provinces).filter((p) => p.supplyCenter).length
   const sum = (g: PowerId[]) => g.reduce((n, p) => n + scCount(map, state.owners, p), 0)
-  return groups.find((g) => sum(g) * 2 > total) ?? []
+  const winning = alliedSets(alive, state.alliances).filter((g) => sum(g) * 2 > total)
+  if (!winning.length) return []
+  const best = Math.max(...winning.map(sum))
+  // Ширший набір з тією ж сумою включає держави без ЦС; вони теж союзники всіх, тож перемагають разом
+  const top = winning.filter((g) => sum(g) === best)
+  const widest = top.reduce((a, b) => (b.length > a.length ? b : a))
+  return top.every((g) => g.every((p) => widest.includes(p))) ? widest : []
 }

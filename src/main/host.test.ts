@@ -282,6 +282,12 @@ describe('чат', () => {
     expect(chats(a)[0]).toMatchObject({ from: 'P', to: 'Q', at: 1_000, id: 1 })
   })
 
+  it('хост ховає банворди в чаті зірочками', () => {
+    const { host, a, b } = three()
+    host.handle(a, { t: 'chat', to: 'all', text: 'ну ти й сука' })
+    expect(texts(b)).toEqual(['ну ти й ****'])
+  })
+
   it('загальний чат бачать усі, а на вході приходить лише дозволена історія', () => {
     const { host, a, c } = three()
     host.handle(a, { t: 'chat', to: 'all', text: 'усім' })

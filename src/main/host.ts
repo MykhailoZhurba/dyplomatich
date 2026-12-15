@@ -9,7 +9,7 @@ import {
   buildSlots, createGame, declineAlliance, formStatus, proposeAlliance, recordFrame, renameUnit
 } from '../core'
 import { MAPS } from '../shared/maps'
-import { isNameAllowed } from '../shared/banwords'
+import { censor, isNameAllowed } from '../shared/banwords'
 
 const BAD_NAME = 'Нікнейм містить заборонене слово'
 import { CHAT_ALL, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
@@ -170,7 +170,7 @@ export class GameHost {
       return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
     }
     this.chatTimes.set(p.id, [...recent, now])
-    const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: msg.text }
+    const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: censor(msg.text) }
     this.deliver(m)
   }
 

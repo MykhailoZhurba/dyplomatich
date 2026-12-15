@@ -239,9 +239,19 @@ describe('ФОРМ', () => {
       expect(findWinner(testMap, { ...base, owners: start, alliances: [pact('P', 'R')] })).toEqual([])
     })
 
-    it('союзник союзника входить у ту саму групу', () => {
-      const o = { ...createGame(testMap).owners, p1: 'P', p2: 'Q', p4: 'Q', p5: 'R', p6: 'R' }
-      expect(findWinner(testMap, { ...base, owners: o, alliances: [pact('P', 'Q'), pact('Q', 'R')] }).sort()).toEqual(['P', 'Q', 'R'])
+    it('перемагають лише прямі союзники: союзник союзника не рахується', () => {
+      // P:2, Q:1, R:2, p6 нічий: жодна пара прямих союзників не має 4 із 6, а трійка мала б 5
+      const o = { ...createGame(testMap).owners, p1: 'P', p2: 'P', p4: 'Q', p5: 'R', p6: 'нічий', r1: 'R' }
+      const chain = [pact('P', 'Q'), pact('Q', 'R')]
+      expect(findWinner(testMap, { ...base, owners: o, alliances: chain })).toEqual([])
+      expect(findWinner(testMap, { ...base, owners: o, alliances: [...chain, pact('P', 'R')] }).sort()).toEqual(['P', 'Q', 'R'])
+      // Q+R = 4 із 6: перемагають лише вони, P (союзник лише Q) ні
+      expect(findWinner(testMap, { ...base, owners: { ...o, p1: 'Q' }, alliances: chain }).sort()).toEqual(['Q', 'R'])
+    })
+
+    it('два різні набори з однаковою найбільшою сумою: переможця нема', () => {
+      const o = { ...createGame(testMap).owners, p1: 'P', p2: 'P', p4: 'Q', p5: 'Q', p6: 'R', r1: 'R' } // P:2, Q:2, R:2
+      expect(findWinner(testMap, { ...base, owners: o, alliances: [pact('P', 'Q'), pact('Q', 'R')] })).toEqual([])
     })
 
     it('режим «останній живий»: одна група або одна держава', () => {
@@ -249,6 +259,9 @@ describe('ФОРМ', () => {
       expect(findWinner(testMap, last)).toEqual([])
       expect(findWinner(testMap, { ...last, alliances: [pact('P', 'Q')] }).sort()).toEqual(['P', 'Q'])
       expect(findWinner(testMap, { ...last, eliminated: ['P', 'R'] })).toEqual(['Q'])
+      const all3 = { ...base, victoryMode: 'last' as const }
+      expect(findWinner(testMap, { ...all3, alliances: [pact('P', 'Q'), pact('Q', 'R')] })).toEqual([])
+      expect(findWinner(testMap, { ...all3, alliances: [pact('P', 'Q'), pact('Q', 'R'), pact('R', 'P')] }).sort()).toEqual(['P', 'Q', 'R'])
     })
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBanword, isNameAllowed, skeleton } from './banwords'
+import { censor, findBanword, isNameAllowed, skeleton } from './banwords'
 
 describe('фільтр нікнеймів', () => {
   it('ловить мат різними мовами', () => {
@@ -8,7 +8,7 @@ describe('фільтр нікнеймів', () => {
   })
 
   it('ловить образи й нацистські гасла', () => {
-    for (const n of ['nigger', 'n1gg3r', 'faggot', 'Sieg Heil', 'Adolf_Hitler', 'xX1488Xx', 'kkk', 'kys', 'нігер', 'кацап'])
+    for (const n of ['nigger', 'n1gg3r', 'faggot', 'Sieg Heil', 'Adolf_Hitler', 'xX1488Xx', 'kkk', 'kys', 'нігер', 'хохол', 'хохли', 'укропи', 'бандерлоги'])
       expect(findBanword(n), n).not.toBeNull()
   })
 
@@ -27,7 +27,7 @@ describe('фільтр нікнеймів', () => {
     for (const n of [
       'Піт', 'Кім', 'Олександр', 'Херсонець', 'Computer', 'Unique', 'Disputa', 'Assassin', 'Classic', 'Dickens', 'Hancock',
       'Sussex', 'Analyst', 'Grape', 'Scunthorpe', 'Nigeria', 'Lebanon', 'Tsukasa', 'Cocktail', 'Shiitake', 'Therapist', 'Хохлома', 'Педикюр', 'Мандат', 'Mr_Smith 99',
-      'Кайзер Вільгельм', 'Napoleon', 'Шевченко', 'Тарас', 'Sniper_UA'
+      'Кайзер Вільгельм', 'Napoleon', 'Шевченко', 'Тарас', 'Sniper_UA', 'Москаль'
     ])
       expect(findBanword(n), n).toBeNull()
   })
@@ -36,5 +36,11 @@ describe('фільтр нікнеймів', () => {
     expect(isNameAllowed('')).toBe(true)
     expect(isNameAllowed('...')).toBe(true)
     expect(skeleton('A.b  C')).toBe('a b c')
+  })
+
+  it('чат: заборонені слова ховаються зірочками, решта лишається', () => {
+    expect(censor('йди нахуй, kurwa!')).toBe('йди ****** ******')
+    expect(censor('атакую Херсон через Мадрид')).toBe('атакую Херсон через Мадрид')
+    expect(censor('ти dick')).toBe('ти ****')
   })
 })
