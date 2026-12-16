@@ -8,6 +8,9 @@ import { MapEditor } from './editor/MapEditor'
 import { LangSwitch } from './LangSwitch'
 import { LocalGame } from './LocalGame'
 import { SoloSetup } from './SoloSetup'
+import { UpdateBanner } from './UpdateBanner'
+import { useAppInfo } from './useVersions'
+import { Versions } from './Versions'
 import { NetApp } from './NetApp'
 import { Stats } from './Stats'
 import { getStreamer, setStreamer, t, useLang } from './i18n'
@@ -18,7 +21,7 @@ import { leaveWithConfirm } from './leaveGuard'
 import { loadLocalSave, type LocalSave } from './localSave'
 import { TUTORIAL_MAP, TUTORIAL_POWER, tutorialFits } from './tutorial/start'
 
-type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide' | 'tutorial' | 'stats'
+type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide' | 'tutorial' | 'stats' | 'versions'
 
 /** Пункт головного меню: назва і пояснення одним рядком */
 function MenuItem({ title, note, onClick, disabled, primary }: { title: string; note: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
@@ -65,10 +68,13 @@ export function App() {
   const returnToMenu = () => { setMode('menu'); setSoloPower(null); setResumed(null) }
   const matchActive = mode === 'local' || mode === 'tutorial' || (mode === 'solo' && !!soloPower)
   const leaveGame = () => leaveWithConfirm(matchActive, () => window.confirm(t('gameMenu.localLeaveConfirm')), returnToMenu)
+  const appInfo = useAppInfo()
+  const [versionsFocus, setVersionsFocus] = useState<string>()
+  const openVersions = (focus?: string) => { setVersionsFocus(focus); setMode('versions') }
   const hasNet = typeof window !== 'undefined' && !!window.net
   return (
     <div className="app">
-      {(mode === 'menu' || mode === 'guide' || mode === 'stats') && <Backdrop />}
+      {(mode === 'menu' || mode === 'guide' || mode === 'stats' || mode === 'versions') && <Backdrop />}
       <header className="topbar">
         <h1 className="brand">DIPLOMATYCH <small>{t(`app.mode.${mode}`)}</small></h1>
         <div className="spacer" />
@@ -76,12 +82,13 @@ export function App() {
           <MapSelect value={mapId} onChange={(id) => { setResumed(null); setMapId(id) }} ariaLabel={t('app.map')} />
         )}
         {matchActive && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
-        {(mode === 'local' || mode === 'solo' || mode === 'tutorial' || mode === 'editor' || mode === 'guide' || mode === 'stats') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
+        {(mode === 'local' || mode === 'solo' || mode === 'tutorial' || mode === 'editor' || mode === 'guide' || mode === 'stats' || mode === 'versions') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
         <LangSwitch />
       </header>
       {mode === 'menu' && (
         <div className="menu">
           <section className="card form-card">
+            {appInfo && <UpdateBanner current={appInfo.current} kind={appInfo.kind} onNews={openVersions} />}
             <h2>{t('menu.start')}</h2>
             {saved && <MenuItem primary onClick={() => resume(saved)} title={t('menu.continue')} note={t('menu.note.continue', { mode: t(saved.mode === 'solo' ? 'menu.solo' : 'menu.local'), map: mapLabel(saved.mapId, saved.customMap?.title), turn: saved.game.turn })} />}
             <MenuItem primary={!saved} onClick={() => setMode('solo')} title={t('menu.solo')} note={t('menu.note.solo')} />
@@ -92,6 +99,7 @@ export function App() {
             <MenuItem onClick={() => setMode('editor')} title={t('menu.editor')} note={t('menu.note.editor')} />
             <MenuItem onClick={() => setMode('stats')} title={t('menu.stats')} note={t('menu.note.stats')} />
             <MenuItem onClick={() => setMode('guide')} title={t('menu.guide')} note={t('menu.note.guide')} />
+            {appInfo && <MenuItem onClick={() => openVersions()} title={t('menu.versions')} note={t('menu.note.versions', { version: appInfo.current })} />}
             <MenuItem onClick={() => setStreamer(!getStreamer())} title={t(getStreamer() ? 'streamer.on' : 'streamer.off')} note={t('streamer.note')} />
             <A11yMenu />
             {!hasNet && <p className="hint">{t('menu.noNet')}</p>}
@@ -107,6 +115,7 @@ export function App() {
       {mode === 'stats' && <Stats />}
       {mode === 'local' && ready && <LocalGame key={`${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} onExit={returnToMenu} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
+      {mode === 'versions' && appInfo && <Versions info={appInfo} focus={versionsFocus} onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}
     </div>

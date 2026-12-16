@@ -1,5 +1,8 @@
+import { versionsUk } from './versions.uk'
+
 /** Український словник: вихідна мова, за ключами якої перевіряється англійський */
 export const uk = {
+  ...versionsUk,
   'common.back': 'Назад',
   'common.leave': 'Вийти',
   'lang.label': 'Мова',
