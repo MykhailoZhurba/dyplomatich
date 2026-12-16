@@ -33,3 +33,21 @@ describe('налаштування партії в UI', () => {
     expect(draftToSetup(testMap, { ...DEFAULT_DRAFT, removed: ['P', 'Q'] }).ok).toBe(false)
   })
 })
+
+describe('туман війни в налаштуваннях', () => {
+  it('типово вимкнений і в налаштування не потрапляє', () => {
+    expect(draftToSetup(testMap, DEFAULT_DRAFT)).toEqual({ ok: true, setup: { victoryMode: 'majority' } })
+    const r = draftToSetup(testMap, DEFAULT_DRAFT)
+    expect(r.ok && r.setup.options).toBeFalsy()
+  })
+
+  it('увімкнений іде в налаштування партії', () => {
+    const r = draftToSetup(testMap, { ...DEFAULT_DRAFT, fog: true })
+    expect(r.ok && r.setup.options).toEqual({ fog: true })
+  })
+
+  it('сценарій не скидає туман', () => {
+    const quick = scenario('quick')
+    expect(applyScenario({ ...DEFAULT_DRAFT, fog: true }, quick).fog).toBe(true)
+  })
+})

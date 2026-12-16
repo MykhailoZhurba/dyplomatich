@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { BotLevel } from '../bot'
+import { A11yMenu } from './A11yMenu'
 import type { GameSetup } from '../core'
 import { Backdrop } from './Backdrop'
 import { Guide } from './Guide'
@@ -88,6 +89,7 @@ export function App() {
             <MenuItem onClick={() => setMode('stats')} title={t('menu.stats')} note={t('menu.note.stats')} />
             <MenuItem onClick={() => setMode('guide')} title={t('menu.guide')} note={t('menu.note.guide')} />
             <MenuItem onClick={() => setStreamer(!getStreamer())} title={t(getStreamer() ? 'streamer.on' : 'streamer.off')} note={t('streamer.note')} />
+            <A11yMenu />
             {!hasNet && <p className="hint">{t('menu.noNet')}</p>}
           </section>
         </div>

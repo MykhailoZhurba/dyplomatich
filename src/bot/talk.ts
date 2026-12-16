@@ -29,7 +29,7 @@ export function applyBotDiplomacy(
   let i = 0
   for (const [power, level] of bots) {
     if (s.eliminated.includes(power)) continue
-    const actions = createBot(level).diplomacy({ map, power, state: playerState(s, power), seed: (seed + i++ * 7919) >>> 0 })
+    const actions = createBot(level).diplomacy({ map, power, state: playerState(s, power, map), seed: (seed + i++ * 7919) >>> 0 })
     for (const a of actions) {
       try {
         if (a.action === 'accept') {

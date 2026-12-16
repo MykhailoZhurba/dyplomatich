@@ -16,8 +16,8 @@ export interface ToolState {
   coast?: { province: ProvinceId; nodes: Node[] }
 }
 
-/** Стан для адмін-карти: вигляд хоста, але з повними таємними союзами */
-export const adminState = (view: GameState, info: AdminInfo): GameState => ({ ...view, alliances: info.alliances, proposals: info.proposals })
+/** Стан для адмін-карти: вигляд хоста (у тумані повний стан), але з повними таємними союзами */
+export const adminState = (view: GameState, info: AdminInfo): GameState => ({ ...(info.state ?? view), alliances: info.alliances, proposals: info.proposals })
 
 const provinces = (nodes: Node[]): ProvinceId[] => [...new Set(nodes.map(provOf))]
 

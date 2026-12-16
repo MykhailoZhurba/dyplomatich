@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PROTOCOL_VERSION, decodeInvite, encodeInvite, parseClientMsg, type HostMsg, type PlayerView } from '../shared/protocol'
-import { testMap } from '../core/testkit'
+import { stateWith, testMap } from '../core/testkit'
 import { GameHost, type Conn } from './host'
 
 class FakeConn implements Conn {
@@ -756,5 +756,61 @@ describe('адмін-панель', () => {
     expect(back.state.turn).toBe(1)
     delete save.checkpoints
     expect(GameHost.restore(save, { map: testMap }).adminOrders().rollback).toEqual([])
+  })
+})
+
+describe('підсумок ходу для гравців', () => {
+  const clash = () => {
+    const { host, p, q } = setup()
+    const spectator = join(host, 'Глядач')
+    host.start()
+    host.setState(stateWith([['a1', 'P', 'army', 'p3'], ['q1', 'Q', 'army', 'p4']]))
+    expect(p.view.lastSummary).toBeUndefined()
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a1', to: 'p4' }] })
+    host.handle(q, { t: 'orders', orders: [{ type: 'move', unit: 'q1', to: 'p0' }] })
+    return { host, p, q, spectator }
+  }
+
+  it('після розрахунку кожен бачить причини невдач лише власних юнітів', () => {
+    const { p, q } = clash()
+    const mine = (v: PlayerView) => v.lastSummary?.events.filter((e) => e.kind === 'failed').map((e) => [e.unit?.id, e.reason])
+    expect(mine(p.view)).toEqual([['a1', 'bounced']])
+    expect(mine(q.view)).toEqual([['q1', 'cut']])
+  })
+
+  it('підсумок не розкриває чужих наказів і причин', () => {
+    const { p, q } = clash()
+    expect(JSON.stringify(p.view.lastSummary)).not.toContain('q1')
+    expect(JSON.stringify(q.view.lastSummary)).not.toContain('a1')
+    expect(JSON.stringify(p.view.lastSummary)).not.toContain('cut')
+    expect(JSON.stringify(q.view.lastSummary)).not.toContain('bounced')
+  })
+
+  it('гравець без держави підсумку не отримує, а id росте з кожним розрахунком', () => {
+    const { host, p, spectator } = clash()
+    expect(spectator.view.lastSummary).toBeUndefined()
+    const first = p.view.lastSummary!.id
+    expect(first).toBeGreaterThan(0)
+    expect(p.view.lastSummary?.turn).toBe(1)
+    host.handle(p, { t: 'orders', orders: [] })
+    host.forceResolve()
+    expect(p.view.lastSummary!.id).toBeGreaterThan(first)
+  })
+
+  it('хід і автоматичне ПОФАРБУВАННЯ утворюють один підсумок', () => {
+    const { host, p, q } = setup()
+    host.start()
+    host.setState(stateWith([['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p4']]))
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a1', to: 'p0' }] })
+    host.handle(q, { t: 'orders', orders: [] })
+    const kinds = q.view.lastSummary!.events.map((e) => e.kind)
+    expect(kinds).toEqual(expect.arrayContaining(['move', 'painted']))
+    expect(host.state.turn).toBe(2)
+  })
+
+  it('відкат адміна прибирає підсумок', () => {
+    const { host, p } = clash()
+    host.rollback(1, 'move')
+    expect(p.view.lastSummary).toBeUndefined()
   })
 })

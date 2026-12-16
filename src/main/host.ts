@@ -1,17 +1,20 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import {
-  answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
+  answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState, syncDraw,
   type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
 } from '../bot'
-import type { AdminEdit, Build, GameMap, GameSetup, GameState, MapDef, Phase, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
+import type { AdminEdit, Build, GameMap, GameSetup, GameState, MapDef, MoveResult, Phase, Order, PowerId, ReplayFrame, RetreatChoice, TurnSummary, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit
+  appendSummary, applyAdminEdit, buildSlots, createGame, declineAlliance, fogActive, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit, summarizePhase, summaryVisibility,
+  voteDraw, withdrawDraw
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { addBetrayals, buildGameRecord, cleanCounts, type GameRecord, type Holder } from '../shared/stats'
 import { MAPS, type MapView } from '../shared/maps'
+import { DeadlineClock, deadlineLine, type DeadlineSave, type Timers } from './deadline'
+import { MAX_SPECTATORS, spectatorState } from './hostSpectate'
 import { CHAT_ALL, MAP_PART_BYTES, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
@@ -44,6 +47,8 @@ interface Player {
   name: string
   token: string
   power: PowerId | null
+  /** Глядач: без держави, бачить гру із затримкою в один хід, нічого не здає й не пише */
+  spectator?: true
   conn: Conn | null
 }
 
@@ -71,6 +76,8 @@ export interface HostOptions {
   rng?: () => number
   /** Годинник хоста (для часу повідомлень і захисту від флуду), у тестах підміняється */
   now?: () => number
+  /** Таймери дедлайну фази, у тестах підміняються */
+  timers?: Timers
   /** Після кожної зміни стану чи чату: тут сесія робить автозбереження */
   onChange?: (host: GameHost) => void
 }
@@ -87,13 +94,17 @@ export interface HostSave {
   frames: ReplayFrame[]
   log: string[]
   chatLog: ChatMessage[]
-  players: { id: string; name: string; token: string; power: PowerId | null }[]
+  players: { id: string; name: string; token: string; power: PowerId | null; spectator?: true }[]
   bots: [PowerId, BotLevel][]
   /** Точки відкату адміна; у старих збереженнях немає */
   checkpoints?: GameState[]
   /** Скільки зрад зробила кожна держава (для статистики); у старих збереженнях немає */
   betrayals?: Record<PowerId, number>
+  /** Дедлайн поточної фази; у старих збереженнях немає */
+  deadline?: DeadlineSave
 }
+
+const phaseKeyOf = (s: GameState): string => `${s.turn}:${s.phase}`
 
 const same = (a: string, b: string): boolean => {
   const x = Buffer.from(a)
@@ -137,9 +148,17 @@ export class GameHost {
   private checkpoints: GameState[] = []
   /** Зради за партію: пара «хто зраджує» рахується під час розрахунку ходу. Відкат адміна їх не повертає */
   private betrayalCount: Record<PowerId, number> = {}
+  /** Дедлайн поточної фази (час, автоматичний розрахунок, повтор щофази) */
+  private deadline: DeadlineClock
+  /** Останні розрахунки фаз (до трьох за хід) для підсумку ходу: не зберігаються, після відновлення гри підсумку немає */
+  private resolved: { before: GameState; after: GameState; result?: MoveResult }[] = []
+  private resolvedSeq = 0
+  /** Підсумок для кожної держави, лічений один раз на розрахунок */
+  private summaryCache = new Map<PowerId, TurnSummary | null>()
 
   constructor(private opts: HostOptions) {
     this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
+    this.deadline = new DeadlineClock({ now: () => this.now(), onExpire: () => this.expireDeadline(), timers: opts.timers })
   }
 
   /** Знімок для автозбереження */
@@ -154,10 +173,11 @@ export class GameHost {
       frames: this.frames,
       log: this.log,
       chatLog: this.chatLog,
-      players: [...this.players.values()].map(({ id, name, token, power }) => ({ id, name, token, power })),
+      players: [...this.players.values()].map(({ id, name, token, power, spectator }) => ({ id, name, token, power, ...(spectator ? { spectator } : {}) })),
       bots: [...this.bots],
       checkpoints: this.checkpoints,
-      betrayals: this.betrayalCount
+      betrayals: this.betrayalCount,
+      ...(this.deadline.save() ? { deadline: this.deadline.save() as DeadlineSave } : {})
     }
   }
 
@@ -174,6 +194,7 @@ export class GameHost {
     host.bots = new Map(save.bots)
     host.checkpoints = save.checkpoints ?? []
     host.betrayalCount = cleanCounts(save.betrayals, opts.map.powers)
+    host.deadline.restore(phaseKeyOf(save.state), save.started ? save.deadline : undefined)
     return host
   }
 
@@ -235,12 +256,19 @@ export class GameHost {
       return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
     }
     let p = msg.token ? [...this.players.values()].find((x) => same(x.token, msg.token as string)) : undefined
+    const spectate = msg.spectate === true
+    // Нового учасника (чи того, хто до старту передумав бути глядачем або гравцем) приймаємо, лише якщо є місце в його черзі
+    if ((!p || (!this.started && !!p.spectator !== spectate)) && this.seatsFull(spectate)) return this.fail(conn, 'full', spectate ? 'Забагато глядачів' : 'Гра заповнена')
     if (p) {
       p.conn?.close?.()
       if (p.conn) this.byConn.delete(p.conn)
+      if (!this.started && !!p.spectator !== spectate) {
+        p.power = null
+        if (spectate) p.spectator = true
+        else delete p.spectator
+      }
     } else {
-      if (this.players.size >= (this.opts.maxPlayers ?? 16)) return this.fail(conn, 'full', 'Гра заповнена')
-      p = { id: `p${this.players.size + 1}`, name: msg.name, token: randomBytes(24).toString('base64url'), power: null, conn: null }
+      p = { id: `p${this.players.size + 1}`, name: msg.name, token: randomBytes(24).toString('base64url'), power: null, ...(spectate ? { spectator: true as const } : {}), conn: null }
       this.players.set(p.id, p)
     }
     p.conn = conn
@@ -249,6 +277,12 @@ export class GameHost {
     conn.send({ t: 'welcome', playerId: p.id, token: p.token })
     this.broadcast()
     this.sendHistory(p)
+  }
+
+  /** Чи вичерпано місця: гравців не більше `maxPlayers`, глядачів не більше `MAX_SPECTATORS` (окремий ліміт) */
+  private seatsFull(spectator: boolean): boolean {
+    const n = [...this.players.values()].filter((x) => !!x.spectator === spectator).length
+    return n >= (spectator ? MAX_SPECTATORS : (this.opts.maxPlayers ?? 16))
   }
 
   /** Віддає власну карту шматками gzip. На вбудованій карті мовчить; частіше раз на 10 с не відповідає */
@@ -292,6 +326,7 @@ export class GameHost {
   private chat(p: Player, msg: Extract<ClientMsg, { t: 'chat' }>): void {
     const conn = p.conn
     if (!conn) return
+    if (p.spectator) return this.fail(conn, 'not_allowed', 'Глядачі не можуть писати в чат')
     if (!p.power) return this.fail(conn, 'not_allowed', 'Писати в чат можна після вибору держави')
     if (msg.to !== CHAT_ALL && (msg.to === p.power || !this.opts.map.powers.includes(msg.to))) return this.fail(conn, 'not_allowed', 'Такого отримувача немає')
     if (!this.allow(this.chatTimes, p.id, CHAT_BURST, CHAT_WINDOW_MS)) return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
@@ -311,11 +346,12 @@ export class GameHost {
 
   private deliver(m: ChatMessage): void {
     this.chatLog = [...this.chatLog, m].slice(-CHAT_LOG_CAP)
-    for (const x of this.players.values()) if (this.canSee(x.power, m)) x.conn?.send({ t: 'chat', messages: [m] })
+    for (const x of this.players.values()) if (!x.spectator && this.canSee(x.power, m)) x.conn?.send({ t: 'chat', messages: [m] })
     this.opts.onChange?.(this)
   }
 
   private sendHistory(p: Player): void {
+    if (p.spectator) return
     const messages = this.chatLog.filter((m) => this.canSee(p.power, m))
     for (let i = 0; i < messages.length; i += CHAT_HISTORY_BATCH) p.conn?.send({ t: 'chat', messages: messages.slice(i, i + CHAT_HISTORY_BATCH) })
   }
@@ -342,7 +378,14 @@ export class GameHost {
 
   private dispatch(p: Player, msg: Exclude<ClientMsg, { t: 'join' }>): void {
     const s = this.state
+    if (p.spectator && msg.t !== 'setName') throw new Error('Глядач не може цього робити')
     switch (msg.t) {
+      case 'draw': {
+        if (!this.started) throw new Error('Гру ще не розпочато')
+        if (!p.power) throw new Error('У вас немає держави')
+        this.state = msg.vote ? voteDraw(this.opts.map, s, p.power) : withdrawDraw(this.opts.map, s, p.power)
+        return
+      }
       case 'claim': {
         if (this.started) throw new Error('Гру вже розпочато')
         if (!this.opts.map.powers.includes(msg.power)) throw new Error('Такої держави немає')
@@ -433,13 +476,14 @@ export class GameHost {
   /** Рядки журналу про налаштування, що відрізняються від типових */
   private noteSetup({ victoryMode, options }: GameSetup): void {
     if (victoryMode === 'last') this.note('Режим перемоги: останній живий')
+    if (options?.fog) this.note('Туман війни увімкнено')
     if (options?.turnLimit) this.note(`Ліміт ходів: ${options.turnLimit}`)
     if (options?.removed?.length) this.note(`Прибрано з карти: ${options.removed.join(', ')}`)
     if (options?.startWeek) this.note(`Старт із тижня ${options.startWeek}`)
   }
 
   /** Накази всіх, повні союзи й точки відкату, для адмін-панелі хоста. Гравці цього не бачать. */
-  adminOrders(): AdminInfo {
+  adminOrders(withState = false): AdminInfo {
     const rollback = this.checkpoints
       .filter((c) => c.phase !== 'paint')
       .map((c) => ({ turn: c.turn, phase: c.phase }))
@@ -451,7 +495,9 @@ export class GameHost {
       form: [...this.sub.form],
       alliances: this.state.alliances,
       proposals: this.state.proposals,
-      rollback
+      rollback,
+      // власний вигляд хоста затуманений, а адмін-панель бачить усе
+      ...(withState && fogActive(this.state) ? { state: this.state } : {})
     }
   }
 
@@ -474,7 +520,8 @@ export class GameHost {
     if (!this.started) throw new Error('Гру ще не розпочато')
     if (this.state.winners.length) throw new Error('Гру завершено')
     const next = applyAdminEdit(this.opts.map, this.state, edit)
-    this.note(this.editLine(edit, this.state))
+    // у тумані рядок не розкриває, де стоять юніти
+    this.note(fogActive(this.state) ? 'Адмін змінив стан гри' : this.editLine(edit, this.state))
     this.state = next
     if (this.resetSubmissions()) this.note('Накази цієї фази скинуто, здайте їх знову')
     this.afterChange()
@@ -501,6 +548,7 @@ export class GameHost {
     if (!cp) throw new Error('Такої точки відкату немає')
     this.state = cp
     this.checkpoints = this.checkpoints.filter((c) => phaseRank(c) <= phaseRank(cp))
+    this.forgetSummary()
     this.resetSubmissions()
     this.note(`Адмін відкотив гру до початку фази ${phase} ходу ${turn}`)
     this.afterChange()
@@ -520,9 +568,39 @@ export class GameHost {
     this.afterChange()
   }
 
+  /**
+   * Дедлайн поточної фази: `at` у мс від епохи або null, щоб прибрати.
+   * `auto` порахує хід сам, коли час мине; `repeat` поставить той самий інтервал на кожній наступній фазі.
+   */
+  setDeadline(at: number | null, auto = false, repeat = false): void {
+    if (!this.started) throw new Error('Гру ще не розпочато')
+    if (this.state.winners.length) throw new Error('Гру завершено')
+    if (at === null) {
+      if (this.deadline.deadline) this.note('Хост скасував дедлайн фази')
+      this.deadline.clear()
+    } else {
+      this.deadline.set(phaseKeyOf(this.state), at, auto, repeat)
+      this.note(deadlineLine(at - this.now(), auto, repeat))
+    }
+    this.afterChange()
+  }
+
+  /** Дедлайн минув з увімкненим автоматичним розрахунком */
+  private expireDeadline(): void {
+    if (!this.started || this.state.winners.length) return
+    this.note('Дедлайн фази минув, хід пораховано автоматично')
+    this.forceResolve()
+  }
+
+  /** Гру закрито: зупиняємо таймери */
+  stop(): void {
+    this.deadline.stop()
+  }
+
   /** Підміна стану адміном (правка результату). Накази гравців скидаються. */
   setState(state: GameState): void {
     this.state = state
+    this.forgetSummary()
     this.resetSubmissions()
     this.afterChange()
   }
@@ -567,6 +645,7 @@ export class GameHost {
     this.checkpoints = recordCheckpoint(this.checkpoints, s)
     this.botTalk.clear()
     let betrayals: [PowerId, PowerId][] = []
+    let moveResult: MoveResult | undefined
     if (s.phase === 'move') {
       const pledges = this.help.flatMap(({ req, order }): Pledge[] => (order ? [{ req, order }] : []))
       const orders = applyPledges([...this.sub.orders.values()].flat(), pledges)
@@ -579,8 +658,9 @@ export class GameHost {
         if (s.alliances.some((x) => x.announced && ((x.a === a && x.b === b) || (x.a === b && x.b === a)))) this.note(`Союз ${a} і ${b} розірвано`)
       }
       const { state, result } = applyMovePhase(map, s, orders, betrayals)
-      this.note(`Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
+      this.note(fogActive(s) ? `Хід ${s.turn}: накази виконано` : `Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
       this.state = state
+      moveResult = result
     } else if (s.phase === 'retreat') {
       this.state = applyRetreatPhase(map, s, [...this.sub.retreats.values()].flat(), rng)
       this.note('Відступ виконано')
@@ -592,13 +672,60 @@ export class GameHost {
       this.state = applyFormPhase(map, s, { builds: forms.flatMap((f) => f.builds), disbands: forms.flatMap((f) => f.disbands) }, rng)
       this.note(this.state.winners.length ? `${this.state.drawn ? 'Нічия' : 'Перемога'}: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
     }
+    this.recordResolution(s, this.state, moveResult)
     this.botsReactToResult(s, betrayals)
     this.resetSubmissions()
+    this.syncDraw()
+  }
+
+  /** Держави з гравцем чи ботом: лише вони голосують за нічию */
+  private holders(): PowerId[] {
+    return [...new Set([...[...this.players.values()].flatMap((p) => (p.power ? [p.power] : [])), ...this.bots.keys()])]
+  }
+
+  /** Узгоджує голоси за нічию зі станом (вибулі, боти) і завершує гру, коли проголосували всі */
+  private syncDraw(): void {
+    if (!this.started || this.state.winners.length) return
+    const before = this.state
+    this.state = syncDraw(this.opts.map, before, this.holders(), [...this.bots.keys()])
+    if (!this.state.drawn) return
+    this.note('Нічия за згодою')
+    this.resetSubmissions()
+    this.botsReactToResult(before, [])
+  }
+
+  private recordResolution(before: GameState, after: GameState, result?: MoveResult): void {
+    this.resolved = [...this.resolved, { before, after, ...(result ? { result } : {}) }].slice(-3)
+    this.resolvedSeq++
+    this.summaryCache = new Map()
+  }
+
+  private forgetSummary(): void {
+    this.resolved = []
+    this.summaryCache = new Map()
+  }
+
+  /**
+   * Підсумок останнього розрахунку для держави: чужі накази й причини невдач не розкриваються (CLAUDE.md, 3).
+   * Гравець без держави підсумку не отримує.
+   */
+  private summaryFor(power: PowerId | null): (TurnSummary & { id: number }) | undefined {
+    if (!power || !this.resolved.length) return undefined
+    if (!this.summaryCache.has(power)) {
+      const summary = this.resolved.reduce<TurnSummary | null>(
+        (acc, r) => appendSummary(acc, r.before.turn, r.before.phase, summarizePhase(this.opts.map, r.before, r.after, r.result, power, summaryVisibility(this.opts.map, r.before, r.after, power))),
+        null
+      )
+      this.summaryCache.set(power, summary)
+    }
+    const summary = this.summaryCache.get(power)
+    return summary ? { id: this.resolvedSeq, ...summary } : undefined
   }
 
   /** Після будь-якої зміни: якщо всі здали, рахуємо; фази без вводу (ПОФАРБУВАННЯ) проходимо самі */
   private afterChange(): void {
     if (this.started) {
+      this.syncDraw()
       for (let i = 0; i < 12 && !this.state.winners.length; i++) {
         this.botsAct()
         const need = this.required()
@@ -611,6 +738,7 @@ export class GameHost {
       }
       this.frames = recordFrame(this.frames, this.state)
       this.checkpoints = recordCheckpoint(this.checkpoints, this.state)
+      this.deadline.sync(phaseKeyOf(this.state), this.state.winners.length > 0)
     }
     this.broadcast()
     this.opts.onChange?.(this)
@@ -634,9 +762,9 @@ export class GameHost {
     this.afterChange()
   }
 
-  /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій */
+  /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій, а з туманом війни ще й без чужих юнітів поза зором */
   private stateFor(power: PowerId | null): GameState {
-    return playerState(this.state, power)
+    return playerState(this.state, power, this.opts.map)
   }
 
   private nextSeed(): number {
@@ -722,15 +850,53 @@ export class GameHost {
 
   // ---------- вигляд для гравців ----------
 
+  private playerInfos(): PlayerView['players'] {
+    return [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null, ...(x.spectator ? { spectator: true as const } : {}) }))
+  }
+
+  /** Повідомлення про кінець гри: запис партії або, для старих клієнтів, одразу кадри */
+  private endFields(p: Player): Pick<PlayerView, 'replay' | 'replayReady'> {
+    if (!this.state.winners.length) return {}
+    return p.conn && this.replayAware.has(p.conn) ? { replayReady: true } : { replay: this.frames }
+  }
+
+  /**
+   * Глядач: стан із затримкою в один хід (`spectatorState`), без наказів, чату й журналу, поки гра йде.
+   * До старту й після кінця гри бачить поточний публічний стан.
+   */
+  private spectatorView(p: Player): PlayerView {
+    const delayed = this.started && !this.state.winners.length
+    return {
+      you: p.id,
+      mapId: this.opts.mapId ?? 'demo',
+      yourPower: null,
+      spectator: true,
+      players: this.playerInfos(),
+      started: this.started,
+      bots: [...this.bots].map(([bp, level]) => ({ power: bp, level })),
+      state: delayed ? spectatorState(this.opts.map, this.state, this.checkpoints) : this.stateFor(null),
+      submitted: [],
+      myOrders: [],
+      myBetray: [],
+      myRetreats: [],
+      myForm: null,
+      log: delayed ? [] : this.log.slice(-30),
+      ...this.endFields(p)
+    }
+  }
+
   viewFor(p: Player): PlayerView {
+    if (p.spectator) return this.spectatorView(p)
     const power = p.power
+    const deadline = this.started ? this.deadline.deadline : null
     const phaseMap = this.sub
     const myForm = power ? (phaseMap.form.get(power) ?? null) : null
+    const lastSummary = this.summaryFor(power)
     return {
       you: p.id,
       mapId: this.opts.mapId ?? 'demo',
       yourPower: power,
-      players: [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null })),
+      players: this.playerInfos(),
       started: this.started,
       bots: [...this.bots].map(([bp, level]) => ({ power: bp, level })),
       state: this.stateFor(power),
@@ -741,7 +907,10 @@ export class GameHost {
       myForm,
       myHelp: power ? this.help.filter((h) => h.req.from === power).map((h): HelpStatus => ({ unit: h.req.unit, bot: h.bot, reply: h.reply, ...(h.req.to ? { to: h.req.to } : {}) })) : [],
       log: this.log.slice(-30),
-      ...(this.state.winners.length ? (p.conn && this.replayAware.has(p.conn) ? { replayReady: true as const } : { replay: this.frames }) : {})
+      hostNow: this.now(),
+      ...(deadline ? { deadline } : {}),
+      ...(lastSummary ? { lastSummary } : {}),
+      ...this.endFields(p)
     }
   }
 

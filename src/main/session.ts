@@ -107,6 +107,10 @@ export const SAVE_MAX_BYTES = 20 * 1024 * 1024
 export const isSaveId = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(x)
 const newSaveId = (): string => randomBytes(8).toString('base64url')
 
+/** Стабільний ключ партії для приватних міток гравця: хост має слот збереження, гравець кімнату реле чи адресу хоста */
+export const hostGameKey = (saveId: string): string => `h:${saveId}`
+export const inviteGameKey = (i: Invite): string => (i.relay ? `r:${i.relay.room}` : `d:${i.host}:${i.port}`)
+
 /** Назва партії: обрізані пробіли, до 60 символів, без заборонених слів. Порожня назва означає «без назви» (undefined) */
 function checkLabel(x: unknown): Result<{ label?: string }> {
   if (x === undefined || x === null) return { ok: true }
@@ -134,7 +138,17 @@ export function parseSavedGame(raw: unknown): SavedGame | null {
   if (raw['hostToken'] !== undefined && typeof raw['hostToken'] !== 'string') return null
   const label = checkLabel(raw['label'])
   const game = raw as unknown as SavedGame
-  return { ...game, host: { ...game.host, ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
+  const { deadline: rawDeadline, ...hostRest } = game.host
+  const deadline = validDeadline(rawDeadline)
+  return { ...game, host: { ...hostRest, ...(deadline ? { deadline } : {}), ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
+}
+
+/** Дедлайн зі збереження: зіпсований просто відкидаємо, гра від цього не псується */
+function validDeadline(raw: unknown): HostSave['deadline'] | null {
+  if (!isObj(raw) || typeof raw['at'] !== 'number' || !Number.isFinite(raw['at']) || typeof raw['auto'] !== 'boolean') return null
+  const repeat = raw['repeatMs']
+  if (repeat === undefined) return { at: raw['at'], auto: raw['auto'] }
+  return typeof repeat === 'number' && Number.isFinite(repeat) && repeat > 0 ? { at: raw['at'], auto: raw['auto'], repeatMs: repeat } : null
 }
 
 /** Карта збереження: вбудований id (без `customMap`) або `c-` id з картою, що проходить перевірку й має той самий хеш. Інакше null */
@@ -224,8 +238,9 @@ export class NetSession {
   }
 
   /** Підключити свій клієнт за кодом, із токеном, якщо цей гравець уже бував у цій грі */
-  private async connectClient(invite: Invite, code: string, name: string, token?: string): Promise<GameClient> {
+  private async connectClient(invite: Invite, code: string, name: string, token?: string, spectate = false): Promise<GameClient> {
     const client = this.newClient()
+    client.spectate = spectate
     this.client = client
     client.token = token ?? this.store.token(code) ?? null
     await client.connect(invite, name)
@@ -457,6 +472,7 @@ export class NetSession {
       return {
         ok: true,
         invite,
+        gameKey: hostGameKey(slot.id),
         upnp: up.ok,
         advice: up.ok
           ? undefined
@@ -484,20 +500,20 @@ export class NetSession {
       const code = encodeInvite(invite)
       await this.connectClient(invite, code, name, resume?.hostToken)
       this.persist(this.host)
-      return { ok: true, invite: code, upnp: false }
+      return { ok: true, invite: code, gameKey: hostGameKey(slot.id), upnp: false }
     } catch (e) {
       await this.leave()
       return { ok: false, error: `Не вдалося створити гру: ${(e as Error).message}` }
     }
   }
 
-  async join(o: { invite: string; name: string }): Promise<Result> {
+  async join(o: { invite: string; name: string; spectate?: boolean }): Promise<Result<{ gameKey: string }>> {
     await this.leave()
     const invite = decodeInvite(o.invite)
     if (!invite) return { ok: false, error: 'Некоректний код запрошення. Він починається з DYP1- або DYP2-.' }
     try {
-      await this.connectClient(invite, o.invite.trim(), o.name)
-      return { ok: true }
+      await this.connectClient(invite, o.invite.trim(), o.name, undefined, o.spectate === true)
+      return { ok: true, gameKey: inviteGameKey(invite) }
     } catch (e) {
       this.client?.close()
       this.client = null
@@ -507,6 +523,10 @@ export class NetSession {
 
   claim(power: PowerId): void {
     this.client?.claim(power)
+  }
+  /** Голос за нічию (`true`) чи його відкликання */
+  draw(vote: boolean): void {
+    this.client?.draw(vote)
   }
   /** Лише хост: розпочати гру з налаштуваннями партії (перевіряє хост; помилку показуємо як інші) */
   start(setup?: unknown): void {
@@ -564,7 +584,7 @@ export class NetSession {
 
   /** Лише хост: накази всіх, повні союзи й точки відкату */
   adminInfo(): AdminInfo | null {
-    return this.host?.adminOrders() ?? null
+    return this.host?.adminOrders(true) ?? null
   }
 
   /** Лише хост: знімок для звіту про помилку */
@@ -580,6 +600,11 @@ export class NetSession {
   /** Лише хост: відкат до початку фази */
   rollback(turn: number, phase: Phase): Result {
     return this.hostCall((h) => h.rollback(turn, phase))
+  }
+
+  /** Лише хост: дедлайн поточної фази (`at` null скидає) */
+  setDeadline(at: number | null, auto: boolean, repeat: boolean): Result {
+    return this.hostCall((h) => h.setDeadline(at, auto, repeat))
   }
 
   private hostCall(fn: (h: GameHost) => void): Result {
@@ -604,6 +629,7 @@ export class NetSession {
     this.replayWait = null
     this.mapSent = ''
     this.hostCustom = null
+    this.host?.stop()
     this.client?.close()
     this.client = null
     await this.relay?.close()

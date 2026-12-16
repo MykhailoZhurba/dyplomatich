@@ -57,7 +57,7 @@ export function SavedGames({ disabled, onResume, onError }: Props) {
             <div className="save-seats">
               {g.seats.map((s) => (
                 <span key={s.power} className="save-seat">
-                  <PowerIcon look={powers?.[s.power]} id={s.power} size={16} />
+                  <PowerIcon look={powers?.[s.power]} id={s.power} size={16} powers={powers} />
                   {powerName(powers?.[s.power], s.power)}: {s.player ?? t('lobby.saveBot')}
                 </span>
               ))}
