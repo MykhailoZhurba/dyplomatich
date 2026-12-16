@@ -16,8 +16,9 @@ import { MapSelect } from './MapSelect'
 import { customMapOf, makeCustomPack, mapLabel, registerPack, useMapPack } from './mapRegistry'
 import { leaveWithConfirm } from './leaveGuard'
 import { loadLocalSave, type LocalSave } from './localSave'
+import { TUTORIAL_MAP, TUTORIAL_POWER, tutorialFits } from './tutorial/start'
 
-type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide' | 'stats'
+type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide' | 'tutorial' | 'stats'
 
 /** Пункт головного меню: назва і пояснення одним рядком */
 function MenuItem({ title, note, onClick, disabled, primary }: { title: string; note: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
@@ -41,7 +42,9 @@ export function App() {
   // Партія, яку продовжуємо з меню: передається лише першому запуску LocalGame
   const [resumed, setResumed] = useState<LocalSave | null>(null)
   const saved = useMemo(() => (mode === 'menu' ? loadLocalSave(localStorage, (id) => id in MAPS) : null), [mode])
-  const pack = useMapPack(mapId)
+  // Навчання завжди на Європі, не на карті, яку гравець вибирав раніше
+  const gameMapId = mode === 'tutorial' ? TUTORIAL_MAP : mapId
+  const pack = useMapPack(gameMapId)
   const ready = pack && pack !== 'loading' ? pack : null
   const mapNote = pack === 'loading' ? t('maps.loading') : t('maps.missing')
   const resume = (s: LocalSave) => {
@@ -54,13 +57,13 @@ export function App() {
     setMode(s.mode)
   }
   const restart = () => {
-    if (!window.confirm(t('app.restartConfirm'))) return
+    if (mode !== 'tutorial' && !window.confirm(t('app.restartConfirm'))) return
     setSession((s) => s + 1)
     setSoloPower(null)
     setResumed(null)
   }
   const returnToMenu = () => { setMode('menu'); setSoloPower(null); setResumed(null) }
-  const matchActive = mode === 'local' || (mode === 'solo' && !!soloPower)
+  const matchActive = mode === 'local' || mode === 'tutorial' || (mode === 'solo' && !!soloPower)
   const leaveGame = () => leaveWithConfirm(matchActive, () => window.confirm(t('gameMenu.localLeaveConfirm')), returnToMenu)
   const hasNet = typeof window !== 'undefined' && !!window.net
   return (
@@ -73,7 +76,7 @@ export function App() {
           <MapSelect value={mapId} onChange={(id) => { setResumed(null); setMapId(id) }} ariaLabel={t('app.map')} />
         )}
         {matchActive && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
-        {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide' || mode === 'stats') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
+        {(mode === 'local' || mode === 'solo' || mode === 'tutorial' || mode === 'editor' || mode === 'guide' || mode === 'stats') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
         <LangSwitch />
       </header>
       {mode === 'menu' && (
@@ -82,6 +85,7 @@ export function App() {
             <h2>{t('menu.start')}</h2>
             {saved && <MenuItem primary onClick={() => resume(saved)} title={t('menu.continue')} note={t('menu.note.continue', { mode: t(saved.mode === 'solo' ? 'menu.solo' : 'menu.local'), map: mapLabel(saved.mapId, saved.customMap?.title), turn: saved.game.turn })} />}
             <MenuItem primary={!saved} onClick={() => setMode('solo')} title={t('menu.solo')} note={t('menu.note.solo')} />
+            <MenuItem onClick={() => setMode('tutorial')} title={t('menu.tutorial')} note={t('menu.note.tutorial')} />
             <MenuItem disabled={!hasNet} onClick={() => setMode('host')} title={t('menu.create')} note={t('menu.note.create')} />
             <MenuItem disabled={!hasNet} onClick={() => setMode('join')} title={t('menu.join')} note={t('menu.note.join')} />
             <MenuItem onClick={() => setMode('local')} title={t('menu.local')} note={t('menu.note.local')} />
@@ -94,11 +98,14 @@ export function App() {
           </section>
         </div>
       )}
-      {(mode === 'local' || (mode === 'solo' && soloPower)) && !ready && <div className="menu"><p className="hint">{mapNote}</p></div>}
-      {mode === 'local' && ready && <LocalGame key={`${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} onExit={returnToMenu} />}
+      {(mode === 'local' || mode === 'tutorial' || (mode === 'solo' && soloPower)) && !ready && <div className="menu"><p className="hint">{mapNote}</p></div>}
+      {mode === 'tutorial' && ready && (tutorialFits(ready.map)
+        ? <LocalGame key={`tutorial-${session}`} map={ready.map} mapId={TUTORIAL_MAP} view={ready.view} human={TUTORIAL_POWER} botLevel="easy" tutorial onExit={returnToMenu} />
+        : <div className="menu"><p className="hint">{t('maps.missing')}</p></div>)}
       {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={(power, level, setup) => { setSoloLevel(level); setSoloSetup(setup); setSoloPower(power) }} />}
       {mode === 'solo' && soloPower && ready && <LocalGame key={`solo-${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} human={soloPower} botLevel={soloLevel} setup={soloSetup} onExit={returnToMenu} />}
       {mode === 'stats' && <Stats />}
+      {mode === 'local' && ready && <LocalGame key={`${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} onExit={returnToMenu} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}

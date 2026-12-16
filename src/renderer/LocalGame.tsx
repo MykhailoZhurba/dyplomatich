@@ -28,6 +28,9 @@ import { useHotkeys } from './useHotkeys'
 import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
+import { Coach } from './tutorial/Coach'
+import { calmBotOrders, tutorialStart } from './tutorial/start'
+import { useTutorial } from './tutorial/useTutorial'
 import { addBetrayals, buildGameRecord, cleanCounts } from '../shared/stats'
 import { addSoloStats, soloHolders } from './soloStats'
 
@@ -43,6 +46,8 @@ interface Props {
   /** Одиночна гра: людина грає лише за цю державу, решту ведуть боти */
   human?: PowerId
   botLevel?: BotLevel
+  /** Навчальна партія: стартова позиція навчання, панель тренера, спокійні боти; нічого не зберігається */
+  tutorial?: boolean
   /** Режим перемоги й налаштування нової партії (для продовженої не потрібні: вони вже в стані) */
   setup?: GameSetup
   /** Вихід з партії в головне меню */
@@ -53,10 +58,10 @@ const newSeed = (): number => Math.floor(Math.random() * 4294967296)
 const newGameId = (): string => `${newSeed().toString(36)}${Date.now().toString(36)}`
 
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
-export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', initial, setup, onExit }: Props) {
+export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', tutorial = false, initial, setup, onExit }: Props) {
   useLang()
   const [gameId] = useState(() => initial?.gameId ?? newGameId())
-  const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map, setup?.victoryMode, setup?.options))
+  const [game, setGame] = useState<GameState>(() => initial?.game ?? (tutorial ? tutorialStart(map) : createGame(map, setup?.victoryMode, setup?.options)))
   // Продовження партії: незздані накази цього ходу й фази повертаються зі сховища
   const [restored] = useState(() => {
     const g = initial?.game
@@ -79,12 +84,12 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
   const ns = useNotes(() => initial?.notes ?? [])
-  // Зради за партію й одна запис у статистику на партію (лише одиночна гра)
+  // Зради за партію й один запис у статистику на партію (лише одиночна гра, навчання не рахується)
   const [betrayalCount, setBetrayalCount] = useState(() => cleanCounts(initial?.betrayals, map.powers))
   const statsId = useRef(crypto.randomUUID())
   const statsDone = useRef(false)
   useEffect(() => {
-    if (!human || !game.winners.length || statsDone.current) return
+    if (!human || tutorial || !game.winners.length || statsDone.current) return
     statsDone.current = true
     const name = (localStorage.getItem('player-name') ?? '').trim().slice(0, 32) || t('stats.anonymous')
     const rec = buildGameRecord({
@@ -109,10 +114,11 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const summaryLayer = useSummaryLayer(summaryUi, { map, view, summary: sum?.summary, base: sum?.base ? (human ? fogged(map, sum.base, human) : sum.base) : null, now: human ? fogged(map, game, human) : game, ownOrders: sum?.orders ?? [], you: human ?? null })
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
   useEffect(() => {
-    if (!worthSaving(game)) return
+    // Навчання не зберігаємо, щоб не затерти справжню збережену партію
+    if (tutorial || !worthSaving(game)) return
     writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, gameId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel, botMemory: botMemory.current } : {}), game, log, chat, frames, ...(ns.notes.length ? { notes: ns.notes } : {}), betrayals: betrayalCount, savedAt: Date.now() })
-  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, gameId, customMap, betrayalCount])
-  useDraftSync(worthSaving(game) ? { game: `local:${gameId}`, turn: game.turn, phase: game.phase, power: human ?? '*' } : null, { orders: drafts, betray: betrayals, retreats, builds, disbands })
+  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, gameId, customMap, betrayalCount, tutorial])
+  useDraftSync(!tutorial && worthSaving(game) ? { game: `local:${gameId}`, turn: game.turn, phase: game.phase, power: human ?? '*' } : null, { orders: drafts, betray: betrayals, retreats, builds, disbands })
 
   const solo = human !== undefined
   // Одиночна гра з туманом: людина бачить затуманений стан (локальна на одному ПК без туману)
@@ -164,8 +170,9 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     const pairs = betrayals.map((k) => k.split('|') as [string, string]).map(([a, b]): [string, string] => (solo && b === human ? [b, a] : [a, b]))
     const bots = solo ? botDecisions(map, game, [human], botLevel, planSeed(), botMemory.current) : null
     const allPairs = [...pairs, ...(bots?.betrayals ?? [])]
+    const botOrders = tutorial && human && bots ? calmBotOrders(game, human, bots.orders) : (bots?.orders ?? [])
     const pledges = help.flatMap((h) => (h.pledge ? [h.pledge] : []))
-    const all = applyPledges([...orders, ...(bots?.orders ?? [])], pledges)
+    const all = applyPledges([...orders, ...botOrders], pledges)
     const { state, result } = applyMovePhase(map, game, all, allPairs)
     moveSeed.current = null
     if (solo) botMemory.current = updateBotMemory(botMemory.current, game, state, allPairs, (p) => p !== human && createBot(botLevel).remembers === true)
@@ -294,6 +301,13 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     else if (game.phase === 'paint') resolvePaint()
     else guard(formWarnings(), resolveForm)
   }
+  const coachCtx = { map, state: game, power: human ?? '', drafts, selected, builds, log }
+  const coach = useTutorial(coachCtx, tutorial)
+  // Навчання: панель наказів лежить нижче за лічильники держав, тож після вибору юніта показуємо її
+  const ordersRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (tutorial && selected) ordersRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [tutorial, selected])
   const mineUnits = solo ? game.units.filter((u) => u.owner === human) : game.units
   useHotkeys(!over && !replayOpen, (action) => {
     if (action.type === 'submit') {
@@ -314,12 +328,13 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     <div className="game">
       <div className="board">
         <MapView map={map} view={view} state={seen} visible={visible} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable}
-          onPickProvince={ns.mode ? ns.open : undefined} tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
+          onPickProvince={ns.mode ? ns.open : undefined} tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} highlight={coach.highlight} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
           unread={chatUnread} note={t('chat.botsOnly')} />}
       </div>
-      <aside className="sidebar">
+      <aside className={`sidebar${tutorial && coach.open ? ' has-coach' : ''}`}>
+        {tutorial && <Coach ctx={coachCtx} tutorial={coach} onMenu={onExit} />}
         <div className="sidebar-scroll">
         <section className="card">
           <div className="phase">
@@ -359,7 +374,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         </section>
 
         {!over && game.phase === 'move' && (
-          <section className="card">
+          <section className="card" ref={ordersRef}>
             <h2>{t('game.orders')}</h2>
             {selectedUnit
               ? <OrderPanel powerName={pname} map={map} units={seen.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}
