@@ -11,6 +11,7 @@ import { weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
 import { MapView } from './MapView'
+import { NotesCard, useNotes } from './NotesPanel'
 import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
@@ -55,12 +56,13 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
   const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
+  const ns = useNotes(() => initial?.notes ?? [])
   useEffect(() => setFrames((f) => recordFrame(f, game)), [game])
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
   useEffect(() => {
     if (!worthSaving(game)) return
-    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, savedAt: Date.now() })
-  }, [game, log, chat, frames, human, botLevel, mapId, customMap])
+    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, ...(ns.notes.length ? { notes: ns.notes } : {}), savedAt: Date.now() })
+  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, customMap])
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
@@ -194,7 +196,8 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} />
+        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable}
+          onPickProvince={ns.mode ? ns.open : undefined} tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} />
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
           unread={chatUnread} note={t('chat.botsOnly')} />}
       </div>
@@ -309,6 +312,8 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           ))}
           {!shownProposals.length && !shownAlliances.length && <p className="empty">{t('ally.none')}</p>}
         </section>
+
+        <NotesCard map={map} ns={ns} />
 
         <section className="card">
           <h2>{t('game.log')}</h2>

@@ -10,6 +10,8 @@ export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string
 export interface HostInfo {
   /** Код запрошення, який хост надсилає друзям */
   invite: string
+  /** Ключ партії для приватних міток гравця: той самий після «Продовжити» */
+  gameKey?: string
   /** Чи вдалося відкрити порт через UPnP */
   upnp: boolean
   /** Порада хосту, якщо порт відкрити не вдалося */
@@ -70,7 +72,7 @@ export interface HostDebug {
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
   host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }): Promise<Result<HostInfo>>
-  join(o: { invite: string; name: string }): Promise<Result>
+  join(o: { invite: string; name: string }): Promise<Result<{ gameKey?: string }>>
   /** Збережені партії хоста (автозбереження після кожної фази), від новішої */
   savedGames(): Promise<SavedGameInfo[]>
   /** Продовжити збережену партію з тим самим кодом запрошення */

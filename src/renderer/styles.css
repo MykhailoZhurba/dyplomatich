@@ -338,3 +338,24 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .save-row .tag { margin-left: 6px; color: var(--gold-2); }
 .save-seats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text); }
 .save-seat { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Підказка над провінцією: не ловить мишу, щоб не заважати кліку, перетягуванню й масштабу */
+.prov-tip {
+  position: fixed; z-index: 1000; pointer-events: none; padding: 8px 12px; border-radius: 10px;
+  display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.35;
+  background: rgba(17, 21, 28, 0.95); border: 1px solid var(--line-strong); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.prov-tip-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.prov-tip-head b { font: 400 16px var(--serif); color: var(--gold-2); }
+.prov-tip-head span { color: var(--muted); font-size: 12px; }
+.prov-tip-dot { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 50%; border: 1px solid #f7efd8; }
+.prov-tip-note { color: var(--gold-2); }
+
+/* Приватні мітки */
+.note-pin:focus-visible { outline: none; }
+.note-pin:focus-visible path { stroke: #8ec5ff; stroke-width: 3; }
+.note-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.note-form label { display: flex; flex-direction: column; gap: 4px; }
+.notes-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.notes-list button { width: 100%; text-align: left; font-size: 13px; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-list button.active { border-color: var(--gold); }
