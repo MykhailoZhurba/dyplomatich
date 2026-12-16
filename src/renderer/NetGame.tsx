@@ -7,6 +7,7 @@ import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
 import { adminState, othersOrders, pickProvince, pickUnit, toolTargets, type ToolState } from './admin/adminTools'
 import { ChatPanel, type useChat } from './Chat'
 import { buildBugReport, hostReportInput, saveBugReport } from './bugReport'
+import { DeadlineBox } from './DeadlineBox'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import { powerName, safe, t, tr, useLang } from './i18n'
@@ -23,6 +24,7 @@ import { useSummaryLayer, type SummaryUi } from './useTurnSummary'
 import { Replay } from './replay/Replay'
 import { buildsFromDraft, draftFromBuilds, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
+import { useDeadlineLeft } from './useDeadline'
 
 interface Props {
   view: PlayerView
@@ -108,6 +110,8 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const selectedUnit = selected ? mine.find((u) => u.id === selected) : undefined
   const done = !!power && view.submitted.includes(power)
   const over = state.winners.length > 0
+  const deadlineLeft = useDeadlineLeft(view)
+  const due = deadlineLeft !== null && deadlineLeft <= 0
 
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
@@ -197,14 +201,15 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           </div>
           <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
+          {!over && <DeadlineBox deadline={view.deadline} left={deadlineLeft} onSet={isHost ? (o) => net?.setDeadline(o) : undefined} />}
           <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
           {over && <div className="winner" role="status">{state.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
             {summary && !summaryUi.open && <button className="small ghost" onClick={summaryUi.show}>{t('summary.open')}</button>}
             {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
-            {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
+            {isHost && !over && <button className={`small${due ? ' due' : ''}`} onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
-            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} />
+            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} alerts />
           </div>
         </section>
 

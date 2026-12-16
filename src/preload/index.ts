@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
-import type { MapFileApi, MapLibraryApi, NetApi, ReportFileApi, UiZoomApi } from '../shared/api'
+import type { AttentionApi, MapFileApi, MapLibraryApi, NetApi, ReportFileApi, UiZoomApi } from '../shared/api'
 import { parseUiScale } from '../shared/uiScale'
 
 // Єдиний міст між renderer і main: лише перелічені виклики, без прямого доступу до Node
@@ -15,6 +15,7 @@ const net: NetApi = {
   claim: (power) => ipcRenderer.send('net:claim', power),
   start: (setup) => ipcRenderer.send('net:start', setup),
   force: () => ipcRenderer.send('net:force'),
+  setDeadline: (o) => ipcRenderer.invoke('net:setDeadline', o),
   addBot: (power, level) => ipcRenderer.send('net:addBot', power, level),
   removeBot: (power) => ipcRenderer.send('net:removeBot', power),
   orders: (orders, betray) => ipcRenderer.send('net:orders', orders, betray),
@@ -79,6 +80,8 @@ contextBridge.exposeInMainWorld('mapLibrary', mapLibrary)
 const reportFile: ReportFileApi = { save: (o) => ipcRenderer.invoke('report:save', o) }
 contextBridge.exposeInMainWorld('reportFile', reportFile)
 
+const attention: AttentionApi = { flash: (on) => ipcRenderer.send('app:attention', on) }
+contextBridge.exposeInMainWorld('attention', attention)
 // Масштаб інтерфейсу: webFrame діє лише на це вікно; приймаємо тільки значення зі списку
 const uiZoom: UiZoomApi = {
   set: (factor) => {

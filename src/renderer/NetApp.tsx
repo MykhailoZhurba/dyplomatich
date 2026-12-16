@@ -6,8 +6,9 @@ import { useChat } from './Chat'
 import { Lobby } from './Lobby'
 import { NetGame } from './NetGame'
 import { WaitingRoom } from './WaitingRoom'
-import { t, tr, useLang } from './i18n'
+import { powerName, t, tr, useLang } from './i18n'
 import { nextSummaryBase, type SummaryBase } from './summaryBase'
+import { useNotifications } from './useNotifications'
 import { useSummaryUi } from './useTurnSummary'
 import { isCustomMapId } from '../shared/customMap'
 import { makeCustomPack, registerPack, useMapPack } from './mapRegistry'
@@ -32,6 +33,8 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const lastView = useRef<PlayerView | null>(null)
   const seenSummary = useRef<number | null | 'init'>('init')
   const pack = useMapPack(view?.mapId ?? '')
+  const readyPack = pack && pack !== 'loading' ? pack : null
+  useNotifications(view, readyPack?.map ?? null, chat.messages, (p) => powerName(readyPack?.view.powers[p], p))
   const toast = error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <span aria-hidden="true">✕</span></button>
 
   useEffect(() => {
