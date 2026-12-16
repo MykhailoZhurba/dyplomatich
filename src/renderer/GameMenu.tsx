@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { A11yMenu } from './A11yMenu'
 import { Guide } from './Guide'
 import { REPORT_DESCRIPTION_MAX } from './bugReport'
 import { getStreamer, setStreamer, t, tr, useLang } from './i18n'
@@ -54,6 +55,7 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, 
                 <button className="menu-item" onClick={() => setView('guide')}><span className="menu-title">{t('menu.guide')}</span></button>
                 {onRename && <button className="menu-item" onClick={() => { setDraft(nickname ?? ''); setView('name') }}><span className="menu-title">{t('gameMenu.nickname')}</span></button>}
                 <button className="menu-item" aria-pressed={getStreamer()} onClick={() => setStreamer(!getStreamer())}><span className="menu-title">{t(getStreamer() ? 'streamer.on' : 'streamer.off')}</span><span className="menu-note">{t('streamer.note')}</span></button>
+                <A11yMenu />
                 {onReport && <button className="menu-item" onClick={() => { setReportMsg(''); setView('report') }}><span className="menu-title">{t('gameMenu.report')}</span></button>}
                 <button className="menu-item danger" onClick={leave}><span className="menu-title">{t('gameMenu.leave')}</span></button>
                 <button className="ghost" onClick={close}>{t('common.close')}</button>

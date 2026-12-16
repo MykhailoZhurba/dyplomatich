@@ -339,6 +339,9 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .save-seats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text); }
 .save-seat { display: inline-flex; align-items: center; gap: 4px; }
 
+/* Налаштування доступності в меню: масштаб інтерфейсу */
+.scale-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; }
+.scale-row .seg { flex-wrap: wrap; }
 /* Налаштування партії */
 .game-setup { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .game-setup legend { padding: 0 6px; color: var(--muted); }
