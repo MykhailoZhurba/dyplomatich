@@ -73,6 +73,10 @@ body {
 .unit.selected .halo { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { opacity: 0.9; r: 29; } 50% { opacity: 0.35; r: 33; } }
 
+/* Підказка тренера: пульсуючий контур; при «зменшити рух» лишається нерухомим */
+.hl { animation: hl-pulse 1.2s ease-in-out infinite; }
+@keyframes hl-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
+
 .target { transition: fill-opacity 0.12s; }
 .target:hover, .target:focus-visible { fill-opacity: 0.5; outline: none; stroke: #fff; }
 
@@ -342,3 +346,17 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .save-row .tag { margin-left: 6px; color: var(--gold-2); }
 .save-seats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text); }
 .save-seat { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Тренер навчання над бічною панеллю */
+.sidebar.has-coach { grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; }
+.coach { border-color: #e6c200; max-height: 46vh; overflow-y: auto; }
+.coach-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.coach-head h2 { margin: 0; }
+.coach-step { color: var(--muted); font-size: 12px; }
+.coach-dots { display: flex; gap: 4px; margin: 6px 0; }
+.coach-dots span { flex: 1; height: 5px; border-radius: 3px; background: var(--line-strong); }
+.coach-dots .done { background: #7a8a52; }
+.coach-dots .now { background: #e6c200; }
+.coach-text { margin: 6px 0 8px; font-size: 14px; line-height: 1.45; }
+.coach-actions { flex-wrap: wrap; gap: 6px; }
+@media (max-width: 1100px) { .sidebar.has-coach { display: flex; } .coach { max-height: none; } }

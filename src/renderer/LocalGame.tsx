@@ -25,6 +25,9 @@ import { useHotkeys } from './useHotkeys'
 import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
+import { Coach } from './tutorial/Coach'
+import { calmBotOrders, tutorialStart } from './tutorial/start'
+import { useTutorial } from './tutorial/useTutorial'
 
 interface Props {
   map: GameMap
@@ -38,6 +41,8 @@ interface Props {
   /** Одиночна гра: людина грає лише за цю державу, решту ведуть боти */
   human?: PowerId
   botLevel?: BotLevel
+  /** Навчальна партія: стартова позиція навчання, панель тренера, спокійні боти; нічого не зберігається */
+  tutorial?: boolean
   /** Вихід з партії в головне меню */
   onExit: () => void
 }
@@ -46,10 +51,10 @@ const newSeed = (): number => Math.floor(Math.random() * 4294967296)
 const newGameId = (): string => `${newSeed().toString(36)}${Date.now().toString(36)}`
 
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
-export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', initial, onExit }: Props) {
+export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', tutorial = false, initial, onExit }: Props) {
   useLang()
   const [gameId] = useState(() => initial?.gameId ?? newGameId())
-  const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map))
+  const [game, setGame] = useState<GameState>(() => initial?.game ?? (tutorial ? tutorialStart(map) : createGame(map)))
   // Продовження партії: незздані накази цього ходу й фази повертаються зі сховища
   const [restored] = useState(() => {
     const g = initial?.game
@@ -72,10 +77,11 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   useEffect(() => setFrames((f) => recordFrame(f, game)), [game])
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
   useEffect(() => {
-    if (!worthSaving(game)) return
+    // Навчання не зберігаємо, щоб не затерти справжню збережену партію
+    if (tutorial || !worthSaving(game)) return
     writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, gameId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, savedAt: Date.now() })
-  }, [game, log, chat, frames, human, botLevel, mapId, gameId, customMap])
-  useDraftSync(worthSaving(game) ? { game: `local:${gameId}`, turn: game.turn, phase: game.phase, power: human ?? '*' } : null, { orders: drafts, betray: betrayals, retreats, builds, disbands })
+  }, [game, log, chat, frames, human, botLevel, mapId, gameId, customMap, tutorial])
+  useDraftSync(!tutorial && worthSaving(game) ? { game: `local:${gameId}`, turn: game.turn, phase: game.phase, power: human ?? '*' } : null, { orders: drafts, betray: betrayals, retreats, builds, disbands })
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
@@ -124,8 +130,9 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     const pairs = betrayals.map((k) => k.split('|') as [string, string]).map(([a, b]): [string, string] => (solo && b === human ? [b, a] : [a, b]))
     const bots = solo ? botDecisions(map, game, [human], botLevel, planSeed()) : null
     const allPairs = [...pairs, ...(bots?.betrayals ?? [])]
+    const botOrders = tutorial && human && bots ? calmBotOrders(game, human, bots.orders) : (bots?.orders ?? [])
     const pledges = help.flatMap((h) => (h.pledge ? [h.pledge] : []))
-    const { state, result } = applyMovePhase(map, game, applyPledges([...orders, ...(bots?.orders ?? [])], pledges), allPairs)
+    const { state, result } = applyMovePhase(map, game, applyPledges([...orders, ...botOrders], pledges), allPairs)
     moveSeed.current = null
     setHelp([])
     const moved = Object.values(result.report).filter((r) => r.moved).length
@@ -216,6 +223,13 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     else if (game.phase === 'paint') resolvePaint()
     else guard(formWarnings(), resolveForm)
   }
+  const coachCtx = { map, state: game, power: human ?? '', drafts, selected, builds, log }
+  const coach = useTutorial(coachCtx, tutorial)
+  // Навчання: панель наказів лежить нижче за лічильники держав, тож після вибору юніта показуємо її
+  const ordersRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (tutorial && selected) ordersRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [tutorial, selected])
   const mineUnits = solo ? game.units.filter((u) => u.owner === human) : game.units
   useHotkeys(!over && !replayOpen, (action) => {
     if (action.type === 'submit') {
@@ -235,11 +249,12 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} />
+        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} highlight={coach.highlight} />
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
           unread={chatUnread} note={t('chat.botsOnly')} />}
       </div>
-      <aside className="sidebar">
+      <aside className={`sidebar${tutorial && coach.open ? ' has-coach' : ''}`}>
+        {tutorial && <Coach ctx={coachCtx} tutorial={coach} onMenu={onExit} />}
         <div className="sidebar-scroll">
         <section className="card">
           <div className="phase">
@@ -275,7 +290,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         </section>
 
         {!over && game.phase === 'move' && (
-          <section className="card">
+          <section className="card" ref={ordersRef}>
             <h2>{t('game.orders')}</h2>
             {selectedUnit
               ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}

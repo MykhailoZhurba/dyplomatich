@@ -29,6 +29,8 @@ interface Props {
   pickableUnits?: string[]
   /** Адмін: будь-яка провінція (і море) клікається, навіть без підсвітки */
   onPickProvince?: (id: string) => void
+  /** Підсвітити пульсом: id провінцій і юнітів (підказки навчання) */
+  highlight?: string[]
   /** Початкова ділянка карти (напр. приклади в інструкції). Типово вся карта */
   initialBox?: Box
 }
@@ -63,7 +65,7 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, initialBox }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, highlight = [], initialBox }: Props) {
   useLang()
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
@@ -277,6 +279,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         ) : null
       })}
 
+      {/* Підказка навчання: пульсуючий контур провінції */}
+      {highlight.map((id) => {
+        const g = view.geometry[id]
+        return g ? <path key={`hl-${id}`} className="hl" d={g.path} fill="#fff6c8" fillOpacity={0.18} stroke="#ffe27a" strokeWidth={5} pointerEvents="none" /> : null
+      })}
+
       {/* Підписи та ЦС */}
       {provinces.map((p) => {
         const g = view.geometry[p.id]
@@ -336,6 +344,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             {/* Рамка вибору, підсвітка й клікабельна зона збігаються із силуетом значка */}
             <ellipse className="focus-ring" {...shape} fill="none" stroke="#8ec5ff" strokeWidth={5} />
             {isSel && <ellipse className="halo" {...shape} fill="none" stroke="#f0d488" strokeWidth={4} />}
+            {highlight.includes(u.id) && <ellipse className="hl" {...shape} fill="#fff6c8" fillOpacity={0.25} stroke="#ffe27a" strokeWidth={5} pointerEvents="none" />}
             {pickableUnits.includes(u.id) && <ellipse className="halo" {...shape} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <ellipse className="hit" {...shape} fill="transparent" />
             <g className="token" pointerEvents="none">
