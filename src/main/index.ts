@@ -92,6 +92,11 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
     const m = parseClientMsg({ t: 'ally', action, other })
     if (m?.t === 'ally') s.ally(m.action, m.other)
   })
+  ipcMain.on('net:treaty', (_e, action: unknown, other: unknown, o: unknown) => {
+    const rec = typeof o === 'object' && o !== null ? (o as Record<string, unknown>) : {}
+    const m = parseClientMsg({ t: 'treaty', action, other, clauses: rec['clauses'], id: rec['id'] })
+    if (m?.t === 'treaty') s.treaty(m.action, m.other, { ...(m.clauses ? { clauses: m.clauses } : {}), ...(m.id !== undefined ? { id: m.id } : {}) })
+  })
   ipcMain.on('net:help', (_e, bot: unknown, unit: unknown, to: unknown) => {
     const m = parseClientMsg({ t: 'help', bot, unit, ...(to === undefined || to === null ? {} : { to }) })
     if (m?.t === 'help') s.help(m.bot, m.unit, m.to)

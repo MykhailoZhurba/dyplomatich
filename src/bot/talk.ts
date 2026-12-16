@@ -1,5 +1,5 @@
 import type { GameMap, GameState, PowerId } from '../core'
-import { acceptAlliance, declineAlliance, proposeAlliance } from '../core'
+import { acceptAlliance, acceptTreaty, declineAlliance, declineTreaty, proposeAlliance } from '../core'
 import { createBot } from './create'
 import type { Reaction } from './reactions'
 import type { BotLevel } from './types'
@@ -29,7 +29,17 @@ export function applyBotDiplomacy(
   let i = 0
   for (const [power, level] of bots) {
     if (s.eliminated.includes(power)) continue
-    const actions = createBot(level).diplomacy({ map, power, state: playerState(s, power), seed: (seed + i++ * 7919) >>> 0 })
+    const bot = createBot(level)
+    const input = { map, power, state: playerState(s, power), seed: (seed + i++ * 7919) >>> 0 }
+    // Пропозиції договорів: приймає за тим самим правилом, що й союзи
+    for (const a of bot.treaties(input)) {
+      try {
+        s = a.action === 'accept' ? acceptTreaty(s, power, a.id) : declineTreaty(s, power, a.id)
+      } catch {
+        // пропозицію скасовано чи держава вибула
+      }
+    }
+    const actions = bot.diplomacy({ ...input, state: playerState(s, power) })
     for (const a of actions) {
       try {
         if (a.action === 'accept') {

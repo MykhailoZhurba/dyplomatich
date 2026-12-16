@@ -22,6 +22,7 @@ const net: NetApi = {
   setName: (name) => ipcRenderer.send('net:setName', name),
   rename: (unit, name) => ipcRenderer.send('net:rename', unit, name),
   ally: (action, other) => ipcRenderer.send('net:ally', action, other),
+  treaty: (action, other, o) => ipcRenderer.send('net:treaty', action, other, o),
   help: (bot, unit, to) => ipcRenderer.send('net:help', bot, unit, to),
   chat: (to, text) => ipcRenderer.send('net:chat', to, text),
   adminChats: () => ipcRenderer.invoke('net:adminChats'),

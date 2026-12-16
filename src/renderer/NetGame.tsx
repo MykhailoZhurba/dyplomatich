@@ -15,6 +15,7 @@ import { MapView } from './MapView'
 import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
+import { TreatyPanel } from './TreatyPanel'
 import { RetreatPanel } from './RetreatPanel'
 import { Replay } from './replay/Replay'
 import { buildsFromDraft, draftFromBuilds, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
@@ -277,6 +278,12 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
               )
             })}
             {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">{t('ally.noneDot')}</p>}
+            <TreatyPanel map={map} state={state} power={power} others={others} pname={pname} icon={icon}
+              onPropose={(_from, to, clauses) => net?.treaty('propose', to, { clauses })}
+              onAccept={(_me, x) => net?.treaty('accept', x.proposedBy, { id: x.id })}
+              onDecline={(_me, x) => net?.treaty('decline', x.proposedBy, { id: x.id })}
+              onCancel={(me, x) => net?.treaty('cancel', x.a === me ? x.b : x.a, { id: x.id })}
+              onAnnounce={(me, x) => net?.treaty('announce', x.a === me ? x.b : x.a, { id: x.id })} />
           </section>
         )}
 

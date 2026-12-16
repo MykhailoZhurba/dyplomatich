@@ -169,6 +169,11 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .alliance .who { font-weight: 600; margin-bottom: 6px; }
 .alliance .tag { margin-left: 6px; font-size: 12px; color: var(--muted); }
 
+.treaties { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.treaties h4 { margin: 0 0 4px; }
+.treaties .hint { margin: 4px 0; font-size: 13px; }
+.treaties .num-input { width: 4.5em; }
+.treaty .log { max-height: none; }
 .log { margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; font-size: 14px; }
 .log li { padding: 5px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
 .log li:first-child { color: var(--text); }

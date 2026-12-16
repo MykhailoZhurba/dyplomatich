@@ -5,8 +5,8 @@ import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import type { GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
-import { getLang, powerName, t, tr, useLang } from './i18n'
+import { acceptTreaty, announceTreaty, areFriends, cancelTreaty, checkTreaties, declineTreaty, proposeTreaty, recordFrame, recordViolations, type Clause, type MoveResult, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import { getLang, powerName, provinceName, t, tr, useLang } from './i18n'
 import { weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
@@ -15,6 +15,7 @@ import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
 import { RetreatPanel } from './RetreatPanel'
+import { TreatyPanel } from './TreatyPanel'
 import { Replay } from './replay/Replay'
 import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
@@ -110,12 +111,13 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     const bots = solo ? botDecisions(map, game, [human], botLevel, planSeed()) : null
     const allPairs = [...pairs, ...(bots?.betrayals ?? [])]
     const pledges = help.flatMap((h) => (h.pledge ? [h.pledge] : []))
-    const { state, result } = applyMovePhase(map, game, applyPledges([...orders, ...(bots?.orders ?? [])], pledges), allPairs)
+    const all = applyPledges([...orders, ...(bots?.orders ?? [])], pledges)
+    const { state, result } = applyMovePhase(map, game, all, allPairs)
     moveSeed.current = null
     setHelp([])
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
-    setGame(botTurn(game, state, allPairs))
+    setGame(botTurn(game, reportViolations(game, state, all, result), allPairs))
     setDrafts({})
     setSelected(null)
     setRetreats({})
@@ -124,17 +126,17 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const resolveRetreat = () => {
     const own: RetreatChoice[] = Object.entries(retreats).filter(([, to]) => to).map(([unit, to]) => ({ unit, to }))
     const choices = solo ? [...own, ...botDecisions(map, game, [human], botLevel, newSeed()).choices] : own
-    setGame(applyRetreatPhase(map, game, choices))
+    setGame(reportViolations(game, applyRetreatPhase(map, game, choices)))
     note(t('log.retreatDone'))
   }
   const resolvePaint = () => {
-    setGame(applyPaintPhase(map, game))
+    setGame(reportViolations(game, applyPaintPhase(map, game)))
     note(t('log.paintDone'))
   }
   const resolveForm = () => {
     const list = buildsFromDraft(map, builds)
     const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
-    const next = applyFormPhase(map, game, { builds: [...list, ...(bots?.builds ?? [])], disbands: [...disbands, ...(bots?.disbands ?? [])] })
+    const next = reportViolations(game, applyFormPhase(map, game, { builds: [...list, ...(bots?.builds ?? [])], disbands: [...disbands, ...(bots?.disbands ?? [])] }))
     note(next.winners.length ? t('log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
     setGame(botTurn(game, next, []))
     setBuilds({})
@@ -151,6 +153,18 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     }
   }
   const pname = (p: string) => powerName(view.powers[p], p)
+  /** Порушення договорів за щойно пораховану фазу: в історію договору й у журнал (таємні лише тим, хто в них є, в одиночній грі) */
+  const reportViolations = (before: GameState, after: GameState, phaseOrders?: Order[], result?: MoveResult): GameState => {
+    if (!before.treaties?.length) return after
+    const { state, fresh } = recordViolations(after, checkTreaties(map, before, after, phaseOrders, result), before.turn)
+    for (const v of fresh) {
+      const x = state.treaties?.find((y) => y.id === v.treatyId)
+      if (!x || (solo && !x.announced && x.a !== human && x.b !== human)) continue
+      const clause = v.clause.t === 'nonAggression' ? t('treaty.short.nonAggression') : t('treaty.short.claim', { province: map.provinces[v.clause.province] ? provinceName(map.provinces[v.clause.province]!) : v.clause.province })
+      note(t('log.treatyViolated', { power: pname(v.violator), other: pname(x.a === v.violator ? x.b : x.a), clause }))
+    }
+    return state
+  }
   // Одиночна гра: боти пишуть фрази-реакції в журнал і відповідають на союзи
   const proposedTurn = useRef(new Map<PowerId, number>())
   const say = (r: Reaction) => {
@@ -169,6 +183,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   }
   const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
   const icon = (p: string, size?: number) => <PowerIcon look={view.powers[p]} id={p} size={size} />
+  const [treatyActor, setTreatyActor] = useState<PowerId>(human ?? map.powers[0] ?? '')
   const [offer, setOffer] = useState<{ from: string; to: string }>(() => {
     const from = human ?? map.powers[0] ?? ''
     return { from, to: map.powers.find((p) => p !== from) ?? '' }
@@ -308,6 +323,13 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
             </div>
           ))}
           {!shownProposals.length && !shownAlliances.length && <p className="empty">{t('ally.none')}</p>}
+          <TreatyPanel map={map} state={game} power={solo ? human : powers.includes(treatyActor) ? treatyActor : (powers[0] ?? treatyActor)} others={powers} pname={pname} icon={icon}
+            {...(solo ? {} : { actors: powers, onActor: setTreatyActor })}
+            onPropose={(from, to, clauses: Clause[]) => act(() => proposeTreaty(map, game, from, to, clauses), t('log.treatyProposes', { from: pname(from), to: pname(to) }))}
+            onAccept={(me, x) => act(() => acceptTreaty(game, me, x.id), t('log.treatyMade'))}
+            onDecline={(me, x) => act(() => declineTreaty(game, me, x.id), t('log.treatyDeclined'))}
+            onCancel={(me, x) => act(() => cancelTreaty(game, me, x.id), t('log.treatyCancelled'))}
+            onAnnounce={(me, x) => act(() => announceTreaty(game, me, x.id), t('log.treatyAnnounced'))} />
         </section>
 
         <section className="card">

@@ -1,6 +1,6 @@
 import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
-import { MAX_UNIT_NAME, type AdminEdit, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
+import { MAX_CLAUSES, MAX_UNIT_NAME, type AdminEdit, type Build, type Clause, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
 
 /** Версія протоколу. Нові можливості позначаються прапорцями в join, щоб новий клієнт міг грати зі старим хостом */
 export const PROTOCOL_VERSION = 2
@@ -13,6 +13,8 @@ export const MAX_MESSAGE_BYTES = 64 * 1024
 export const MAX_CHAT_TEXT = 500
 /** Отримувач загального чату */
 export const CHAT_ALL = 'all'
+/** Відправник службових повідомлень хоста (напр. про порушення таємного договору): їх бачить лише адресат */
+export const CHAT_SYSTEM = 'host'
 
 export type ClientMsg =
   | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true }
@@ -25,6 +27,8 @@ export type ClientMsg =
   /** Змінити власний нікнейм (видно всім у списку гравців) */
   | { t: 'setName'; name: string }
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
+  /** Договір з пунктами. `propose`: `other` і `clauses`; решта дій: `id` договору, `other` це друга сторона */
+  | { t: 'treaty'; action: 'propose' | 'accept' | 'decline' | 'cancel' | 'announce'; other: PowerId; clauses?: Clause[]; id?: number }
   /** `to`: 'all' (загальний чат) або держава (приватне повідомлення) */
   | { t: 'chat'; to: string; text: string }
   /** Прохання до бота `bot` підтримати атаку юніта `unit` на провінцію `to` або (без `to`) його оборону */
@@ -123,6 +127,13 @@ function parseOrder(o: unknown): Order | null {
   }
 }
 
+function parseClause(c: unknown): Clause | null {
+  if (!isObj(c)) return null
+  if (c['t'] === 'nonAggression') return Number.isInteger(c['until']) && (c['until'] as number) > 0 && (c['until'] as number) < 1_000_000 ? { t: 'nonAggression', until: c['until'] as number } : null
+  if (c['t'] === 'claim') return isStr(c['province']) && isStr(c['by']) ? { t: 'claim', province: c['province'], by: c['by'] } : null
+  return null
+}
+
 function parseList<T>(xs: unknown, one: (x: unknown) => T | null): T[] | null {
   if (!Array.isArray(xs) || xs.length > MAX_ORDERS) return null
   const out: T[] = []
@@ -173,6 +184,16 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const a = raw['action']
       if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'break' || a === 'announce')) return null
       return { t: 'ally', action: a, other: raw['other'] }
+    }
+    case 'treaty': {
+      const a = raw['action']
+      if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'cancel' || a === 'announce')) return null
+      if (a === 'propose') {
+        const clauses = Array.isArray(raw['clauses']) && raw['clauses'].length >= 1 && raw['clauses'].length <= MAX_CLAUSES ? parseList(raw['clauses'], parseClause) : null
+        return clauses ? { t: 'treaty', action: a, other: raw['other'], clauses } : null
+      }
+      const id = raw['id']
+      return typeof id === 'number' && Number.isInteger(id) && id > 0 && id < 1_000_000 ? { t: 'treaty', action: a, other: raw['other'], id } : null
     }
     case 'chat': {
       const text = typeof raw['text'] === 'string' ? raw['text'].trim() : ''

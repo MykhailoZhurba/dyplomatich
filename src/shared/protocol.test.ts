@@ -72,6 +72,26 @@ describe('розбір повідомлень клієнта', () => {
     expect(parseClientMsg({ t: 'form', builds: [] })).toBeNull()
   })
 
+  it('перевіряє договори: пункти, id, межі', () => {
+    const na = { t: 'nonAggression', until: 7 }
+    const claim = { t: 'claim', province: 'p0', by: 'P' }
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: [na, claim] })).toEqual({ t: 'treaty', action: 'propose', other: 'Q', clauses: [na, claim] })
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: [{ ...na, extra: 1 }] })).toEqual({ t: 'treaty', action: 'propose', other: 'Q', clauses: [na] })
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: [] })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q' })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: Array(6).fill(na) })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: [{ t: 'nonAggression', until: 1.5 }] })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: [{ t: 'nonAggression', until: -1 }] })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: [{ t: 'claim', province: 'p0' }] })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'propose', other: 'Q', clauses: [{ t: 'war' }] })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'accept', other: 'Q', id: 3 })).toEqual({ t: 'treaty', action: 'accept', other: 'Q', id: 3 })
+    for (const action of ['decline', 'cancel', 'announce']) expect(parseClientMsg({ t: 'treaty', action, other: 'Q', id: 1 })).not.toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'accept', other: 'Q' })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'accept', other: 'Q', id: '3' })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'accept', other: 'Q', id: 0 })).toBeNull()
+    expect(parseClientMsg({ t: 'treaty', action: 'merge', other: 'Q', id: 1 })).toBeNull()
+  })
+
   it('перевіряє союзи й чат', () => {
     expect(parseClientMsg({ t: 'ally', action: 'accept', other: 'Q' })).toEqual({ t: 'ally', action: 'accept', other: 'Q' })
     expect(parseClientMsg({ t: 'ally', action: 'merge', other: 'Q' })).toBeNull()
