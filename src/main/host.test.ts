@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PROTOCOL_VERSION, decodeInvite, encodeInvite, parseClientMsg, type HostMsg, type PlayerView } from '../shared/protocol'
-import { testMap } from '../core/testkit'
+import { stateWith, testMap } from '../core/testkit'
 import { GameHost, type Conn } from './host'
 
 class FakeConn implements Conn {
@@ -227,6 +227,53 @@ describe('зрада по мережі', () => {
     host.handle(r, { t: 'orders', orders: [] })
     expect(q.view.state.alliances).toEqual([])
     expect(r.view.log.join(' ')).not.toContain('розірвано')
+  })
+})
+
+describe('запис партії для статистики', () => {
+  const play = () => {
+    const host = new GameHost({ map: testMap, mapId: 'demo', password: 'pw', view: undefined })
+    const p = join(host, 'Аліса', 'P')
+    const q = join(host, 'Боб', 'Q')
+    host.setBot('R', 'hard')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    host.handle(q, { t: 'ally', action: 'accept', other: 'P' })
+    host.handle(p, { t: 'orders', orders: [], betray: ['Q'] })
+    host.handle(q, { t: 'orders', orders: [] })
+    return host
+  }
+
+  it('до перемоги запису нема', () => {
+    expect(play().gameRecord('slot', 1)).toBeNull()
+  })
+
+  it('після перемоги: хто що тримав, переможці й зрада', () => {
+    const host = play()
+    host.setState({ ...host.state, winners: ['P'], eliminated: ['Q'] })
+    const rec = host.gameRecord('slot', 123)!
+    expect(rec).toMatchObject({ id: 'slot', endedAt: 123, mode: 'net', mapId: 'demo', winners: ['P'], drawn: false })
+    expect(rec.powers.map((x) => [x.power, x.holder])).toEqual([
+      ['P', { kind: 'human', name: 'Аліса' }],
+      ['Q', { kind: 'human', name: 'Боб' }],
+      ['R', { kind: 'bot', level: 'hard' }]
+    ])
+    expect(rec.powers.find((x) => x.power === 'P')!.betrayals).toBe(1)
+    expect(rec.powers.find((x) => x.power === 'Q')!.betrayals).toBe(0)
+  })
+
+  it('лічильник зрад переживає збереження', () => {
+    const host = play()
+    const again = GameHost.restore(JSON.parse(JSON.stringify(host.snapshot())), { map: testMap })
+    again.state = { ...again.state, winners: ['P'] }
+    expect(again.gameRecord('slot', 1)!.powers.find((x) => x.power === 'P')!.betrayals).toBe(1)
+  })
+
+  it('зіпсований лічильник зі збереження відкидається', () => {
+    const save = { ...play().snapshot(), betrayals: { P: -5, Q: 'x', Z: 3 } as unknown as Record<string, number> }
+    const again = GameHost.restore(save, { map: testMap })
+    again.state = { ...again.state, winners: ['P'] }
+    expect(again.gameRecord('slot', 1)!.powers.every((x) => x.betrayals === 0)).toBe(true)
   })
 })
 
@@ -709,5 +756,61 @@ describe('адмін-панель', () => {
     expect(back.state.turn).toBe(1)
     delete save.checkpoints
     expect(GameHost.restore(save, { map: testMap }).adminOrders().rollback).toEqual([])
+  })
+})
+
+describe('підсумок ходу для гравців', () => {
+  const clash = () => {
+    const { host, p, q } = setup()
+    const spectator = join(host, 'Глядач')
+    host.start()
+    host.setState(stateWith([['a1', 'P', 'army', 'p3'], ['q1', 'Q', 'army', 'p4']]))
+    expect(p.view.lastSummary).toBeUndefined()
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a1', to: 'p4' }] })
+    host.handle(q, { t: 'orders', orders: [{ type: 'move', unit: 'q1', to: 'p0' }] })
+    return { host, p, q, spectator }
+  }
+
+  it('після розрахунку кожен бачить причини невдач лише власних юнітів', () => {
+    const { p, q } = clash()
+    const mine = (v: PlayerView) => v.lastSummary?.events.filter((e) => e.kind === 'failed').map((e) => [e.unit?.id, e.reason])
+    expect(mine(p.view)).toEqual([['a1', 'bounced']])
+    expect(mine(q.view)).toEqual([['q1', 'cut']])
+  })
+
+  it('підсумок не розкриває чужих наказів і причин', () => {
+    const { p, q } = clash()
+    expect(JSON.stringify(p.view.lastSummary)).not.toContain('q1')
+    expect(JSON.stringify(q.view.lastSummary)).not.toContain('a1')
+    expect(JSON.stringify(p.view.lastSummary)).not.toContain('cut')
+    expect(JSON.stringify(q.view.lastSummary)).not.toContain('bounced')
+  })
+
+  it('гравець без держави підсумку не отримує, а id росте з кожним розрахунком', () => {
+    const { host, p, spectator } = clash()
+    expect(spectator.view.lastSummary).toBeUndefined()
+    const first = p.view.lastSummary!.id
+    expect(first).toBeGreaterThan(0)
+    expect(p.view.lastSummary?.turn).toBe(1)
+    host.handle(p, { t: 'orders', orders: [] })
+    host.forceResolve()
+    expect(p.view.lastSummary!.id).toBeGreaterThan(first)
+  })
+
+  it('хід і автоматичне ПОФАРБУВАННЯ утворюють один підсумок', () => {
+    const { host, p, q } = setup()
+    host.start()
+    host.setState(stateWith([['a1', 'P', 'army', 'p1'], ['q1', 'Q', 'army', 'p4']]))
+    host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a1', to: 'p0' }] })
+    host.handle(q, { t: 'orders', orders: [] })
+    const kinds = q.view.lastSummary!.events.map((e) => e.kind)
+    expect(kinds).toEqual(expect.arrayContaining(['move', 'painted']))
+    expect(host.state.turn).toBe(2)
+  })
+
+  it('відкат адміна прибирає підсумок', () => {
+    const { host, p } = clash()
+    host.rollback(1, 'move')
+    expect(p.view.lastSummary).toBeUndefined()
   })
 })

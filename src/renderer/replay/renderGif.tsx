@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { stateAt, type GameMap, type GameState, type ReplayFrame } from '../../core'
+import { startWeekOf, stateAt, type GameMap, type GameState, type ReplayFrame } from '../../core'
 import { powerName, t } from '../i18n'
 import { weekRange } from '../i18n/calendar'
 import { MapView } from '../MapView'
@@ -12,7 +12,7 @@ const GIF_WIDTH = 960
 /** Висота смуги таймлайну під картою */
 const BAR = 64
 
-export const frameLabel = (f: ReplayFrame): string => `${t('phase.turn', { turn: f.turn })} · ${t(`phase.${f.phase}`)} · ${weekRange(f.turn)}`
+export const frameLabel = (f: ReplayFrame, startWeek = 1): string => `${t('phase.turn', { turn: f.turn })} · ${t(`phase.${f.phase}`)} · ${weekRange(f.turn, startWeek)}`
 
 /** Малює карту кадру в прихованому контейнері й віддає її як окремий SVG-документ */
 function svgOf(root: ReturnType<typeof createRoot>, host: HTMLElement, props: Parameters<typeof MapView>[0]): string {
@@ -36,7 +36,7 @@ function loadImage(svg: string): Promise<HTMLImageElement> {
 }
 
 /** Таймлайн під картою: підпис фази, смуга прогресу з позначками ходів, переможці на останньому кадрі */
-function drawTimeline(ctx: CanvasRenderingContext2D, top: number, w: number, frames: readonly ReplayFrame[], i: number, map: GameMap, view: View): void {
+function drawTimeline(ctx: CanvasRenderingContext2D, top: number, w: number, frames: readonly ReplayFrame[], i: number, map: GameMap, view: View, startWeek: number): void {
   const f = frames[i]!
   ctx.fillStyle = '#1a2029'
   ctx.fillRect(0, top, w, BAR)
@@ -44,7 +44,7 @@ function drawTimeline(ctx: CanvasRenderingContext2D, top: number, w: number, fra
   ctx.font = 'bold 18px Georgia, serif'
   ctx.textBaseline = 'middle'
   const winners = f.winners.map((p) => powerName(view.powers[p], p)).join(', ')
-  ctx.fillText(winners ? `${frameLabel(f)} · 🏆 ${winners}` : frameLabel(f), 16, top + 20)
+  ctx.fillText(winners ? `${frameLabel(f, startWeek)} · 🏆 ${winners}` : frameLabel(f, startWeek), 16, top + 20)
   // Праворуч: скільки ЦС у кожної держави, кружечком її кольору
   const scs = Object.values(map.provinces).filter((p) => p.supplyCenter)
   let x = w - 16
@@ -107,7 +107,7 @@ export async function renderReplayGif({ map, view, base, frames, delay, onProgre
     for (let i = 0; i < frames.length; i++) {
       const img = await loadImage(svgOf(root, host, { map, view, state: stateAt(base, frames[i]!) }))
       ctx.drawImage(img, 0, 0, w, mapH)
-      drawTimeline(ctx, mapH, w, frames, i, map, view)
+      drawTimeline(ctx, mapH, w, frames, i, map, view, startWeekOf(base))
       out.add({ rgba: ctx.getImageData(0, 0, w, mapH + BAR).data, width: w, height: mapH + BAR, delay: frameDelay(delay, i, frames.length) })
       onProgress?.(i + 1, frames.length)
       await new Promise((r) => setTimeout(r)) // не блокуємо вікно надовго

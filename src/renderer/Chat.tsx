@@ -39,7 +39,7 @@ function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook
   const from = look(looks, m.from)
   return (
     <li className="chat-msg">
-      <PowerIcon look={looks[m.from]} id={m.from} size={16} />
+      <PowerIcon look={looks[m.from]} id={m.from} size={16} powers={looks} />
       <span className="time">{hhmm(m.at)}</span> <b style={{ color: from.color }}>{powerName(from, m.from)}</b>: {safe(m.text)}
     </li>
   )
@@ -91,7 +91,7 @@ export function ChatWindow({ open, setOpen, messages, looks, tabs, unread, onSen
         <div className="chat-tabs">
           {tabs.map((x) => (
             <button key={x.id} className={`small chat-tab${x.active ? ' active' : ''}`} onClick={x.onPick}>
-              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={14} />}
+              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={14} powers={looks} />}
               {x.label}{x.unread > 0 && <span className="unread">{x.unread}</span>}
             </button>
           ))}

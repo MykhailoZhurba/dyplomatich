@@ -30,7 +30,7 @@ export function applyBotDiplomacy(
   for (const [power, level] of bots) {
     if (s.eliminated.includes(power)) continue
     const bot = createBot(level)
-    const input = { map, power, state: playerState(s, power), seed: (seed + i++ * 7919) >>> 0 }
+    const input = { map, power, state: playerState(s, power, map), seed: (seed + i++ * 7919) >>> 0 }
     // Пропозиції договорів: приймає за тим самим правилом, що й союзи
     for (const a of bot.treaties(input)) {
       try {
@@ -39,7 +39,7 @@ export function applyBotDiplomacy(
         // пропозицію скасовано чи держава вибула
       }
     }
-    const actions = bot.diplomacy({ ...input, state: playerState(s, power) })
+    const actions = bot.diplomacy({ ...input, state: playerState(s, power, map) })
     for (const a of actions) {
       try {
         if (a.action === 'accept') {

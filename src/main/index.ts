@@ -7,6 +7,8 @@ import { fileLibrary, type MapLibrary } from './mapLibrary'
 import { fileMapCache } from './mapSync'
 import { registerMapLibrary } from './mapLibraryIpc'
 import { registerReportFile } from './reportFile'
+import { fileStatsStore, type StatsStore } from './statsStore'
+import { registerStats } from './statsIpc'
 import { openTextFile, saveTextFile } from './files'
 import { isCustomMapId } from '../shared/customMap'
 import { isMapId } from '../shared/maps'
@@ -15,11 +17,11 @@ import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
 let session: NetSession | null = null
 
 /** IPC: аргументи від renderer не довіряємо, форму перевіряє той самий парсер, що й на хості */
-function registerIpc(win: BrowserWindow, library: MapLibrary): void {
+function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore): void {
   const emit = (channel: string, payload: unknown) => {
     if (!win.isDestroyed()) win.webContents.send(channel, payload)
   }
-  session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')), { library, cache: fileMapCache(join(app.getPath('userData'), 'map-cache')) })
+  session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')), { library, cache: fileMapCache(join(app.getPath('userData'), 'map-cache')) }, (rec) => stats.add(rec))
   const s = session
   const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
   ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown; label?: unknown }) => {
@@ -30,11 +32,11 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
     if (o?.relay && !relay) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
     return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) || isCustomMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk', label: typeof o?.label === 'string' ? o.label : undefined })
   })
-  ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown }) => {
+  ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown; spectate?: unknown }) => {
     const invite = str(o?.invite, 600)
     const name = str(o?.name, 32)
     if (!invite || !name) return { ok: false, error: 'Вкажіть ім’я та код запрошення' }
-    return s.join({ invite, name })
+    return s.join({ invite, name, spectate: o?.spectate === true })
   })
   const noSave = { ok: false, error: 'Збереження не знайдено' } as const
   ipcMain.handle('net:savedGames', () => s.savedGames())
@@ -60,8 +62,23 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
     const m = parseClientMsg({ t: 'claim', power })
     if (m?.t === 'claim') s.claim(m.power)
   })
-  ipcMain.on('net:start', () => s.start())
+  ipcMain.on('net:draw', (_e, vote: unknown) => {
+    const m = parseClientMsg({ t: 'draw', vote })
+    if (m?.t === 'draw') s.draw(m.vote)
+  })
+  ipcMain.on('net:start', (_e, setup: unknown) => s.start(setup))
   ipcMain.on('net:force', () => s.force())
+  ipcMain.handle('net:setDeadline', (_e, o: { at?: unknown; auto?: unknown; repeat?: unknown }) => {
+    const at = o?.at === null ? null : typeof o?.at === 'number' && Number.isFinite(o.at) ? o.at : undefined
+    if (at === undefined) return { ok: false, error: 'Некоректний дедлайн' }
+    return s.setDeadline(at, o.auto === true, o.repeat === true)
+  })
+  // Мигання значка в панелі завдань: лише коли вікно не у фокусі, з фокусом воно гасне само
+  ipcMain.on('app:attention', (_e, on: unknown) => {
+    if (typeof on !== 'boolean' || win.isDestroyed()) return
+    win.flashFrame(on && !win.isFocused())
+  })
+  win.on('focus', () => win.flashFrame(false))
   ipcMain.on('net:addBot', (_e, power: unknown, level: unknown) => {
     if (typeof power === 'string' && power.length <= 64 && (level === 'easy' || level === 'medium' || level === 'hard')) s.addBot(power, level)
   })
@@ -143,7 +160,9 @@ function createWindow(): void {
     if (url !== win.webContents.getURL()) e.preventDefault()
   })
   const library = fileLibrary(join(app.getPath('userData'), 'maps'))
-  registerIpc(win, library)
+  const stats = fileStatsStore(app.getPath('userData'))
+  registerIpc(win, library, stats)
+  registerStats(stats)
   registerMapFiles(win)
   registerMapLibrary(win, library)
   registerReportFile(win)

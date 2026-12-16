@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { MAP_PART_BYTES, MAX_CHAT_TEXT, MAX_MAP_PARTS, MAX_MESSAGE_BYTES, MAX_ORDERS, parseAdminEdit, parseClientMsg, parseClientText, parseMapPart } from './protocol'
 
 describe('розбір повідомлень клієнта', () => {
+  it('draw: лише булевий vote', () => {
+    expect(parseClientMsg({ t: 'draw', vote: true })).toEqual({ t: 'draw', vote: true })
+    expect(parseClientMsg({ t: 'draw', vote: false })).toEqual({ t: 'draw', vote: false })
+    for (const vote of ['true', 1, null, undefined]) expect(parseClientMsg({ t: 'draw', vote })).toBeNull()
+  })
+
+  it('join: прапорець spectate лише true', () => {
+    const base = { t: 'join', v: 2, name: 'Глядач', password: 'pw' }
+    expect(parseClientMsg({ ...base, spectate: true })).toMatchObject({ spectate: true })
+    expect(parseClientMsg({ ...base, spectate: 'yes' })).not.toHaveProperty('spectate')
+    expect(parseClientMsg(base)).not.toHaveProperty('spectate')
+  })
+
   it('приймає кожен тип наказу й відкидає зайві поля', () => {
     const orders = [
       { type: 'hold', unit: 'u1', extra: 'x' },
