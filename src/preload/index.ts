@@ -1,5 +1,6 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import type { MapFileApi, MapLibraryApi, NetApi, ReportFileApi } from '../shared/api'
+import { contextBridge, ipcRenderer, webFrame } from 'electron'
+import type { MapFileApi, MapLibraryApi, NetApi, ReportFileApi, UiZoomApi } from '../shared/api'
+import { parseUiScale } from '../shared/uiScale'
 
 // Єдиний міст між renderer і main: лише перелічені виклики, без прямого доступу до Node
 const net: NetApi = {
@@ -77,3 +78,12 @@ contextBridge.exposeInMainWorld('mapLibrary', mapLibrary)
 
 const reportFile: ReportFileApi = { save: (o) => ipcRenderer.invoke('report:save', o) }
 contextBridge.exposeInMainWorld('reportFile', reportFile)
+
+// Масштаб інтерфейсу: webFrame діє лише на це вікно; приймаємо тільки значення зі списку
+const uiZoom: UiZoomApi = {
+  set: (factor) => {
+    const f = parseUiScale(factor)
+    if (f !== null) webFrame.setZoomFactor(f)
+  }
+}
+contextBridge.exposeInMainWorld('uiZoom', uiZoom)

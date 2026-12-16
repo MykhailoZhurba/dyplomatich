@@ -77,7 +77,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
 
   const pname = (p: string) => powerName(mapView.powers[p], p)
   const pcolor = (p: string) => mapView.powers[p]?.color ?? '#888'
-  const icon = (p: string, size?: number) => <PowerIcon look={mapView.powers[p]} id={p} size={size} />
+  const icon = (p: string, size?: number) => <PowerIcon look={mapView.powers[p]} id={p} size={size} powers={mapView.powers} />
   /** Хто грає за державу: ім'я гравця (і чи він у мережі) або бот */
   const holder = (p: string): { label: string; offline?: boolean } | null => {
     const pl = view.players.find((x) => x.power === p)

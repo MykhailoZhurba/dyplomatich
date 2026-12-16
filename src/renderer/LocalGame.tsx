@@ -168,7 +168,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     return talk.state
   }
   const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
-  const icon = (p: string, size?: number) => <PowerIcon look={view.powers[p]} id={p} size={size} />
+  const icon = (p: string, size?: number) => <PowerIcon look={view.powers[p]} id={p} size={size} powers={view.powers} />
   const [offer, setOffer] = useState<{ from: string; to: string }>(() => {
     const from = human ?? map.powers[0] ?? ''
     return { from, to: map.powers.find((p) => p !== from) ?? '' }

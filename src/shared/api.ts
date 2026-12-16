@@ -155,11 +155,17 @@ export interface ReportFileApi {
   save(o: { text: string; name: string }): Promise<Result<{ saved: boolean }>>
 }
 
+/** Масштаб інтерфейсу вікна (webFrame.setZoomFactor): лише значення з `UI_SCALES` */
+export interface UiZoomApi {
+  set(factor: number): void
+}
+
 declare global {
   interface Window {
     net?: NetApi
     mapFiles?: MapFileApi
     mapLibrary?: MapLibraryApi
     reportFile?: ReportFileApi
+    uiZoom?: UiZoomApi
   }
 }
