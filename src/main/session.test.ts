@@ -11,6 +11,26 @@ const until = async (cond: () => boolean, ms = 3000) => {
   }
 }
 
+describe('статистика завершеної партії', () => {
+  it('запис іде в обробник один раз на результат, з id слота', async () => {
+    const got: { id: string; winners: string[] }[] = []
+    const s = new NetSession(() => undefined, undefined, async () => ({ ok: true, publicIp: '127.0.0.1' }), async () => undefined, memoryStore(), {}, (r) => got.push(r))
+    await s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    s.claim('P')
+    s.start()
+    const internal = s as unknown as { persist(h: unknown): void; host: { state: object; setState(s: object): void } }
+    internal.persist(internal.host)
+    expect(got).toHaveLength(0)
+    internal.host.setState({ ...internal.host.state, winners: ['P'] })
+    internal.persist(internal.host)
+    internal.persist(internal.host)
+    expect(got).toHaveLength(1)
+    expect(got[0]!.winners).toEqual(['P'])
+    expect(got[0]!.id).toMatch(/^[A-Za-z0-9_-]{6,40}$/)
+    await s.leave()
+  })
+})
+
 describe('автозбереження з обмеженням частоти', () => {
   afterEach(() => vi.useRealTimers())
   const setup = async () => {

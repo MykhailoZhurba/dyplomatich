@@ -19,6 +19,8 @@ import { Replay } from './replay/Replay'
 import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
+import { addBetrayals, buildGameRecord, cleanCounts } from '../shared/stats'
+import { addSoloStats, soloHolders } from './soloStats'
 
 interface Props {
   map: GameMap
@@ -57,12 +59,26 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
   const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
+  // Зради за партію й одна запис у статистику на партію (лише одиночна гра)
+  const [betrayalCount, setBetrayalCount] = useState(() => cleanCounts(initial?.betrayals, map.powers))
+  const statsId = useRef(crypto.randomUUID())
+  const statsDone = useRef(false)
   useEffect(() => setFrames((f) => recordFrame(f, game)), [game])
+  useEffect(() => {
+    if (!human || !game.winners.length || statsDone.current) return
+    statsDone.current = true
+    const name = (localStorage.getItem('player-name') ?? '').trim().slice(0, 32) || t('stats.anonymous')
+    const rec = buildGameRecord({
+      id: statsId.current, endedAt: Date.now(), mode: 'solo', mapId, mapTitle: customMap?.title, map, names: view.powers,
+      state: game, frames, holders: soloHolders(map, game, human, name, botLevel), betrayals: betrayalCount
+    })
+    if (rec) addSoloStats(localStorage, rec)
+  }, [game.winners.length])
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
   useEffect(() => {
     if (!worthSaving(game)) return
-    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, savedAt: Date.now() })
-  }, [game, log, chat, frames, human, botLevel, mapId, customMap])
+    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, betrayals: betrayalCount, savedAt: Date.now() })
+  }, [game, log, chat, frames, human, botLevel, mapId, customMap, betrayalCount])
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
@@ -117,6 +133,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     setHelp([])
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
+    setBetrayalCount((c) => addBetrayals(c, game, allPairs))
     setGame(botTurn(game, state, allPairs))
     setDrafts({})
     setSelected(null)

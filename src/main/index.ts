@@ -7,6 +7,8 @@ import { fileLibrary, type MapLibrary } from './mapLibrary'
 import { fileMapCache } from './mapSync'
 import { registerMapLibrary } from './mapLibraryIpc'
 import { registerReportFile } from './reportFile'
+import { fileStatsStore, type StatsStore } from './statsStore'
+import { registerStats } from './statsIpc'
 import { openTextFile, saveTextFile } from './files'
 import { isCustomMapId } from '../shared/customMap'
 import { isMapId } from '../shared/maps'
@@ -15,11 +17,11 @@ import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
 let session: NetSession | null = null
 
 /** IPC: аргументи від renderer не довіряємо, форму перевіряє той самий парсер, що й на хості */
-function registerIpc(win: BrowserWindow, library: MapLibrary): void {
+function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore): void {
   const emit = (channel: string, payload: unknown) => {
     if (!win.isDestroyed()) win.webContents.send(channel, payload)
   }
-  session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')), { library, cache: fileMapCache(join(app.getPath('userData'), 'map-cache')) })
+  session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')), { library, cache: fileMapCache(join(app.getPath('userData'), 'map-cache')) }, (rec) => stats.add(rec))
   const s = session
   const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
   ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown; label?: unknown }) => {
@@ -138,7 +140,9 @@ function createWindow(): void {
     if (url !== win.webContents.getURL()) e.preventDefault()
   })
   const library = fileLibrary(join(app.getPath('userData'), 'maps'))
-  registerIpc(win, library)
+  const stats = fileStatsStore(app.getPath('userData'))
+  registerIpc(win, library, stats)
+  registerStats(stats)
   registerMapFiles(win)
   registerMapLibrary(win, library)
   registerReportFile(win)

@@ -346,3 +346,11 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .game-setup .hint { margin: 0; font-size: 13px; }
 .game-setup .setup-power { flex-direction: row; align-items: center; justify-content: space-between; }
 .game-setup .setup-power .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+
+.stats { width: min(820px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stats-table th, .stats-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.stats-table th:first-child, .stats-table td:first-child { text-align: left; }
+.stats-table th { color: var(--muted); font-weight: 400; font-size: 12px; }
+.stats-recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.stats-recent .hint { margin: 0; font-size: 13px; }
