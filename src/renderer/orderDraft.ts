@@ -1,5 +1,6 @@
 import type { Build, GameMap, Node, Order, ProvinceId, Unit } from '../core'
 import { buildChoices, isConvoyMove, neighborNodes, neighborProvinces, provOf } from '../core'
+import { ORDER_TYPES } from './orderLook'
 
 /**
  * Ланцюг своїх вільних флотів, яким армія може перепливти з `from` до `to` (найкоротший).
@@ -106,4 +107,41 @@ export function buildsFromDraft(map: GameMap, draft: BuildDraft): Build[] {
     }
   }
   return out
+}
+
+type Friends = (a: string, b: string) => boolean
+
+/** Які типи наказу доступні юніту: без переміщення, якого нема куди зробити, і конвою не для флоту в морі */
+export function orderKinds(map: GameMap, units: Unit[], unit: Unit, current: Order['type'], drafts: Record<string, Order> = {}, friends?: Friends): Order['type'][] {
+  const canRelocate = relocateOptions(map, unit, units, drafts, friends).length > 0
+  const canConvoy = unit.type === 'fleet' && map.provinces[provOf(unit.at)]?.type === 'water' && units.some((u) => u.id !== unit.id && u.type === 'army')
+  return ORDER_TYPES.filter((k) => (k !== 'convoy' || current === 'convoy' || canConvoy) && (k !== 'relocate' || current === 'relocate' || canRelocate))
+}
+
+/** Наказ заданого типу з першими допустимими параметрами (для кнопок панелі й гарячих клавіш) */
+export function defaultOrder(map: GameMap, units: Unit[], unit: Unit, kind: Order['type'], drafts: Record<string, Order> = {}, friends?: Friends): Order {
+  const others = units.filter((u) => u.id !== unit.id)
+  const first = (xs: string[]) => xs[0] ?? ''
+  switch (kind) {
+    case 'hold':
+      return { type: 'hold', unit: unit.id }
+    case 'move':
+      return { type: 'move', unit: unit.id, to: first(moveOptions(map, unit, units, drafts)) }
+    case 'relocate':
+      return { type: 'relocate', unit: unit.id, to: first(relocateOptions(map, unit, units, drafts, friends)) }
+    case 'supportMove':
+      return { type: 'supportMove', unit: unit.id, target: '' }
+    case 'supportHold':
+      return { type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) }
+    case 'convoy': {
+      // Армія, яка вже йде через море за чернеткою, вигідніша за першу-ліпшу
+      const armies = others.filter((u) => u.type === 'army')
+      const sailing = armies.find((a) => {
+        const o = drafts[a.id]
+        return o?.type === 'move' && isConvoyMove(map, a, o)
+      })
+      const o = sailing ? drafts[sailing.id] : undefined
+      return { type: 'convoy', unit: unit.id, army: sailing?.id ?? first(armies.map((u) => u.id)), to: o?.type === 'move' ? provOf(o.to) : first(convoyDestinations(map)) }
+    }
+  }
 }

@@ -160,6 +160,10 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .order-kind-copy small { color: var(--muted); font-size: 13px; line-height: 1.2; }
 .order-kinds button.active .order-kind-copy small { color: var(--gold-2); }
 .order-hint { margin: 0 !important; font-size: 13px; }
+.order-kinds kbd { margin-left: auto; flex: none; min-width: 20px; padding: 1px 5px; text-align: center; font: 600 12px var(--sans); color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px; background: rgba(255, 255, 255, 0.05); }
+.order-kinds button.active kbd { color: var(--gold-2); border-color: var(--gold); }
+.check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
+.check-item { display: block; width: 100%; text-align: left; white-space: normal; font-size: 14px; }
 .order-panel label { margin: 0; }
 .order-panel select { max-width: 100%; }
 .text-input, .chat-input { width: 100%; min-height: 36px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font: inherit; }

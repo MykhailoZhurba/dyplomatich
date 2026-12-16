@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { GameMap, Order, Unit } from '../core'
 import { MAX_UNIT_NAME, provOf } from '../core'
 import { nodeName, t, unitName, useLang } from './i18n'
-import { convoyChain, convoyDestinations, moveOptions, relocateOptions } from './orderDraft'
-import { ORDER_COLORS, ORDER_TYPES } from './orderLook'
+import { HOTKEY_LABELS } from './hotkeys'
+import { convoyChain, convoyDestinations, defaultOrder, moveOptions, orderKinds, relocateOptions } from './orderDraft'
+import { ORDER_COLORS } from './orderLook'
 
 interface Props {
   map: GameMap
@@ -51,16 +52,8 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
   useLang()
   const others = units.filter((u) => u.id !== unit.id)
   const type = order?.type ?? 'hold'
-  const first = (xs: string[]) => xs[0] ?? ''
   const relocations = relocateOptions(map, unit, units, drafts, friends)
-  const set = (kind: Order['type']) => {
-    if (kind === 'hold') onChange({ type: 'hold', unit: unit.id })
-    else if (kind === 'move') onChange({ type: 'move', unit: unit.id, to: first(moveOptions(map, unit, units, drafts)) })
-    else if (kind === 'relocate') onChange({ type: 'relocate', unit: unit.id, to: first(relocations) })
-    else if (kind === 'supportMove') onChange({ type: 'supportMove', unit: unit.id, target: '' })
-    else if (kind === 'supportHold') onChange({ type: 'supportHold', unit: unit.id, target: first(others.map((u) => u.id)) })
-    else onChange({ type: 'convoy', unit: unit.id, army: first(others.filter((u) => u.type === 'army').map((u) => u.id)), to: first(convoyDestinations(map)) })
-  }
+  const set = (kind: Order['type']) => onChange(defaultOrder(map, units, unit, kind, drafts, friends))
   const pick = <T extends string>(value: T, options: T[], text: (v: T) => string, on: (v: T) => void) => (
     <select value={value} onChange={(e) => on(e.target.value as T)}>
       {options.map((o) => <option key={o} value={o}>{text(o)}</option>)}
@@ -68,20 +61,21 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
   )
   const name = (id: string) => nodeName(map, id)
   const label = (u: Unit) => `${unitName(u)} (${powerName(u.owner)}, ${name(u.at)})`
-  // Переміщення без атаки нікуди неможливе: кнопку не показуємо
-  const kinds = ORDER_TYPES.filter((k) => (k !== 'convoy' || type === 'convoy') && (k !== 'relocate' || type === 'relocate' || relocations.length > 0))
+  // Переміщення без атаки нікуди неможливе, конвой лише для флоту в морі: таких кнопок не показуємо
+  const kinds = orderKinds(map, units, unit, type, drafts, friends)
   return (
     <div className="order-panel">
       <UnitTitle key={unit.id} unit={unit} where={`${powerName(unit.owner)} · ${name(unit.at)}`} onRename={onRename} />
       <div className="order-kinds" role="group" aria-label={t('order.label')}>
         {kinds.map((k) => (
           <button key={k} type="button" aria-pressed={type === k} className={type === k ? 'active' : undefined}
-            title={t(`order.hint.${k}`)} onClick={() => type !== k && set(k)}>
+            title={`${t(`order.hint.${k}`)} (${HOTKEY_LABELS[k]})`} aria-keyshortcuts={HOTKEY_LABELS[k]} onClick={() => type !== k && set(k)}>
             <span className="swatch" style={{ background: ORDER_COLORS[k] }} aria-hidden="true" />
             <span className="order-kind-copy">
               <span>{t(`order.type.${k}`)}</span>
               <small>{t(`order.summary.${k}`)}</small>
             </span>
+            <kbd aria-hidden="true">{HOTKEY_LABELS[k]}</kbd>
           </button>
         ))}
       </div>
