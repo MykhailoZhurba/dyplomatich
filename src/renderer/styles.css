@@ -74,6 +74,8 @@ body {
 @keyframes pulse { 0%, 100% { opacity: 0.9; r: 29; } 50% { opacity: 0.35; r: 33; } }
 
 .target { transition: fill-opacity 0.12s; }
+.focus-province { animation: focus-pulse 1.2s ease-in-out 3; filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.7)); }
+@keyframes focus-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
 .target:hover, .target:focus-visible { fill-opacity: 0.5; outline: none; stroke: #fff; }
 
 /* Кнопки масштабу і легенда поверх карти */
@@ -338,3 +340,21 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .save-row .tag { margin-left: 6px; color: var(--gold-2); }
 .save-seats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text); }
 .save-seat { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Підсумок ходу */
+.summary-card { position: absolute; top: 24px; left: 24px; z-index: 6; width: min(360px, calc(100% - 100px)); max-height: calc(100% - 48px); display: flex; flex-direction: column; gap: 6px; background: rgba(26, 32, 41, 0.95); backdrop-filter: blur(4px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.summary-card:focus { outline: none; }
+.summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.summary-head h3 { margin: 0; }
+.summary-head button { width: auto; margin: 0; padding: 4px 8px; }
+.summary-scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.summary-group h4 { margin: 0 0 2px; font: 600 12px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-2); }
+.summary-group h4 .count { color: var(--muted); font-weight: 400; }
+.summary-group ul { margin: 0; padding: 0; list-style: none; }
+.summary-row { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 400 13px var(--sans); text-align: left; }
+button.summary-row { cursor: pointer; }
+button.summary-row:hover, button.summary-row:focus-visible { background: var(--panel-3); }
+.summary-group li.mine .summary-row { box-shadow: inset 3px 0 0 var(--gold); }
+.summary-group.failed .summary-row, .summary-group.dislodged .summary-row, .summary-group.destroyed .summary-row { color: #f1b3a8; }
+.summary-card .hint { margin: 0; font-size: 12px; }
+@media (max-width: 900px) { .summary-card { width: calc(100% - 100px); } }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
 import { fitLabel, powerName, provinceName, t, unitName, useLang } from './i18n'
@@ -8,7 +8,7 @@ import fleetImg from './assets/fleet.png?inline'
 import { ORDER_COLORS } from './orderLook'
 import { armySpot, facingOf, fleetSpot, squadSlots } from './unitSpots'
 import type { MapView as View } from './mapData'
-import { DRAG_THRESHOLD, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
+import { centerOn, DRAG_THRESHOLD, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 
 const NEUTRAL = '#e9dcb4'
 const IMPASSABLE = '#a9a79c'
@@ -29,6 +29,8 @@ interface Props {
   pickableUnits?: string[]
   /** Адмін: будь-яка провінція (і море) клікається, навіть без підсвітки */
   onPickProvince?: (id: string) => void
+  /** Підсумок ходу: провінція, яку обвести й показати. Новий `n` центрує карту знову, навіть на тій самій провінції */
+  focus?: { province: string; n: number } | null
   /** Початкова ділянка карти (напр. приклади в інструкції). Типово вся карта */
   initialBox?: Box
 }
@@ -63,7 +65,7 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, initialBox }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, focus, initialBox }: Props) {
   useLang()
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
@@ -115,6 +117,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const drag = useRef<{ id: number; sx: number; sy: number; box: Box; moved: boolean } | null>(null)
   const justDragged = useRef(false)
   const zoomed = box.w < full.w
+
+  const focusGeometry = focus ? view.geometry[provOf(focus.province)] : undefined
+  useEffect(() => {
+    const g = focus ? view.geometry[provOf(focus.province)] : undefined
+    if (g) setBox((b) => centerOn(b, { x: 0, y: 0, w: view.width, h: view.height }, g.label))
+  }, [focus?.province, focus?.n])
 
   const toMap = (svg: SVGSVGElement, cx: number, cy: number): [number, number] => {
     const m = svg.getScreenCTM()
@@ -276,6 +284,9 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             style={{ cursor: 'pointer' }} onClick={() => onPickTarget?.(n)} onKeyDown={onActivate(() => onPickTarget?.(n))} />
         ) : null
       })}
+
+      {/* Підсумок ходу: обведена провінція */}
+      {focusGeometry && <path key={focus?.n} className="focus-province" d={focusGeometry.path} fill="none" stroke="#f0d488" strokeWidth={5} strokeLinejoin="round" pointerEvents="none" />}
 
       {/* Підписи та ЦС */}
       {provinces.map((p) => {

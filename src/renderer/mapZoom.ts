@@ -24,3 +24,13 @@ export function zoomAt(box: Box, full: Box, at: [number, number], factor: number
 export function panBox(box: Box, full: Box, dx: number, dy: number): Box {
   return clampBox({ ...box, x: box.x + dx, y: box.y + dy }, full)
 }
+
+/** Скільки разів вікно має бути менше за всю карту, щоб підсвічена провінція читалася (підсумок ходу) */
+export const FOCUS_ZOOM = 2.5
+
+/** Центрує вікно на точці `at`; якщо воно ширше за `full.w / minZoom`, наближає до цього розміру, а вже ближче вікно не віддаляє */
+export function centerOn(box: Box, full: Box, at: [number, number], minZoom = FOCUS_ZOOM): Box {
+  const w = Math.min(box.w, full.w / minZoom)
+  const h = box.h * (w / box.w)
+  return clampBox({ x: at[0] - w / 2, y: at[1] - h / 2, w, h }, full)
+}
