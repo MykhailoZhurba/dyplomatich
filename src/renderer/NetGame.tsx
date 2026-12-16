@@ -10,7 +10,7 @@ import { buildBugReport, hostReportInput, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import { powerName, safe, t, tr, useLang } from './i18n'
-import { weekLabel } from './i18n/calendar'
+import { turnLabel, weekLabel } from './i18n/calendar'
 import { MapView } from './MapView'
 import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
@@ -171,13 +171,13 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
       <aside className="sidebar">
         <section className="card">
           <div className="phase">
-            <span className="turn">{t('phase.turn', { turn: state.turn })}</span>
+            <span className="turn">{turnLabel(state)}</span>
             <span className="badge">{t(`phase.${state.phase}`)}</span>
           </div>
-          <p className="week">{weekLabel(state.turn)}</p>
+          <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
           <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
-          {over && <div className="winner" role="status">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
+          {over && <div className="winner" role="status">{state.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
             {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
