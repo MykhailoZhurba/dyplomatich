@@ -4,10 +4,10 @@ import {
   answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
   type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
 } from '../bot'
-import type { AdminEdit, Build, GameMap, GameSetup, GameState, MapDef, Phase, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
+import type { AdminEdit, Build, GameMap, GameSetup, GameState, MapDef, MoveResult, Phase, Order, PowerId, ReplayFrame, RetreatChoice, TurnSummary, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit
+  appendSummary, applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit, summarizePhase
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { MAPS, type MapView } from '../shared/maps'
@@ -132,6 +132,11 @@ export class GameHost {
   frames: ReplayFrame[] = []
   /** Повні стани на початок кожної фази: звідси адмін відкочує гру */
   private checkpoints: GameState[] = []
+  /** Останні розрахунки фаз (до трьох за хід) для підсумку ходу: не зберігаються, після відновлення гри підсумку немає */
+  private resolved: { before: GameState; after: GameState; result?: MoveResult }[] = []
+  private resolvedSeq = 0
+  /** Підсумок для кожної держави, лічений один раз на розрахунок */
+  private summaryCache = new Map<PowerId, TurnSummary | null>()
 
   constructor(private opts: HostOptions) {
     this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
@@ -477,6 +482,7 @@ export class GameHost {
     if (!cp) throw new Error('Такої точки відкату немає')
     this.state = cp
     this.checkpoints = this.checkpoints.filter((c) => phaseRank(c) <= phaseRank(cp))
+    this.forgetSummary()
     this.resetSubmissions()
     this.note(`Адмін відкотив гру до початку фази ${phase} ходу ${turn}`)
     this.afterChange()
@@ -499,6 +505,7 @@ export class GameHost {
   /** Підміна стану адміном (правка результату). Накази гравців скидаються. */
   setState(state: GameState): void {
     this.state = state
+    this.forgetSummary()
     this.resetSubmissions()
     this.afterChange()
   }
@@ -543,6 +550,7 @@ export class GameHost {
     this.checkpoints = recordCheckpoint(this.checkpoints, s)
     this.botTalk.clear()
     let betrayals: [PowerId, PowerId][] = []
+    let moveResult: MoveResult | undefined
     if (s.phase === 'move') {
       const pledges = this.help.flatMap(({ req, order }): Pledge[] => (order ? [{ req, order }] : []))
       const orders = applyPledges([...this.sub.orders.values()].flat(), pledges)
@@ -556,6 +564,7 @@ export class GameHost {
       const { state, result } = applyMovePhase(map, s, orders, betrayals)
       this.note(`Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
       this.state = state
+      moveResult = result
     } else if (s.phase === 'retreat') {
       this.state = applyRetreatPhase(map, s, [...this.sub.retreats.values()].flat(), rng)
       this.note('Відступ виконано')
@@ -567,8 +576,37 @@ export class GameHost {
       this.state = applyFormPhase(map, s, { builds: forms.flatMap((f) => f.builds), disbands: forms.flatMap((f) => f.disbands) }, rng)
       this.note(this.state.winners.length ? `${this.state.drawn ? 'Нічия' : 'Перемога'}: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
     }
+    this.recordResolution(s, this.state, moveResult)
     this.botsReactToResult(s, betrayals)
     this.resetSubmissions()
+  }
+
+  private recordResolution(before: GameState, after: GameState, result?: MoveResult): void {
+    this.resolved = [...this.resolved, { before, after, ...(result ? { result } : {}) }].slice(-3)
+    this.resolvedSeq++
+    this.summaryCache = new Map()
+  }
+
+  private forgetSummary(): void {
+    this.resolved = []
+    this.summaryCache = new Map()
+  }
+
+  /**
+   * Підсумок останнього розрахунку для держави: чужі накази й причини невдач не розкриваються (CLAUDE.md, 3).
+   * Гравець без держави підсумку не отримує.
+   */
+  private summaryFor(power: PowerId | null): (TurnSummary & { id: number }) | undefined {
+    if (!power || !this.resolved.length) return undefined
+    if (!this.summaryCache.has(power)) {
+      const summary = this.resolved.reduce<TurnSummary | null>(
+        (acc, r) => appendSummary(acc, r.before.turn, r.before.phase, summarizePhase(this.opts.map, r.before, r.after, r.result, power)),
+        null
+      )
+      this.summaryCache.set(power, summary)
+    }
+    const summary = this.summaryCache.get(power)
+    return summary ? { id: this.resolvedSeq, ...summary } : undefined
   }
 
   /** Після будь-якої зміни: якщо всі здали, рахуємо; фази без вводу (ПОФАРБУВАННЯ) проходимо самі */
@@ -701,6 +739,7 @@ export class GameHost {
     const power = p.power
     const phaseMap = this.sub
     const myForm = power ? (phaseMap.form.get(power) ?? null) : null
+    const lastSummary = this.summaryFor(power)
     return {
       you: p.id,
       mapId: this.opts.mapId ?? 'demo',
@@ -716,6 +755,7 @@ export class GameHost {
       myForm,
       myHelp: power ? this.help.filter((h) => h.req.from === power).map((h): HelpStatus => ({ unit: h.req.unit, bot: h.bot, reply: h.reply, ...(h.req.to ? { to: h.req.to } : {}) })) : [],
       log: this.log.slice(-30),
+      ...(lastSummary ? { lastSummary } : {}),
       ...(this.state.winners.length ? (p.conn && this.replayAware.has(p.conn) ? { replayReady: true as const } : { replay: this.frames }) : {})
     }
   }

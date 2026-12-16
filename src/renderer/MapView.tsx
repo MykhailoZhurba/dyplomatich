@@ -11,7 +11,8 @@ import fleetImg from './assets/fleet.png?inline'
 import { ORDER_COLORS } from './orderLook'
 import { armySpot, facingOf, fleetSpot, squadSlots } from './unitSpots'
 import type { MapView as View } from './mapData'
-import { DRAG_THRESHOLD, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
+import type { UnitFx } from './eventReplay'
+import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 import type { Note } from './notes'
 import { provinceInfo, type Visibility } from './provinceInfo'
 import { ProvinceTip } from './ProvinceTip'
@@ -35,6 +36,12 @@ interface Props {
   pickableUnits?: string[]
   /** Адмін: будь-яка провінція (і море) клікається, навіть без підсвітки */
   onPickProvince?: (id: string) => void
+  /** Підсумок ходу: провінції, які обвести й показати. Новий `n` центрує карту знову, навіть на тих самих провінціях. `shift`: частка ширини, на яку цілі зсунуто праворуч */
+  focus?: { provinces: string[]; n: number; shift?: number } | null
+  /** Перегляд події: ефекти юнітів за id (удар, зникнення, поява) */
+  fx?: Record<string, UnitFx>
+  /** Без плавних переходів: щоб повернути дошку на початок події миттєво */
+  instant?: boolean
   /** Початкова ділянка карти (напр. приклади в інструкції). Типово вся карта */
   initialBox?: Box
   /** Підказка над провінцією при наведенні (власник, ТЦК, юніт, хто може дійти) */
@@ -82,7 +89,7 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, focus, fx, instant, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
   useLang()
   const { colourblind } = useA11y()
   // Режим дальтоніка: візерунок держави за її номером у списку держав карти
@@ -142,6 +149,11 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const justDragged = useRef(false)
   const zoomed = box.w < full.w
 
+  const focusGeometry = (focus?.provinces ?? []).map((id) => view.geometry[provOf(id)]).filter((g) => !!g)
+  useEffect(() => {
+    const points = (focus?.provinces ?? []).flatMap((id) => { const g = view.geometry[provOf(id)]; return g ? [g.label] : [] })
+    if (points.length) setBox((b) => fitPoints(b, { x: 0, y: 0, w: view.width, h: view.height }, points, focus?.shift))
+  }, [focus?.n])
   // Підказка над провінцією: з'являється після паузи, ховається при русі мишки з кнопкою, виході й масштабуванні
   const hov = useRef<{ id: string | null; x: number; y: number; timer?: number }>({ id: null, x: 0, y: 0 })
   const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -239,7 +251,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
 
   return (
     <>
-    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
+    <svg className={instant ? 'instant' : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
       style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerLeave={tooltip ? hideTip : undefined} onFocus={onFocus} onBlur={tooltip ? hideTip : undefined} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
@@ -356,6 +368,9 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         ) : null
       })}
 
+      {/* Підсумок ходу: обведена провінція */}
+      {focusGeometry.map((g, i) => <path key={`${focus?.n}-${i}`} className="focus-province" d={g!.path} fill="none" stroke="#f0d488" strokeWidth={5} strokeLinejoin="round" pointerEvents="none" />)}
+
       {/* Підписи та ЦС */}
       {provinces.map((p) => {
         const g = view.geometry[p.id]
@@ -436,7 +451,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             {isSel && <ellipse className="halo" {...shape} fill="none" stroke="#f0d488" strokeWidth={4} />}
             {pickableUnits.includes(u.id) && <ellipse className="halo" {...shape} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <ellipse className="hit" {...shape} fill="transparent" />
-            <g className="token" pointerEvents="none">
+            <g className={`token${fx?.[u.id] ? ` fx-${fx[u.id]}` : ''}`} pointerEvents="none">
               {u.type === 'army' ? (
                 <g transform={`scale(${k})`}>
                   <ellipse cy={13} rx={TOKEN_R + 8} ry={15} fill="#000" fillOpacity={0.25} />
