@@ -52,6 +52,9 @@ const RULES: [RegExp, string][] = [
   // Журнал хоста
   [/^Гру розпочато$/, 'Game started'],
   [/^Режим перемоги: останній живий$/, 'Victory mode: last one standing'],
+  [/^Туман війни увімкнено$/, 'Fog of war is on'],
+  [/^Адмін змінив стан гри$/, 'Admin edited the game state'],
+  [/^Хід (\d+): накази виконано$/, 'Turn $1: orders resolved'],
   [/^Ліміт ходів: (\d+)$/, 'Turn limit: $1'],
   [/^Прибрано з карти: (.+)$/, 'Removed from the map: $1'],
   [/^Старт із тижня (\d+)$/, 'Starting from week $1'],

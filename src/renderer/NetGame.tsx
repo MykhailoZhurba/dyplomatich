@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, buildSlots, formStatus, provOf, validateOrder } from '../core'
+import { areFriends, buildSlots, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
@@ -62,6 +62,8 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   // Власний вигляд хоста ховає чужі таємні союзи, адмін бачить усі
   const state = adminMode && info ? adminState(view.state, info) : view.state
   const power = view.yourPower
+  // Туман війни: затінюємо провінції поза зором (адмін-панель хоста показує все)
+  const visible = power && !adminMode && fogActive(state) ? visibleProvinces(map, state, power) : undefined
   const draftRef = gameKey && power ? { game: gameKey, turn: view.state.turn, phase: view.state.phase, power } : null
   // Накази, здані хосту, сильніші за збережену чернетку; без них (перезапуск, перепідключення) повертаємо чернетку
   const [stored] = useState(() => {
@@ -220,7 +222,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={mapView} state={state} selected={toolActive ? (ts.unit ?? null) : selected}
+        <MapView map={map} view={mapView} state={state} visible={visible} selected={toolActive ? (ts.unit ?? null) : selected}
           orders={state.phase === 'move' ? (adminMode && info ? [...orders, ...othersOrders(info, state.units, power)] : orders) : []}
           onSelectUnit={selectUnit} targets={toolActive ? adminTargets : targets} pickableUnits={toolActive ? [] : pickable}
           onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
@@ -234,6 +236,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           <div className="phase">
             <span className="turn">{turnLabel(state)}</span>
             <span className="badge">{t(`phase.${state.phase}`)}</span>
+            {state.options?.fog && <span className="badge fog" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
           </div>
           <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}

@@ -424,6 +424,9 @@ svg.instant .unit, svg.instant .owner-fill { transition: none !important; }
 /* Налаштування партії */
 .game-setup { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .game-setup legend { padding: 0 6px; color: var(--muted); }
+.game-setup .setup-check { flex-direction: row; align-items: center; gap: 8px; }
+.badge.fog { margin-left: 6px; background: rgba(60, 70, 90, 0.35); color: #c9d3e6; border-color: rgba(160, 175, 205, 0.5); }
+.fog-veil { pointer-events: none; }
 .game-setup h4 { margin: 4px 0 0; font-size: 15px; }
 .game-setup .hint { margin: 0; font-size: 13px; }
 .game-setup .setup-power { flex-direction: row; align-items: center; justify-content: space-between; }

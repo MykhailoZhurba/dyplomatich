@@ -14,7 +14,7 @@ import type { MapView as View } from './mapData'
 import type { UnitFx } from './eventReplay'
 import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 import type { Note } from './notes'
-import { provinceInfo, type Visibility } from './provinceInfo'
+import { provinceInfo } from './provinceInfo'
 import { ProvinceTip } from './ProvinceTip'
 
 const NEUTRAL = '#e9dcb4'
@@ -36,6 +36,8 @@ interface Props {
   pickableUnits?: string[]
   /** Адмін: будь-яка провінція (і море) клікається, навіть без підсвітки */
   onPickProvince?: (id: string) => void
+  /** Туман війни: провінції, які гравець бачить (`visibleProvinces`). Решта затінюється. Без нього туману немає */
+  visible?: ReadonlySet<string>
   /** Підсумок ходу: провінції, які обвести й показати. Новий `n` центрує карту знову, навіть на тих самих провінціях. `shift`: частка ширини, на яку цілі зсунуто праворуч */
   focus?: { provinces: string[]; n: number; shift?: number } | null
   /** Перегляд події: ефекти юнітів за id (удар, зникнення, поява) */
@@ -46,8 +48,6 @@ interface Props {
   initialBox?: Box
   /** Підказка над провінцією при наведенні (власник, ТЦК, юніт, хто може дійти) */
   tooltip?: boolean
-  /** Які провінції видно гравцеві (туман війни): юніти поза ними не потрапляють у підказку. Типово видно все */
-  visible?: Visibility
   /** Приватні мітки гравця: малюються шпильками в точці підпису провінції */
   notes?: Note[]
   /** Провінція, чию мітку зараз змінюють: підсвічується */
@@ -267,6 +267,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           <circle cx="1" cy="1" r="0.6" fill="#7a6440" fillOpacity="0.12" />
           <circle cx="4" cy="4" r="0.5" fill="#7a6440" fillOpacity="0.08" />
         </pattern>
+        <pattern id="fogHatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="9" height="9" fill="#1d2433" fillOpacity="0.3" />
+          <line x1="0" y1="0" x2="0" y2="9" stroke="#0f1420" strokeOpacity="0.28" strokeWidth="2.5" />
+        </pattern>
         <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.75">
           <stop offset="0.6" stopColor="#000" stopOpacity="0" />
           <stop offset="1" stopColor="#3a2a10" stopOpacity="0.35" />
@@ -347,6 +351,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
       })}
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
+
+      {/* Туман війни: затінюємо провінції поза зором */}
+      {visible && provinces.filter((p) => !visible.has(p.id)).map((p) => {
+        const g = view.geometry[p.id]
+        return g ? <path key={p.id} className="fog-veil" d={g.path} fill="url(#fogHatch)" /> : null
+      })}
 
       {/* Адмін: клік по будь-якій провінції */}
       {onPickProvince && provinces.map((p) => {
@@ -482,7 +492,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       <button type="button" onClick={() => setBox(full)} disabled={!zoomed} aria-label={t('map.resetZoom')} title={`${t('map.resetZoom')} (0)`}>⤢</button>
     </div>
     {tooltip && tip && (() => {
-      const info = provinceInfo(map, state, tip.id, visible)
+      const info = provinceInfo(map, state, tip.id, visible ? (id) => visible.has(id) : undefined)
       return info ? <ProvinceTip info={info} view={view} x={tip.x} y={tip.y} note={notes.find((n) => n.prov === tip.id)?.text} /> : null
     })()}
     {orders.some((o) => o.type !== 'hold') && (
