@@ -60,7 +60,7 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
     const m = parseClientMsg({ t: 'claim', power })
     if (m?.t === 'claim') s.claim(m.power)
   })
-  ipcMain.on('net:start', () => s.start())
+  ipcMain.on('net:start', (_e, setup: unknown) => s.start(setup))
   ipcMain.on('net:force', () => s.force())
   ipcMain.handle('net:setDeadline', (_e, o: { at?: unknown; auto?: unknown; repeat?: unknown }) => {
     const at = o?.at === null ? null : typeof o?.at === 'number' && Number.isFinite(o.at) ? o.at : undefined

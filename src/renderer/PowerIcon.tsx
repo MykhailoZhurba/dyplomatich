@@ -1,3 +1,5 @@
+import { useA11y } from './a11y'
+import { PatternDef } from './PatternDef'
 import { powerName } from './i18n'
 
 export interface PowerLook {
@@ -21,15 +23,26 @@ export function inkFor(hex: string): string {
 
 const SHIELD = 'M2 2H22V13C22 19.5 17.5 23.5 12 26C6.5 23.5 2 19.5 2 13Z'
 
-/** Іконка держави: щит у її кольорі з монограмою */
-export function PowerIcon({ look, id, size = 20 }: { look: PowerLook | undefined; id: string; size?: number }) {
+/** Дрібніша плитка візерунка на щиті й жетонах */
+export const SMALL_PATTERN_SCALE = 0.4
+
+/**
+ * Іконка держави: щит у її кольорі з монограмою. У режимі дальтоніка, якщо відомі всі держави
+ * карти (`powers`), щит несе й візерунок держави, тож іконка в списках працює як легенда карти.
+ */
+export function PowerIcon({ look, id, size = 20, powers }: { look: PowerLook | undefined; id: string; size?: number; powers?: Record<string, PowerLook | undefined> }) {
+  const { colourblind } = useA11y()
+  const index = powers ? Object.keys(powers).indexOf(id) : -1
+  const patternId = `picon-${index}`
   const color = look?.color ?? '#888888'
   const name = powerName(look, id)
   const mono = initials(name)
   return (
     <svg className="power-icon" width={size} height={(size * 28) / 24} viewBox="0 0 24 28" role="img" aria-label={name}>
       <title>{name}</title>
+      {colourblind && index >= 0 && <defs><PatternDef id={patternId} index={index} scale={SMALL_PATTERN_SCALE} /></defs>}
       <path d={SHIELD} fill={color} stroke="rgba(0,0,0,0.55)" strokeWidth="1.5" />
+      {colourblind && index >= 0 && <path d={SHIELD} fill={`url(#${patternId})`} />}
       <path d="M4.5 4.5H19.5" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
       <text x="12" y="15.5" textAnchor="middle" dominantBaseline="middle" fill={inkFor(color)}
         fontSize={mono.length > 1 ? 9.5 : 12} fontWeight="700" fontFamily="'Segoe UI', system-ui, sans-serif">{mono}</text>

@@ -24,8 +24,11 @@ const toDate = (ms: number): CalendarDate => {
   return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() }
 }
 
-export function weekOfTurn(turn: number): GameWeek {
-  const week = Math.max(1, Math.floor(turn))
+/**
+ * `startWeek`: тиждень, з якого починається партія (хід 1 = `startWeek`, типово 1), див. `GameOptions.startWeek`.
+ */
+export function weekOfTurn(turn: number, startWeek = 1): GameWeek {
+  const week = Math.max(1, Math.floor(startWeek)) + Math.max(1, Math.floor(turn)) - 1
   const startMs = WAR_START_UTC + (week - 1) * 7 * DAY_MS
   return { week, start: toDate(startMs), end: toDate(startMs + 6 * DAY_MS) }
 }

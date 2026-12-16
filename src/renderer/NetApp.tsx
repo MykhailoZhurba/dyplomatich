@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HostInfo } from '../shared/api'
 import type { PlayerView } from '../shared/protocol'
 import { useAdminUi } from './admin/AdminPanel'
@@ -7,7 +7,9 @@ import { Lobby } from './Lobby'
 import { NetGame } from './NetGame'
 import { WaitingRoom } from './WaitingRoom'
 import { powerName, t, tr, useLang } from './i18n'
+import { nextSummaryBase, type SummaryBase } from './summaryBase'
 import { useNotifications } from './useNotifications'
+import { useSummaryUi } from './useTurnSummary'
 import { isCustomMapId } from '../shared/customMap'
 import { makeCustomPack, registerPack, useMapPack } from './mapRegistry'
 
@@ -19,10 +21,17 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   useLang()
   const [connected, setConnected] = useState(false)
   const [info, setInfo] = useState<HostInfo | null>(null)
+  /** Ключ партії для приватних міток: від хоста (слот збереження) чи з коду запрошення */
+  const [gameKey, setGameKey] = useState<string | undefined>()
   const [view, setView] = useState<PlayerView | null>(null)
   const [error, setError] = useState('')
   const chat = useChat(view?.yourPower ?? null)
   const admin = useAdminUi()
+  // Підсумок ходу живе тут, бо NetGame перемонтовується щофази: дошка до розрахунку й вікно підсумку не губляться
+  const summaryUi = useSummaryUi()
+  const [summaryBase, setSummaryBase] = useState<SummaryBase | null>(null)
+  const lastView = useRef<PlayerView | null>(null)
+  const seenSummary = useRef<number | null | 'init'>('init')
   const pack = useMapPack(view?.mapId ?? '')
   const readyPack = pack && pack !== 'loading' ? pack : null
   useNotifications(view, readyPack?.map ?? null, chat.messages, (p) => powerName(readyPack?.view.powers[p], p))
@@ -32,6 +41,9 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     const net = window.net
     if (!net) return
     const off1 = net.onView((v) => {
+      const prev = lastView.current
+      lastView.current = v
+      setSummaryBase((b) => nextSummaryBase(b, prev, v))
       setView(v)
       if (!v) setConnected(false)
       // Зв'язок повернувся: підказку про перепідключення ховаємо
@@ -52,18 +64,31 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     setConnected(false)
     setView(null)
     setInfo(null)
+    setGameKey(undefined)
     chat.reset()
     admin.setOpen(false)
+    lastView.current = null
+    seenSummary.current = 'init'
+    setSummaryBase(null)
+    summaryUi.close()
     onExit()
   }
+
+  // Новий підсумок відкривається сам; той, що вже був при вході чи перепідключенні, лише запам'ятовується
+  const summaryId = view?.lastSummary?.id ?? null
+  useEffect(() => {
+    if (!view) return
+    if (seenSummary.current !== 'init' && summaryId !== null && summaryId !== seenSummary.current) summaryUi.show()
+    seenSummary.current = summaryId
+  }, [view !== null, summaryId])
 
   if (!connected) {
     return (
       <>
         {toast}
         <Lobby mode={mode} onBack={onExit}
-          onHosted={(i) => { setInfo(i); setConnected(true) }}
-          onJoined={() => setConnected(true)} />
+          onHosted={(i) => { setInfo(i); setGameKey(i.gameKey); setConnected(true) }}
+          onJoined={(key) => { setGameKey(key); setConnected(true) }} />
       </>
     )
   }
@@ -74,7 +99,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     <>
       {toast}
       {view.started
-        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} admin={admin} onLeave={leave} />
+        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} gameKey={gameKey} chat={chat} admin={admin} summaryUi={summaryUi} summaryBase={summaryBase} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}
     </>
   )

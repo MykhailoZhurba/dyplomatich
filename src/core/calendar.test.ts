@@ -19,3 +19,14 @@ describe('календар: один хід = один тиждень', () => {
     expect(weekOfTurn(53).start).toEqual({ year: 1915, month: 6, day: 27 })
   })
 })
+
+describe('календар: зсув старту', () => {
+  it('без startWeek хід 1 це тиждень 1', () => {
+    expect(weekOfTurn(1, 1)).toEqual(weekOfTurn(1))
+  })
+
+  it('startWeek 53: хід 1 припадає на 27 липня 1915, хід 2 на тиждень 54', () => {
+    expect(weekOfTurn(1, 53).start).toEqual({ year: 1915, month: 6, day: 27 })
+    expect(weekOfTurn(2, 53).week).toBe(54)
+  })
+})

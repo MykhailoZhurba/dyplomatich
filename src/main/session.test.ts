@@ -119,6 +119,20 @@ describe('мережева сесія застосунку (хост + кліє�
     await until(() => host.view()!.state.phase !== 'move' || host.view()!.state.turn > 1)
   })
 
+  it('старт з налаштуваннями партії: некоректні відхиляються з помилкою, коректні потрапляють у стан', async () => {
+    const host = make()
+    expect((await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })).ok).toBe(true)
+    host.s.claim('P')
+    await until(() => host.view()?.yourPower === 'P')
+    host.s.start({ victoryMode: 'majority', options: { turnLimit: 5 } })
+    expect(host.errors.at(-1)).toContain('парним')
+    expect(host.view()?.started).toBe(false)
+    host.s.start({ victoryMode: 'last', options: { turnLimit: 10 } })
+    await until(() => host.view()?.started === true)
+    expect(host.view()?.state.options).toEqual({ turnLimit: 10 })
+    expect(host.view()?.state.victoryMode).toBe('last')
+  })
+
   it('розпочата гра зберігається, і хост продовжує її з тим самим кодом, а гравці повертаються до своїх держав', async () => {
     const hostStore = memoryStore()
     const guestStore = memoryStore()
@@ -127,7 +141,7 @@ describe('мережева сесія застосунку (хост + кліє�
     const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
     if (!r.ok) throw new Error(r.error)
     const guest = make(guestStore)
-    await guest.s.join({ invite: r.invite, name: 'Гість' })
+    const first = await guest.s.join({ invite: r.invite, name: 'Гість' })
     host.s.claim('P')
     guest.s.claim('Q')
     await until(() => guest.view()?.players.filter((p) => p.power).length === 2)
@@ -146,8 +160,13 @@ describe('мережева сесія застосунку (хост + кліє�
     await until(() => again.view()?.yourPower === 'P')
     expect(again.view()?.started).toBe(true)
     const back = make(guestStore)
-    expect((await back.s.join({ invite: r2.invite, name: 'Гість' })).ok).toBe(true)
+    const rejoin = await back.s.join({ invite: r2.invite, name: 'Гість' })
+    expect(rejoin.ok).toBe(true)
     await until(() => back.view()?.yourPower === 'Q')
+    // Ключ партії для приватних міток не змінюється після «Продовжити»
+    expect(r2.gameKey).toBe(r.gameKey)
+    expect(r.gameKey).toBe(`h:${id}`)
+    expect(first.ok && first.gameKey).toBe(rejoin.ok && rejoin.gameKey)
   })
 
   /** Хост із двома гравцями-ботами не потрібен: досить розпочати гру одним хостом */
