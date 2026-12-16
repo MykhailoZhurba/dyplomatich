@@ -1,7 +1,9 @@
 import type { Key } from './uk'
+import { versionsEn } from './versions.en'
 
 /** Англійський словник: той самий набір ключів, що в українському */
 export const en: Record<Key, string> = {
+  ...versionsEn,
   'common.back': 'Back',
   'common.leave': 'Leave',
   'lang.label': 'Language',

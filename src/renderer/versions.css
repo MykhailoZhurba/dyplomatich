@@ -1,0 +1,34 @@
+/* Екран «Версії» й банер оновлення */
+.update-banner { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--gold); border-radius: 10px; background: rgba(214, 178, 94, 0.1); }
+.update-banner strong { font: 400 18px var(--serif); letter-spacing: 0.03em; color: var(--gold-2); }
+.update-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.update-actions button.primary { width: auto; margin-top: 0; }
+.update-msg { margin: 0; font-size: 13px; color: var(--muted); }
+.update-msg.error { color: var(--danger); }
+.update-progress { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+
+.dl-bar { height: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.dl-bar-fill { height: 100%; background: linear-gradient(var(--gold-2), var(--gold)); transition: width 0.2s linear; }
+
+.versions .lead { margin-top: 0; }
+.versions-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.versions-bar .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.guide .version-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.guide .version-row { margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.version-row.current { border-color: var(--gold); }
+.version-row.focused { box-shadow: 0 0 0 2px var(--focus); }
+.version-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.version-name { font: 400 20px var(--serif); letter-spacing: 0.03em; color: var(--gold-2); }
+.version-date { margin-left: auto; font-size: 13px; }
+.tag { padding: 1px 8px; border-radius: 10px; font: 600 12px var(--sans); border: 1px solid var(--line-strong); color: var(--muted); }
+.tag-current { color: var(--gold-ink); background: var(--gold); border-color: var(--gold); }
+.tag-pre { color: #f0b86e; border-color: #7a5a2a; }
+.tag-dl { color: var(--ok); border-color: #3d6a3f; }
+.version-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.version-actions button.primary-inline { color: var(--gold-ink); background: linear-gradient(var(--gold-2), var(--gold)); border-color: #b08f43; }
+.version-progress { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.version-progress .dl-bar { flex: 1; }
+.version-note { margin: 8px 0 0; font-size: 13px; }
+.version-notes { margin: 10px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 var(--sans); color: var(--text); background: #171d26; border-radius: 8px; }
+.versions .muted { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .dl-bar-fill { transition: none; } }
