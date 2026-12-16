@@ -7,6 +7,7 @@ import { PrivateChats } from '../Chat'
 import { powerName, provinceName, safe, t, tr, unitName, useLang } from '../i18n'
 import type { MapView as View } from '../mapData'
 import { PowerIcon } from '../PowerIcon'
+import { clauseLabel } from '../TreatyPanel'
 import { orderLine, type Tool, type ToolState } from './adminTools'
 
 export type AdminTab = 'orders' | 'edit' | 'rollback' | 'chats'
@@ -77,7 +78,7 @@ export function AdminPanel({ map, mapView, view, state, info, ui, message, onEdi
         const submitted = view.submitted.includes(p)
         return (
           <div className="alliance" key={p}>
-            <div className="who"><PowerIcon look={mapView.powers[p]} id={p} size={16} /> {pname(p)} <span className="tag">{submitted ? t('game.done') : t('admin.orders.waiting')}</span></div>
+            <div className="who"><PowerIcon look={mapView.powers[p]} id={p} size={16} powers={mapView.powers} /> {pname(p)} <span className="tag">{submitted ? t('game.done') : t('admin.orders.waiting')}</span></div>
             <ul className="log">
               {orders.filter((o) => o.type !== 'hold').map((o) => <li key={o.unit}>{orderLine(o, units, map)}</li>)}
               {betray.length > 0 && <li>{t('admin.orders.betray')}: {betray.map(pname).join(', ')}</li>}
@@ -94,6 +95,23 @@ export function AdminPanel({ map, mapView, view, state, info, ui, message, onEdi
           <ul className="log">
             {info.alliances.length === 0 && <li>{t('ally.noneDot')}</li>}
             {info.alliances.map((a) => <li key={`${a.a}|${a.b}`}>{pname(a.a)} + {pname(a.b)} <span className="tag">{a.announced ? t('ally.announced') : t('ally.secret')}</span></li>)}
+          </ul>
+        </div>
+      )}
+      {info && (
+        <div className="alliance">
+          <div className="who">{t('admin.treaties')}</div>
+          <ul className="log">
+            {(info.treaties ?? []).length === 0 && <li>{t('treaty.none')}</li>}
+            {(info.treaties ?? []).map((x) => (
+              <li key={x.id}>
+                {pname(x.a)} + {pname(x.b)} <span className="tag">{x.status === 'proposed' ? t('treaty.proposal') : x.announced ? t('treaty.announced') : t('treaty.secret')}</span>
+                <ul className="log">
+                  {x.clauses.map((c, i) => <li key={i}>{clauseLabel(map, c, pname)}</li>)}
+                  {x.violations.map((v, i) => <li key={`v${i}`}>{t('treaty.violation', { turn: v.turn, power: pname(v.by), clause: clauseLabel(map, v.clause, pname) })}</li>)}
+                </ul>
+              </li>
+            ))}
           </ul>
         </div>
       )}

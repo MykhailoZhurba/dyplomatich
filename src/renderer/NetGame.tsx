@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react'
 import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, buildSlots, formStatus, provOf, validateOrder } from '../core'
+import { areFriends, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
 import { adminState, othersOrders, pickProvince, pickUnit, toolTargets, type ToolState } from './admin/adminTools'
 import { ChatPanel, type useChat } from './Chat'
 import { buildBugReport, hostReportInput, saveBugReport } from './bugReport'
+import { DeadlineBox } from './DeadlineBox'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import { powerName, safe, t, tr, useLang } from './i18n'
-import { weekLabel } from './i18n/calendar'
+import { turnLabel, weekLabel } from './i18n/calendar'
 import { MapView } from './MapView'
+import { NotesCard, useNotes } from './NotesPanel'
+import { loadNotes, saveNotes } from './notes'
 import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
+import { TreatyPanel } from './TreatyPanel'
 import { RetreatPanel } from './RetreatPanel'
+import type { SummaryBase } from './summaryBase'
+import { useSummaryLayer, type SummaryUi } from './useTurnSummary'
 import { Replay } from './replay/Replay'
 import { CheckDialog, useSubmitGuard } from './CheckDialog'
 import { loadDraft, pruneDraft } from './draftStore'
@@ -25,22 +31,31 @@ import { useDraftSync } from './useDraftSync'
 import { useHotkeys } from './useHotkeys'
 import { buildsFromDraft, draftFromBuilds, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
+import { useDeadlineLeft } from './useDeadline'
 
 interface Props {
   view: PlayerView
   map: GameMap
   mapView: View
   isHost: boolean
-  /** Стабільний id гри на цьому ПК (з коду запрошення): до нього прив'язані незздані чернетки */
+  /** Ключ партії на цьому ПК: до нього прив'язані приватні мітки й незздані чернетки; без нього їх немає */
   gameKey?: string
   chat: ReturnType<typeof useChat>
   admin: AdminUi
+  /** Вікно підсумку живе над грою (вона перемонтовується щофази), дошка до розрахунку теж */
+  summaryUi: SummaryUi
+  summaryBase: SummaryBase | null
   onLeave: () => void
 }
 
 /** Партія по мережі: гравець бачить лише свої накази, здає їх хосту й чекає на інших */
-export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLeave }: Props) {
+export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summaryUi, summaryBase, onLeave }: Props) {
   useLang()
+  // Приватні мітки: лише на цьому ПК. Вікно перемальовується щофази, тож мітки читаються зі сховища
+  const ns = useNotes(() => (gameKey ? loadNotes(localStorage, gameKey) : []))
+  useEffect(() => {
+    if (gameKey) saveNotes(localStorage, gameKey, ns.notes)
+  }, [gameKey, ns.notes])
   const net = window.net
   const adminMode = isHost && admin.open
   const [adminMsg, setAdminMsg] = useState('')
@@ -48,6 +63,8 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLe
   // Власний вигляд хоста ховає чужі таємні союзи, адмін бачить усі
   const state = adminMode && info ? adminState(view.state, info) : view.state
   const power = view.yourPower
+  // Туман війни: затінюємо провінції поза зором (адмін-панель хоста показує все)
+  const visible = power && !adminMode && fogActive(state) ? visibleProvinces(map, state, power) : undefined
   const draftRef = gameKey && power ? { game: gameKey, turn: view.state.turn, phase: view.state.phase, power } : null
   // Накази, здані хосту, сильніші за збережену чернетку; без них (перезапуск, перепідключення) повертаємо чернетку
   const [stored] = useState(() => {
@@ -63,6 +80,11 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLe
   const [disbands, setDisbands] = useState<string[]>(stored?.disbands ?? view.myForm?.disbands ?? [])
   useDraftSync(draftRef, { orders: drafts, betray, retreats, builds, disbands })
   const [replayOpen, setReplayOpen] = useState(false)
+  // Підсумок ходу: відкривається сам у NetApp, коли хост надіслав новий; при вході в гру лишається закритим, кнопка поруч
+  const summary = view.lastSummary
+  const summaryLayer = useSummaryLayer(summaryUi, {
+    map, view: mapView, summary, base: summaryBase?.state ?? null, now: view.state, ownOrders: summaryBase?.orders ?? [], you: view.yourPower
+  })
   /** Запис партії: від старого хоста приходить у view, від нового його треба попросити */
   const [fetched, setFetched] = useState<ReplayFrame[] | null>(null)
   const [replayLoading, setReplayLoading] = useState(false)
@@ -91,7 +113,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLe
 
   const pname = (p: string) => powerName(mapView.powers[p], p)
   const pcolor = (p: string) => mapView.powers[p]?.color ?? '#888'
-  const icon = (p: string, size?: number) => <PowerIcon look={mapView.powers[p]} id={p} size={size} />
+  const icon = (p: string, size?: number) => <PowerIcon look={mapView.powers[p]} id={p} size={size} powers={mapView.powers} />
   /** Хто грає за державу: ім'я гравця (і чи він у мережі) або бот */
   const holder = (p: string): { label: string; offline?: boolean } | null => {
     const pl = view.players.find((x) => x.power === p)
@@ -103,6 +125,13 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLe
   const selectedUnit = selected ? mine.find((u) => u.id === selected) : undefined
   const done = !!power && view.submitted.includes(power)
   const over = state.winners.length > 0
+  const spectator = view.spectator === true
+  const spectators = view.players.filter((x) => x.spectator)
+  // Голосують живі держави, за які грає людина чи бот
+  const draw = drawTally(map, state, [...view.players.flatMap((x) => (x.power ? [x.power] : [])), ...view.bots.map((b) => b.power)])
+  const canDraw = !!power && !over && !spectator && !state.eliminated.includes(power)
+  const deadlineLeft = useDeadlineLeft(view)
+  const due = deadlineLeft !== null && deadlineLeft <= 0
 
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
@@ -199,28 +228,36 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLe
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={mapView} state={state} selected={toolActive ? (ts.unit ?? null) : selected}
+        <MapView map={map} view={mapView} state={state} visible={visible} selected={toolActive ? (ts.unit ?? null) : selected}
           orders={state.phase === 'move' ? (adminMode && info ? [...orders, ...othersOrders(info, state.units, power)] : orders) : []}
           onSelectUnit={selectUnit} targets={toolActive ? adminTargets : targets} pickableUnits={toolActive ? [] : pickable}
           onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
-          onPickProvince={toolActive ? adminPickProvince : undefined} />
-        <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
+          onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? ns.open : undefined}
+          tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
+        {summaryLayer.dialog}
+        {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />}
       </div>
       <aside className="sidebar">
         <section className="card">
           <div className="phase">
-            <span className="turn">{t('phase.turn', { turn: state.turn })}</span>
+            <span className="turn">{turnLabel(state)}</span>
             <span className="badge">{t(`phase.${state.phase}`)}</span>
+            {state.options?.fog && <span className="badge fog" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
           </div>
-          <p className="week">{weekLabel(state.turn)}</p>
+          <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
+          {!over && draw.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: draw.votes.map(pname).join(', '), n: draw.votes.length, total: draw.total })}</p>}
+          {spectator && !over && <p className="hint">{t('spectator.note')}</p>}
+          {!over && <DeadlineBox deadline={view.deadline} left={deadlineLeft} onSet={isHost ? (o) => net?.setDeadline(o) : undefined} />}
           <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
-          {over && <div className="winner" role="status">🏆 {t('game.winners')} {state.winners.map(pname).join(', ')}</div>}
+          {over && <div className="winner" role="status">{state.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
+            {summary && !summaryUi.open && <button className="small ghost" onClick={summaryUi.show}>{t('summary.open')}</button>}
             {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
-            {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
+            {isHost && !over && <button className={`small${due ? ' due' : ''}`} onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
-            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} />
+            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} alerts
+              draw={canDraw && power ? { voted: !!state.drawVotes?.includes(power), onToggle: () => net?.draw(!state.drawVotes?.includes(power)) } : undefined} />
           </div>
         </section>
 
@@ -243,6 +280,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLe
               )
             })}
           </div>
+          {spectators.length > 0 && <p className="hint">{t('room.spectators', { n: spectators.length })}: {spectators.map((x) => safe(x.name)).join(', ')}</p>}
         </section>
 
         {!adminMode && power && !over && state.phase === 'move' && (
@@ -315,10 +353,18 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLe
               )
             })}
             {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">{t('ally.noneDot')}</p>}
+            <TreatyPanel map={map} state={state} power={power} others={others} pname={pname} icon={icon}
+              onPropose={(_from, to, clauses) => net?.treaty('propose', to, { clauses })}
+              onAccept={(_me, x) => net?.treaty('accept', x.proposedBy, { id: x.id })}
+              onDecline={(_me, x) => net?.treaty('decline', x.proposedBy, { id: x.id })}
+              onCancel={(me, x) => net?.treaty('cancel', x.a === me ? x.b : x.a, { id: x.id })}
+              onAnnounce={(me, x) => net?.treaty('announce', x.a === me ? x.b : x.a, { id: x.id })} />
           </section>
         )}
 
         {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
+
+        {gameKey && <NotesCard map={map} ns={ns} />}
 
         <section className="card">
           <h3>{t('game.log')}</h3>

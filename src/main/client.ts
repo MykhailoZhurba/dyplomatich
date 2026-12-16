@@ -1,5 +1,5 @@
 import WebSocket from 'ws'
-import type { Build, Order, PowerId, RetreatChoice } from '../core'
+import type { Build, Clause, Order, PowerId, RetreatChoice } from '../core'
 import { PROTOCOL_VERSION, parseMapPart, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
 
 export interface ClientEvents {
@@ -23,6 +23,8 @@ const RECONNECT_MS = [1000, 2000, 5000, 10_000, 15_000, 30_000, 30_000]
 export class GameClient {
   view: PlayerView | null = null
   token: string | null = null
+  /** Приєднуватися глядачем (і при кожному перепідключенні) */
+  spectate = false
   private ws: WebSocket | null = null
   private closed = false
   private retry: ReturnType<typeof setTimeout> | undefined
@@ -62,7 +64,7 @@ export class GameClient {
       ws.once('error', (e) => {
         if (!joined) fail(e)
       })
-      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, maps: true, replay: true, name, password: invite.password, ...(this.token ? { token: this.token } : {}) }))
+      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, maps: true, replay: true, name, password: invite.password, ...(this.token ? { token: this.token } : {}), ...(this.spectate ? { spectate: true } : {}) }))
       ws.on('message', (data) => {
         const msg = parseHostText(data.toString())
         if (!msg) return
@@ -108,6 +110,10 @@ export class GameClient {
   claim(power: PowerId): void {
     this.send({ t: 'claim', power })
   }
+  /** Голос за нічию чи його відкликання */
+  draw(vote: boolean): void {
+    this.send({ t: 'draw', vote })
+  }
   submitOrders(orders: Order[], betray: PowerId[] = []): void {
     this.send({ t: 'orders', orders, ...(betray.length ? { betray } : {}) })
   }
@@ -125,6 +131,10 @@ export class GameClient {
   }
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.send({ t: 'ally', action, other })
+  }
+
+  treaty(action: Extract<ClientMsg, { t: 'treaty' }>['action'], other: PowerId, o: { clauses?: Clause[]; id?: number } = {}): void {
+    this.send({ t: 'treaty', action, other, ...(o.clauses ? { clauses: o.clauses } : {}), ...(o.id !== undefined ? { id: o.id } : {}) })
   }
 
   help(bot: PowerId, unit: string, to?: string): void {

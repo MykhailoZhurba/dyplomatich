@@ -1,10 +1,11 @@
-import type { BotLevel } from '../bot'
+import type { BotLevel, BotMemory } from '../bot'
 import type { GameState, PowerId, ReplayFrame } from '../core'
 import type { ChatMessage } from '../shared/protocol'
 import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, parseMapBundle } from '../shared/mapCheck'
 import type { MapDef } from '../core'
 import type { MapView } from '../shared/maps'
+import { cleanNotes, type Note } from './notes'
 
 const KEY = 'local-save'
 
@@ -20,10 +21,16 @@ export interface LocalSave {
   /** Одиночна гра: за кого грає людина і рівень ботів */
   human?: PowerId
   botLevel?: BotLevel
+  /** Образи ботів «Ветеран» (одиночна гра) */
+  botMemory?: BotMemory
   game: GameState
   log: string[]
   chat: ChatMessage[]
   frames: ReplayFrame[]
+  /** Зради за партію (для статистики); у старих збереженнях немає */
+  betrayals?: Record<PowerId, number>
+  /** Приватні мітки гравця на карті; у старих збереженнях немає */
+  notes?: Note[]
   savedAt: number
 }
 
@@ -43,7 +50,7 @@ export function loadLocalSave(storage: Storage, mapExists: (id: string) => boole
     const s = JSON.parse(storage.getItem(KEY) ?? 'null') as LocalSave | null
     if (!s || s.v !== 1 || !s.game || s.game.winners.length) return null
     if (!mapExists(s.mapId) && !embeddedMapOk(s)) return null
-    return s
+    return s.notes ? { ...s, notes: cleanNotes(s.notes) } : s
   } catch {
     return null
   }

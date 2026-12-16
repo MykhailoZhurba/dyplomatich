@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { getNotifyOs, getNotifySound, setNotifyOs, setNotifySound, useAlertSettings } from './alerts'
+import { A11yMenu } from './A11yMenu'
 import { Guide } from './Guide'
 import { REPORT_DESCRIPTION_MAX } from './bugReport'
 import { getStreamer, setStreamer, t, tr, useLang } from './i18n'
@@ -13,13 +15,21 @@ interface Props {
   /** Зберегти звіт про помилку; без нього пункту немає. `host` дає іншу примітку про приватність */
   onReport?: (description: string) => Promise<Result<{ saved: boolean }>>
   reportHost?: boolean
+  /**
+   * Нічия за згодою. `voted`: ваш голос уже віддано (тоді кнопка його відкликає); `local`: гра на одному ПК, кнопка одразу завершує гру.
+   * Без цього пункту немає (глядач, гру завершено).
+   */
+  draw?: { voted: boolean; local?: boolean; onToggle: () => void }
+  /** Мережева гра: пункти сповіщень і звуку */
+  alerts?: boolean
 }
 
 type View = 'menu' | 'guide' | 'name' | 'report'
 
 /** Меню партії: інструкція, зміна нікнейма (в мережі), вихід */
-export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, reportHost }: Props) {
+export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, reportHost, draw, alerts }: Props) {
   useLang()
+  useAlertSettings()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('menu')
   const [draft, setDraft] = useState('')
@@ -41,6 +51,13 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, 
     onRename?.(name)
     close()
   }
+  const toggleDraw = () => {
+    if (!draw) return
+    // Відкликати голос можна без запитань; віддати голос чи закінчити гру нічиєю просимо підтвердити
+    if (!draw.voted && !window.confirm(t(draw.local ? 'draw.confirmLocal' : 'draw.confirm'))) return
+    close()
+    draw.onToggle()
+  }
   const leave = () => { if (window.confirm(leaveConfirm ?? t('gameMenu.leaveConfirm'))) { close(); onLeave() } }
   return (
     <>
@@ -54,6 +71,10 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, 
                 <button className="menu-item" onClick={() => setView('guide')}><span className="menu-title">{t('menu.guide')}</span></button>
                 {onRename && <button className="menu-item" onClick={() => { setDraft(nickname ?? ''); setView('name') }}><span className="menu-title">{t('gameMenu.nickname')}</span></button>}
                 <button className="menu-item" aria-pressed={getStreamer()} onClick={() => setStreamer(!getStreamer())}><span className="menu-title">{t(getStreamer() ? 'streamer.on' : 'streamer.off')}</span><span className="menu-note">{t('streamer.note')}</span></button>
+                {draw && <button className="menu-item" onClick={toggleDraw}><span className="menu-title">{t(draw.local ? 'draw.agree' : draw.voted ? 'draw.withdraw' : 'draw.propose')}</span><span className="menu-note">{t(draw.local ? 'draw.noteLocal' : 'draw.note')}</span></button>}
+                {alerts && <button className="menu-item" aria-pressed={getNotifyOs()} onClick={() => setNotifyOs(!getNotifyOs())}><span className="menu-title">{t(getNotifyOs() ? 'notify.on' : 'notify.off')}</span><span className="menu-note">{t('notify.note')}</span></button>}
+                {alerts && <button className="menu-item" aria-pressed={getNotifySound()} onClick={() => setNotifySound(!getNotifySound())}><span className="menu-title">{t(getNotifySound() ? 'notify.soundOn' : 'notify.soundOff')}</span><span className="menu-note">{t('notify.soundNote')}</span></button>}
+                <A11yMenu />
                 {onReport && <button className="menu-item" onClick={() => { setReportMsg(''); setView('report') }}><span className="menu-title">{t('gameMenu.report')}</span></button>}
                 <button className="menu-item danger" onClick={leave}><span className="menu-title">{t('gameMenu.leave')}</span></button>
                 <button className="ghost" onClick={close}>{t('common.close')}</button>

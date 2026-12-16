@@ -7,6 +7,7 @@ import type { Bot, BotInput, BotOutput } from './types'
 
 /** Скільки наборів наказів перевіряємо й проти скількох прогнозів ходу суперників */
 const CANDIDATES = 8
+export const HARD_CANDIDATES = CANDIDATES
 const SCENARIOS = 3
 /** Випадковість кандидатів: перший акуратний, решта різноманітніші */
 const NOISE_WIDE = 7
@@ -15,7 +16,7 @@ const W = { enemySc: 14, neutralSc: 10, progress: 1, lost: 20, kill: 6 }
 
 type Dist = Map<string, number>
 
-interface Eval {
+export interface Eval {
   map: GameMap
   state: GameState
   power: PowerId
@@ -23,7 +24,7 @@ interface Eval {
   dist: Record<Unit['type'], Dist>
 }
 
-function evaluate(ev: Eval, before: GameState, orders: Order[]): number {
+export function evaluate(ev: Eval, before: GameState, orders: Order[]): number {
   const { power } = ev
   let after
   try {
@@ -45,7 +46,7 @@ function evaluate(ev: Eval, before: GameState, orders: Order[]): number {
 }
 
 /** Прогноз наказів суперників: «Середній» бот за кожного з них, кілька випадкових варіантів */
-function forecast(input: BotInput, scenario: number): Order[] {
+export function forecast(input: BotInput, scenario: number): Order[] {
   const { map, power, state } = input
   return map.powers
     .filter((p) => p !== power && !state.eliminated.includes(p))
@@ -55,16 +56,11 @@ function forecast(input: BotInput, scenario: number): Order[] {
     })
 }
 
-function chooseOrders(input: BotInput): Order[] {
+/** Контекст оцінки ходу: цінності ЦС і відстані до цілей. Помста («Ветеран») збільшує цінність ЦС ворога, на якого є образа */
+export function makeEval(input: BotInput, scBonus: (owner: PowerId) => number = () => 0): Eval {
   const { map, power, state } = input
-  const owned = state.units.filter((u) => u.owner === power)
-  const holdAll: Order[] = owned.map((u) => ({ type: 'hold', unit: u.id }))
-  const candidates: Order[][] = [
-    holdAll,
-    ...Array.from({ length: CANDIDATES }, (_, i) => mediumMoveOrders(input, input.seed + i * 101, i === 0 ? 0.5 : NOISE_WIDE))
-  ]
   const targets = targetScs(map, state, power)
-  const ev: Eval = {
+  return {
     map,
     state,
     power,
@@ -72,15 +68,33 @@ function chooseOrders(input: BotInput): Order[] {
       if (!map.provinces[p]?.supplyCenter) return 0
       const o = state.owners[p]
       if (o === power || (o && areFriends(state, power, o))) return 0
-      return o ? W.enemySc : W.neutralSc
+      return o ? W.enemySc + scBonus(o) : W.neutralSc
     },
     dist: { army: distanceToProvinces(map, 'army', targets), fleet: distanceToProvinces(map, 'fleet', targets) }
   }
+}
+
+/** Набори наказів, з яких обирає «Складний»: стояти всім і кілька наборів «Середнього» (перший акуратний, решта різноманітніші) */
+export function candidateSets(input: BotInput, count = CANDIDATES): Order[][] {
+  const holdAll: Order[] = input.state.units.filter((u) => u.owner === input.power).map((u) => ({ type: 'hold', unit: u.id }))
+  return [holdAll, ...Array.from({ length: count }, (_, i) => mediumMoveOrders(input, input.seed + i * 101, i === 0 ? 0.5 : NOISE_WIDE))]
+}
+
+export const FORECAST_SCENARIOS = SCENARIOS
+
+/** Середня оцінка набору проти прогнозів ходів суперників */
+export function scoreSet(ev: Eval, orders: Order[], scenarios: Order[][]): number {
+  return scenarios.reduce((sum, others) => sum + evaluate(ev, ev.state, [...orders, ...others]), 0) / scenarios.length
+}
+
+function chooseOrders(input: BotInput): Order[] {
+  const candidates = candidateSets(input)
+  const ev = makeEval(input)
   const scenarios = Array.from({ length: SCENARIOS }, (_, s) => forecast(input, s))
-  let best = candidates[1] ?? holdAll
+  let best = candidates[1] ?? candidates[0] ?? []
   let bestScore = -Infinity
   for (const c of candidates) {
-    const score = scenarios.reduce((sum, others) => sum + evaluate(ev, state, [...c, ...others]), 0) / SCENARIOS
+    const score = scoreSet(ev, c, scenarios)
     if (score > bestScore) {
       bestScore = score
       best = c
@@ -89,6 +103,9 @@ function chooseOrders(input: BotInput): Order[] {
   return best
 }
 
+/** Накази «Складного» без дипломатії: основа й запасний варіант «Ветерана» */
+export const hardOrders = chooseOrders
+
 /**
  * Рівень «Складний»: бере кілька наборів наказів «Середнього», прогнозує ходи суперників його ж логікою,
  * проганяє кожен набір через справжній рушій і обирає найкращий за очікуваним результатом.
@@ -96,6 +113,7 @@ function chooseOrders(input: BotInput): Order[] {
  */
 export const hardBot: Bot = {
   diplomacy: mediumBot.diplomacy,
+  treaties: mediumBot.treaties,
   decide(input: BotInput): BotOutput {
     if (input.state.phase !== 'move') return mediumBot.decide(input)
     const medium = mediumBot.decide(input)

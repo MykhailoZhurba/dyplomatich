@@ -78,6 +78,8 @@ body {
 @keyframes hl-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
 
 .target { transition: fill-opacity 0.12s; }
+.focus-province { animation: focus-pulse 1.2s ease-in-out 3; filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.7)); }
+@keyframes focus-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
 .target:hover, .target:focus-visible { fill-opacity: 0.5; outline: none; stroke: #fff; }
 
 /* Кнопки масштабу і легенда поверх карти */
@@ -177,6 +179,11 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .alliance .who { font-weight: 600; margin-bottom: 6px; }
 .alliance .tag { margin-left: 6px; font-size: 12px; color: var(--muted); }
 
+.treaties { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.treaties h4 { margin: 0 0 4px; }
+.treaties .hint { margin: 4px 0; font-size: 13px; }
+.treaties .num-input { width: 4.5em; }
+.treaty .log { max-height: none; }
 .log { margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; font-size: 14px; }
 .log li { padding: 5px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
 .log li:first-child { color: var(--text); }
@@ -189,6 +196,9 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .form-card label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
 .form-card input { min-height: 38px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font: inherit; }
 .form-card select { margin-left: 0; }
+.form-card label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+.form-card label.check input { min-height: 0; }
+.draw-status { margin: 4px 0; font-weight: 600; }
 .menu-item { width: 100%; margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px; text-align: left; }
 .menu-item .menu-title { font-size: 16px; }
 .menu-item .menu-note { font-weight: 400; font-size: 13px; color: var(--muted); }
@@ -360,3 +370,97 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .coach-text { margin: 6px 0 8px; font-size: 14px; line-height: 1.45; }
 .coach-actions { flex-wrap: wrap; gap: 6px; }
 @media (max-width: 1100px) { .sidebar.has-coach { display: flex; } .coach { max-height: none; } }
+/* Дедлайн фази */
+.deadline { margin: 8px 0 0; }
+.deadline-left { margin: 0 0 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.deadline-left small { font-weight: 400; color: var(--muted); }
+.deadline-left.passed { color: var(--danger); }
+.deadline-form .text-input { width: auto; flex: 1; min-width: 0; }
+button.due { border-color: var(--gold-2); box-shadow: 0 0 0 2px rgba(214, 178, 94, 0.45); color: var(--gold-2); }
+/* Підсумок ходу: модальне вікно із затемненням, події з'являються по черзі */
+.summary-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6, 9, 14, 0.62); animation: summary-fade 0.22s ease-out; }
+.summary-dialog { width: min(520px, 100%); max-height: min(78vh, 100%); display: flex; flex-direction: column; gap: 8px; background: rgba(26, 32, 41, 0.98); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); animation: summary-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.summary-dialog:focus, .summary-dock:focus { outline: none; }
+.summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.summary-head h3 { margin: 0; }
+.summary-head button { width: auto; margin: 0; padding: 4px 8px; }
+.summary-scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.summary-group h4 { margin: 0 0 2px; font: 600 12px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-2); }
+.summary-group h4 .count { color: var(--muted); font-weight: 400; }
+.summary-group ul { margin: 0; padding: 0; list-style: none; }
+.summary-item { animation: summary-row 0.32s ease-out backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+.summary-row { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 400 13px var(--sans); text-align: left; }
+.summary-row .summary-go { margin-left: auto; color: var(--gold-2); opacity: 0; transition: opacity 0.12s; font-size: 11px; }
+button.summary-row { cursor: pointer; }
+button.summary-row:hover, button.summary-row:focus-visible { background: var(--panel-3); }
+button.summary-row:hover .summary-go, button.summary-row:focus-visible .summary-go { opacity: 1; }
+.summary-item.mine .summary-row { box-shadow: inset 3px 0 0 var(--gold); }
+.summary-group.failed .summary-row, .summary-group.dislodged .summary-row, .summary-group.destroyed .summary-row { color: #f1b3a8; }
+.summary-dialog .hint { margin: 0; font-size: 12px; }
+.summary-ok { margin: 0; }
+/* Подію показано на карті: вікно стало панеллю збоку, карта не затемнена */
+.summary-dock { position: absolute; top: 24px; left: 24px; z-index: 6; width: min(300px, calc(100% - 100px)); display: flex; flex-direction: column; gap: 8px; background: rgba(26, 32, 41, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); animation: summary-dock 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.05); }
+.summary-count { font-size: 12px; color: var(--muted); }
+.summary-event { margin: 0; font-size: 14px; line-height: 1.4; }
+.summary-dock-actions { display: flex; gap: 6px; }
+.summary-dock-actions button { margin: 0; }
+.summary-dock-actions button:nth-child(2) { flex: 1; }
+.summary-dock > button { margin: 0; }
+@keyframes summary-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes summary-pop { from { opacity: 0; transform: translateY(14px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes summary-row { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+@keyframes summary-dock { from { opacity: 0; transform: translateX(-24px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* Перегляд події на карті: удар, зникнення, поява юніта. Без переходів, коли дошку повертають на початок */
+.token { transform-box: fill-box; transform-origin: 50% 85%; }
+.fx-shake { animation: fx-shake 0.5s ease-in-out 0.55s; }
+.fx-dislodged { animation: fx-shake 0.5s ease-in-out 0.55s, fx-fade 0.7s ease-in 1.05s forwards; }
+.fx-fade { animation: fx-fade 0.8s ease-in 0.2s forwards; }
+.fx-pop { animation: fx-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s backwards; }
+@keyframes fx-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px) rotate(-4deg); } 40% { transform: translateX(8px) rotate(4deg); } 60% { transform: translateX(-6px); } 80% { transform: translateX(5px); } }
+@keyframes fx-fade { to { opacity: 0; } }
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.1); } to { opacity: 1; transform: none; } }
+svg.instant .unit, svg.instant .owner-fill { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .fx-fade, .fx-dislodged { visibility: hidden; } }
+@media (max-width: 900px) { .summary-dock { width: calc(100% - 100px); } }
+/* Підказка над провінцією: не ловить мишу, щоб не заважати кліку, перетягуванню й масштабу */
+.prov-tip {
+  position: fixed; z-index: 1000; pointer-events: none; padding: 8px 12px; border-radius: 10px;
+  display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.35;
+  background: rgba(17, 21, 28, 0.95); border: 1px solid var(--line-strong); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.prov-tip-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.prov-tip-head b { font: 400 16px var(--serif); color: var(--gold-2); }
+.prov-tip-head span { color: var(--muted); font-size: 12px; }
+.prov-tip-dot { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 50%; border: 1px solid #f7efd8; }
+.prov-tip-note { color: var(--gold-2); }
+
+/* Приватні мітки */
+.note-pin:focus-visible { outline: none; }
+.note-pin:focus-visible path { stroke: #8ec5ff; stroke-width: 3; }
+.note-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.note-form label { display: flex; flex-direction: column; gap: 4px; }
+.notes-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.notes-list button { width: 100%; text-align: left; font-size: 13px; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-list button.active { border-color: var(--gold); }
+/* Налаштування доступності в меню: масштаб інтерфейсу */
+.scale-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; }
+.scale-row .seg { flex-wrap: wrap; }
+/* Налаштування партії */
+.game-setup { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.game-setup legend { padding: 0 6px; color: var(--muted); }
+.game-setup .setup-check { flex-direction: row; align-items: center; gap: 8px; }
+.badge.fog { margin-left: 6px; background: rgba(60, 70, 90, 0.35); color: #c9d3e6; border-color: rgba(160, 175, 205, 0.5); }
+.fog-veil { pointer-events: none; }
+.game-setup h4 { margin: 4px 0 0; font-size: 15px; }
+.game-setup .hint { margin: 0; font-size: 13px; }
+.game-setup .setup-power { flex-direction: row; align-items: center; justify-content: space-between; }
+.game-setup .setup-power .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+
+.stats { width: min(820px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stats-table th, .stats-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.stats-table th:first-child, .stats-table td:first-child { text-align: left; }
+.stats-table th { color: var(--muted); font-weight: 400; font-size: 12px; }
+.stats-recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.stats-recent .hint { margin: 0; font-size: 13px; }

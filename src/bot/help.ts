@@ -1,5 +1,6 @@
 import type { Order, PowerId, ProvinceId } from '../core'
 import { areAllied, neighborProvinces, provOf } from '../core'
+import { holdsGrudge } from './memory'
 import type { BotInput } from './types'
 
 /** Прохання людини до бота: підтримати атаку юніта `unit` на `to` або (без `to`) його оборону */
@@ -39,8 +40,12 @@ export function answerHelp(input: BotInput, req: HelpRequest, plan: BotPlan, tak
   const { map, power, state } = input
   const no: HelpAnswer = { reply: 'no', order: null }
   const asker = state.units.find((u) => u.id === req.unit && u.owner === req.from)
-  if (!asker || req.from === power) return no
-  if (!areAllied(state, power, req.from)) return { reply: 'notAlly', order: null }
+  if (req.from === power) return no
+  // в тумані бот не бачить юніт не-союзника: відповідь та сама, що й у відкритій грі
+  if (!areAllied(state, power, req.from)) return asker || state.options?.fog ? { reply: 'notAlly', order: null } : no
+  if (!asker) return no
+  // «Ветеран» не допомагає тому, хто його зрадив чи вибив його юніт, доки образа не згасне
+  if (holdsGrudge(input.memory, req.from)) return no
   const target = req.to ?? provOf(asker.at)
   if (req.to) {
     if (!map.provinces[req.to] || req.to === provOf(asker.at)) return no

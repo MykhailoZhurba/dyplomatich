@@ -1,15 +1,18 @@
-import type { AdminEdit, Alliance, AllianceProposal, Build, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
+import type { AdminEdit, Alliance, AllianceProposal, Build, Clause, GameSetup, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice, Treaty } from '../core'
 import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
 import type { MapIssue } from './mapCheck'
 import type { MapView } from './maps'
+import type { GameRecord } from './stats'
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
 
 export interface HostInfo {
   /** Код запрошення, який хост надсилає друзям */
   invite: string
+  /** Ключ партії для приватних міток гравця: той самий після «Продовжити» */
+  gameKey?: string
   /** Чи вдалося відкрити порт через UPnP */
   upnp: boolean
   /** Порада хосту, якщо порт відкрити не вдалося */
@@ -51,8 +54,12 @@ export interface AdminInfo {
   /** Повні, нефільтровані союзи й пропозиції (власний вигляд хоста ховає чужі таємні) */
   alliances: Alliance[]
   proposals: AllianceProposal[]
+  /** Усі договори, зокрема таємні (у старих версіях поля немає) */
+  treaties?: Treaty[]
   /** Точки відкату без ПОФАРБУВАННЯ, від новішої: початок кожної фази, зокрема поточної */
   rollback: { turn: number; phase: Phase }[]
+  /** Повний стан, лише коли в партії туман війни: власний вигляд хоста затуманений, а адмін-панель бачить усе */
+  state?: GameState
 }
 
 /** Знімок хоста для звіту про помилку: лише дозволені поля, без пароля, токенів, ключа реле й чату */
@@ -70,7 +77,8 @@ export interface HostDebug {
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
   host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }): Promise<Result<HostInfo>>
-  join(o: { invite: string; name: string }): Promise<Result>
+  /** `spectate`: приєднатися глядачем (без держави, стан із затримкою в один хід) */
+  join(o: { invite: string; name: string; spectate?: boolean }): Promise<Result<{ gameKey?: string }>>
   /** Збережені партії хоста (автозбереження після кожної фази), від новішої */
   savedGames(): Promise<SavedGameInfo[]>
   /** Продовжити збережену партію з тим самим кодом запрошення */
@@ -82,8 +90,13 @@ export interface NetApi {
   /** Додати партію з файлу (діалог у main). id відсутній, якщо діалог закрито */
   importSave(): Promise<Result<{ id?: string }>>
   claim(power: PowerId): void
-  start(): void
+  /** Голос за нічию (`true`) чи його відкликання */
+  draw(vote: boolean): void
+  /** Лише хост: розпочати гру з режимом перемоги й налаштуваннями партії (їх перевіряє хост) */
+  start(setup?: GameSetup): void
   force(): void
+  /** Лише хост: дедлайн поточної фази. `at` у мс від епохи, null прибирає. `auto` рахує хід сам, `repeat` ставить той самий інтервал щофази */
+  setDeadline(o: { at: number | null; auto?: boolean; repeat?: boolean }): Promise<Result>
   /** Лише хост: віддати державу боту, або забрати в нього (`removeBot`) */
   addBot(power: PowerId, level: BotLevel): void
   removeBot(power: PowerId): void
@@ -94,6 +107,8 @@ export interface NetApi {
   setName(name: string): void
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void
   /** Попросити бота підтримати атаку юніта на `to` або (без `to`) його оборону */
+  /** Договір: `propose` з пунктами, решта дій за id договору (`other` це друга сторона) */
+  treaty(action: Extract<ClientMsg, { t: 'treaty' }>['action'], other: PowerId, o?: { clauses?: Clause[]; id?: number }): void
   help(bot: PowerId, unit: string, to?: string): void
   chat(to: string, text: string): void
   /** Лише хост: усі приватні розмови (адмін-панель) */
@@ -117,6 +132,11 @@ export interface NetApi {
   /** Власна карта поточної гри стала доступною (з кешу, бібліотеки чи від хоста) */
   onMap(cb: (map: NetMap) => void): () => void
   onError(cb: (message: string) => void): () => void
+}
+
+/** Звертає увагу на вікно в панелі завдань, коли воно не у фокусі (мигання знімається при фокусі) */
+export interface AttentionApi {
+  flash(on: boolean): void
 }
 
 /** Файли редактора карт: діалоги відкриває main, шлях renderer не знає */
@@ -155,11 +175,25 @@ export interface ReportFileApi {
   save(o: { text: string; name: string }): Promise<Result<{ saved: boolean }>>
 }
 
+/** Статистика мережевих партій на ПК хоста: файл читає й пише main */
+export interface StatsApi {
+  list(): Promise<GameRecord[]>
+  clear(): Promise<Result>
+}
+
+/** Масштаб інтерфейсу вікна (webFrame.setZoomFactor): лише значення з `UI_SCALES` */
+export interface UiZoomApi {
+  set(factor: number): void
+}
+
 declare global {
   interface Window {
     net?: NetApi
+    attention?: AttentionApi
     mapFiles?: MapFileApi
     mapLibrary?: MapLibraryApi
     reportFile?: ReportFileApi
+    stats?: StatsApi
+    uiZoom?: UiZoomApi
   }
 }
