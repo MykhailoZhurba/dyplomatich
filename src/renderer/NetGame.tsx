@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, buildSlots, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
+import { areFriends, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
@@ -124,6 +124,11 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const selectedUnit = selected ? mine.find((u) => u.id === selected) : undefined
   const done = !!power && view.submitted.includes(power)
   const over = state.winners.length > 0
+  const spectator = view.spectator === true
+  const spectators = view.players.filter((x) => x.spectator)
+  // Голосують живі держави, за які грає людина чи бот
+  const draw = drawTally(map, state, [...view.players.flatMap((x) => (x.power ? [x.power] : [])), ...view.bots.map((b) => b.power)])
+  const canDraw = !!power && !over && !spectator && !state.eliminated.includes(power)
   const deadlineLeft = useDeadlineLeft(view)
   const due = deadlineLeft !== null && deadlineLeft <= 0
 
@@ -229,7 +234,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? ns.open : undefined}
           tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
-        <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
+        {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />}
       </div>
       <aside className="sidebar">
         <section className="card">
@@ -240,6 +245,8 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           </div>
           <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
+          {!over && draw.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: draw.votes.map(pname).join(', '), n: draw.votes.length, total: draw.total })}</p>}
+          {spectator && !over && <p className="hint">{t('spectator.note')}</p>}
           {!over && <DeadlineBox deadline={view.deadline} left={deadlineLeft} onSet={isHost ? (o) => net?.setDeadline(o) : undefined} />}
           <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
           {over && <div className="winner" role="status">{state.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {state.winners.map(pname).join(', ')}</div>}
@@ -248,7 +255,8 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
             {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
             {isHost && !over && <button className={`small${due ? ' due' : ''}`} onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
-            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} alerts />
+            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} alerts
+              draw={canDraw && power ? { voted: !!state.drawVotes?.includes(power), onToggle: () => net?.draw(!state.drawVotes?.includes(power)) } : undefined} />
           </div>
         </section>
 
@@ -271,6 +279,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
               )
             })}
           </div>
+          {spectators.length > 0 && <p className="hint">{t('room.spectators', { n: spectators.length })}: {spectators.map((x) => safe(x.name)).join(', ')}</p>}
         </section>
 
         {!adminMode && power && !over && state.phase === 'move' && (

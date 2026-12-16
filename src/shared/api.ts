@@ -74,7 +74,8 @@ export interface HostDebug {
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
   host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }): Promise<Result<HostInfo>>
-  join(o: { invite: string; name: string }): Promise<Result<{ gameKey?: string }>>
+  /** `spectate`: приєднатися глядачем (без держави, стан із затримкою в один хід) */
+  join(o: { invite: string; name: string; spectate?: boolean }): Promise<Result<{ gameKey?: string }>>
   /** Збережені партії хоста (автозбереження після кожної фази), від новішої */
   savedGames(): Promise<SavedGameInfo[]>
   /** Продовжити збережену партію з тим самим кодом запрошення */
@@ -86,6 +87,8 @@ export interface NetApi {
   /** Додати партію з файлу (діалог у main). id відсутній, якщо діалог закрито */
   importSave(): Promise<Result<{ id?: string }>>
   claim(power: PowerId): void
+  /** Голос за нічию (`true`) чи його відкликання */
+  draw(vote: boolean): void
   /** Лише хост: розпочати гру з режимом перемоги й налаштуваннями партії (їх перевіряє хост) */
   start(setup?: GameSetup): void
   force(): void

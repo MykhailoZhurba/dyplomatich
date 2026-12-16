@@ -15,8 +15,10 @@ export const MAX_CHAT_TEXT = 500
 export const CHAT_ALL = 'all'
 
 export type ClientMsg =
-  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true }
+  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true; /** приєднатися глядачем: без держави, зі затримкою в один хід */ spectate?: true }
   | { t: 'claim'; power: PowerId }
+  /** Голос за нічию (`true`) чи його відкликання; діє в будь-якій фазі, поки гра йде */
+  | { t: 'draw'; vote: boolean }
   /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
   | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
   | { t: 'retreats'; choices: RetreatChoice[] }
@@ -51,6 +53,8 @@ interface PlayerInfo {
   name: string
   power: PowerId | null
   connected: boolean
+  /** Глядач: без держави, бачить гру із затримкою */
+  spectator?: true
 }
 
 /** Що бачить гравець: чужих наказів і чужих таємних союзів тут немає */
@@ -59,6 +63,8 @@ export interface PlayerView {
   /** Id карти (src/shared/maps.ts): гравці беруть геометрію зі свого застосунку */
   mapId: string
   yourPower: PowerId | null
+  /** Ви глядач: стан затримано на хід, наказів і чату немає */
+  spectator?: true
   players: PlayerInfo[]
   started: boolean
   /** Держави, за які грає бот */
@@ -148,9 +154,11 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
       if (!raw['name'].trim()) return null
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
-      return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}) }
+      return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}), ...(raw['spectate'] === true ? { spectate: true as const } : {}) }
     case 'claim':
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
+    case 'draw':
+      return typeof raw['vote'] === 'boolean' ? { t: 'draw', vote: raw['vote'] } : null
     case 'orders': {
       const orders = parseList(raw['orders'], parseOrder)
       const betray = raw['betray'] === undefined ? [] : parseList<string>(raw['betray'], (x) => (isStr(x) ? x : null))

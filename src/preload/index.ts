@@ -13,6 +13,7 @@ const net: NetApi = {
   exportSave: (id) => ipcRenderer.invoke('net:exportSave', id),
   importSave: () => ipcRenderer.invoke('net:importSave'),
   claim: (power) => ipcRenderer.send('net:claim', power),
+  draw: (vote) => ipcRenderer.send('net:draw', vote),
   start: (setup) => ipcRenderer.send('net:start', setup),
   force: () => ipcRenderer.send('net:force'),
   setDeadline: (o) => ipcRenderer.invoke('net:setDeadline', o),

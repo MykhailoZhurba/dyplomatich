@@ -116,5 +116,7 @@ export interface GameState {
   winners: PowerId[]
   /** Нічия: гру завершено, `winners` це всі держави, що ділять перше місце (за ліміту ходів) */
   drawn?: true
+  /** Держави, що проголосували за нічию за згодою (2.9). Голос діє, доки його не відкликали; публічний */
+  drawVotes?: PowerId[]
   options?: GameOptions
 }
