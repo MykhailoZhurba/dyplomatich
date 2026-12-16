@@ -43,3 +43,14 @@ export function fogState(map: GameMap, state: GameState, power: PowerId | null):
 
 /** `fogState`, але лише коли туман увімкнено в налаштуваннях партії й гру не завершено */
 export const fogged = (map: GameMap, state: GameState, power: PowerId | null): GameState => (fogActive(state) ? fogState(map, state, power) : state)
+
+/**
+ * Фільтр підсумку ходу в тумані: подію видно, якщо її провінцію держава бачила до розрахунку чи бачить після.
+ * Без туману (чи для глядача без держави) повертає undefined: видно все.
+ */
+export function summaryVisibility(map: GameMap, before: GameState, after: GameState, power: PowerId | null): ((province: ProvinceId) => boolean) | undefined {
+  if (power === null || !fogActive(after)) return undefined
+  const was = visibleProvinces(map, before, power)
+  const is = visibleProvinces(map, after, power)
+  return (p) => was.has(p) || is.has(p)
+}

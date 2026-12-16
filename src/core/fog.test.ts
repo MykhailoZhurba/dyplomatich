@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { acceptAlliance, breakAlliance, proposeAlliance } from './alliance'
-import { fogActive, fogged, fogState, visibleProvinces } from './fog'
+import { fogActive, fogged, fogState, summaryVisibility, visibleProvinces } from './fog'
 import { stateWith, testMap } from './testkit'
 import type { GameState } from './types'
 
@@ -95,5 +95,21 @@ describe('туман війни: стан', () => {
     const done = { ...on, winners: ['P'] }
     expect(fogActive(done)).toBe(false)
     expect(fogged(testMap, done, 'P')).toBe(done)
+  })
+})
+
+describe('summaryVisibility', () => {
+  it('без туману фільтра немає', () => {
+    const s = stateWith([])
+    expect(summaryVisibility(testMap, s, s, 'P')).toBeUndefined()
+  })
+
+  it('у тумані бачить провінції, видимі до розрахунку чи після', () => {
+    const before = stateWith([['a', 'P', 'army', 'p3']], { owners: {}, options: { fog: true } })
+    const after = stateWith([['a', 'P', 'army', 'p1']], { owners: {}, options: { fog: true } })
+    const vis = summaryVisibility(testMap, before, after, 'P')
+    const all = new Set([...visibleProvinces(testMap, before, 'P'), ...visibleProvinces(testMap, after, 'P')])
+    for (const p of Object.keys(testMap.provinces)) expect(vis?.(p)).toBe(all.has(p))
+    expect(summaryVisibility(testMap, before, after, null)).toBeUndefined()
   })
 })
