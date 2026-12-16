@@ -4,17 +4,19 @@ import type { HelpStatus } from '../shared/protocol'
 import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
-import type { GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import type { GameMap, GameSetup, GameState, MoveResult, Order, PowerId, RetreatChoice, TurnSummary as Summary } from '../core'
+import { appendSummary, areFriends, continuesSummary, recordFrame, summarizePhase, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
 import { getLang, powerName, t, tr, useLang } from './i18n'
-import { weekLabel } from './i18n/calendar'
+import { turnLabel, weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
 import { MapView } from './MapView'
+import { NotesCard, useNotes } from './NotesPanel'
 import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
 import { RetreatPanel } from './RetreatPanel'
+import { useSummaryLayer, useSummaryUi } from './useTurnSummary'
 import { Replay } from './replay/Replay'
 import { CheckDialog, useSubmitGuard } from './CheckDialog'
 import { emptyDraft, loadDraft, pruneDraft } from './draftStore'
@@ -38,6 +40,8 @@ interface Props {
   /** Одиночна гра: людина грає лише за цю державу, решту ведуть боти */
   human?: PowerId
   botLevel?: BotLevel
+  /** Режим перемоги й налаштування нової партії (для продовженої не потрібні: вони вже в стані) */
+  setup?: GameSetup
   /** Вихід з партії в головне меню */
   onExit: () => void
 }
@@ -46,10 +50,10 @@ const newSeed = (): number => Math.floor(Math.random() * 4294967296)
 const newGameId = (): string => `${newSeed().toString(36)}${Date.now().toString(36)}`
 
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
-export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', initial, onExit }: Props) {
+export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', initial, setup, onExit }: Props) {
   useLang()
   const [gameId] = useState(() => initial?.gameId ?? newGameId())
-  const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map))
+  const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map, setup?.victoryMode, setup?.options))
   // Продовження партії: незздані накази цього ходу й фази повертаються зі сховища
   const [restored] = useState(() => {
     const g = initial?.game
@@ -69,12 +73,26 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [betrayals, setBetrayals] = useState<string[]>(restored.betray) // "a|b": розірвати союз у цей хід
   const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
+  const ns = useNotes(() => initial?.notes ?? [])
   useEffect(() => setFrames((f) => recordFrame(f, game)), [game])
+  // Підсумок ходу: після кожного розрахунку. Одиночна гра показує лише те, що бачила б людина, на одному ПК видно все.
+  // Дошка й накази до розрахунку лишаються, щоб показати подію на карті (при продовженні ходу беруться від першої фази)
+  const [sum, setSum] = useState<{ summary: Summary; base: GameState; orders: Order[] } | null>(null)
+  const summaryUi = useSummaryUi()
+  const showSummary = (before: GameState, after: GameState, result: MoveResult | undefined, given: Order[]) => {
+    const events = summarizePhase(map, before, after, result, human ?? null)
+    setSum((prev) => {
+      const keep = prev !== null && continuesSummary(prev.summary, before.turn, before.phase) ? prev : null
+      return { summary: appendSummary(prev?.summary ?? null, before.turn, before.phase, events), base: keep?.base ?? before, orders: keep?.orders ?? given }
+    })
+    summaryUi.show()
+  }
+  const summaryLayer = useSummaryLayer(summaryUi, { map, view, summary: sum?.summary, base: sum?.base ?? null, now: game, ownOrders: sum?.orders ?? [], you: human ?? null })
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
   useEffect(() => {
     if (!worthSaving(game)) return
-    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, gameId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, savedAt: Date.now() })
-  }, [game, log, chat, frames, human, botLevel, mapId, gameId, customMap])
+    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, gameId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, ...(ns.notes.length ? { notes: ns.notes } : {}), savedAt: Date.now() })
+  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, gameId, customMap])
   useDraftSync(worthSaving(game) ? { game: `local:${gameId}`, turn: game.turn, phase: game.phase, power: human ?? '*' } : null, { orders: drafts, betray: betrayals, retreats, builds, disbands })
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
@@ -130,6 +148,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     setHelp([])
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
+    showSummary(game, state, result, orders)
     setGame(botTurn(game, state, allPairs))
     setDrafts({})
     setSelected(null)
@@ -139,18 +158,23 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const resolveRetreat = () => {
     const own: RetreatChoice[] = Object.entries(retreats).filter(([, to]) => to).map(([unit, to]) => ({ unit, to }))
     const choices = solo ? [...own, ...botDecisions(map, game, [human], botLevel, newSeed()).choices] : own
-    setGame(applyRetreatPhase(map, game, choices))
+    const next = applyRetreatPhase(map, game, choices)
+    showSummary(game, next, undefined, [])
+    setGame(next)
     note(t('log.retreatDone'))
   }
   const resolvePaint = () => {
-    setGame(applyPaintPhase(map, game))
+    const next = applyPaintPhase(map, game)
+    showSummary(game, next, undefined, [])
+    setGame(next)
     note(t('log.paintDone'))
   }
   const resolveForm = () => {
     const list = buildsFromDraft(map, builds)
     const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
     const next = applyFormPhase(map, game, { builds: [...list, ...(bots?.builds ?? [])], disbands: [...disbands, ...(bots?.disbands ?? [])] })
-    note(next.winners.length ? t('log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
+    note(next.winners.length ? t(next.drawn ? 'log.draw' : 'log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
+    showSummary(game, next, undefined, [])
     setGame(botTurn(game, next, []))
     setBuilds({})
     setDisbands([])
@@ -183,7 +207,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     return talk.state
   }
   const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
-  const icon = (p: string, size?: number) => <PowerIcon look={view.powers[p]} id={p} size={size} />
+  const icon = (p: string, size?: number) => <PowerIcon look={view.powers[p]} id={p} size={size} powers={view.powers} />
   const [offer, setOffer] = useState<{ from: string; to: string }>(() => {
     const from = human ?? map.powers[0] ?? ''
     return { from, to: map.powers.find((p) => p !== from) ?? '' }
@@ -235,7 +259,9 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} />
+        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable}
+          onPickProvince={ns.mode ? ns.open : undefined} tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
+        {summaryLayer.dialog}
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
           unread={chatUnread} note={t('chat.botsOnly')} />}
       </div>
@@ -243,15 +269,16 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         <div className="sidebar-scroll">
         <section className="card">
           <div className="phase">
-            <span className="turn">{t('phase.turn', { turn: game.turn })}</span>
+            <span className="turn">{turnLabel(game)}</span>
             <span className="badge">{t(`phase.${game.phase}`)}</span>
           </div>
-          <p className="week">{weekLabel(game.turn)}</p>
+          <p className="week">{weekLabel(game.turn, game.options?.startWeek)}</p>
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
-          {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
+          {over && <div className="winner" role="status">{game.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {game.winners.map(pname).join(', ')}</div>}
           <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
             onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts) }))} />
+          {sum && !summaryUi.open && <button className="small ghost" onClick={summaryUi.show}>{t('summary.open')}</button>}
           {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
 
@@ -350,6 +377,8 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           ))}
           {!shownProposals.length && !shownAlliances.length && <p className="empty">{t('ally.none')}</p>}
         </section>
+
+        <NotesCard map={map} ns={ns} />
 
         <section className="card">
           <h2>{t('game.log')}</h2>

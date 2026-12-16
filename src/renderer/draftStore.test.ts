@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Order } from '../core'
 import { stateWith } from '../core/testkit'
-import { emptyDraft, inviteGameKey, isEmptyDraft, loadDraft, MAX_DRAFT_GAMES, pruneDraft, saveDraft, type DraftData, type DraftRef } from './draftStore'
+import { emptyDraft, isEmptyDraft, loadDraft, MAX_DRAFT_GAMES, pruneDraft, saveDraft, type DraftData, type DraftRef } from './draftStore'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -81,15 +81,5 @@ describe('очищення чернетки за станом', () => {
   it('відступи лишаються лише для юнітів, які справді відступають', () => {
     const withRetreat = { ...state, retreats: [{ unit: state.units[0]!, from: 'p1', attackedFrom: 'p0' }] } as unknown as typeof state
     expect(pruneDraft(withRetreat, draft({ retreats: { a: 'p0', q: 'p4' } }), 'P').retreats).toEqual({ a: 'p0' })
-  })
-})
-
-describe('ключ мережевої гри', () => {
-  it('стабільний для одного коду, різний для різних, без самого коду всередині', () => {
-    const code = 'DYP2-eyJyb29tIjoiYWJjIiwicGFzcyI6InNlY3JldCJ9'
-    expect(inviteGameKey(code)).toBe(inviteGameKey(`  ${code} `))
-    expect(inviteGameKey(code)).not.toBe(inviteGameKey(`${code}x`))
-    expect(inviteGameKey(code)).toMatch(/^net:[0-9a-f]{16}$/)
-    expect(inviteGameKey(code)).not.toContain('eyJ')
   })
 })

@@ -17,4 +17,9 @@ describe('підпис тижня ходу', () => {
     expect(weekLabel(2)).toBe('Week 2 · 4–10 August 1914')
     expect(weekRange(1)).toBe('28 July – 3 August 1914')
   })
+
+  it('зсув старту: хід 1 з тижня 53', () => {
+    setLang('uk')
+    expect(weekLabel(1, 53)).toBe('Тиждень 53 · 27 липня – 2 серпня 1915')
+  })
 })

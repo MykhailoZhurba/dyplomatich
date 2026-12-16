@@ -77,7 +77,7 @@ export function AdminPanel({ map, mapView, view, state, info, ui, message, onEdi
         const submitted = view.submitted.includes(p)
         return (
           <div className="alliance" key={p}>
-            <div className="who"><PowerIcon look={mapView.powers[p]} id={p} size={16} /> {pname(p)} <span className="tag">{submitted ? t('game.done') : t('admin.orders.waiting')}</span></div>
+            <div className="who"><PowerIcon look={mapView.powers[p]} id={p} size={16} powers={mapView.powers} /> {pname(p)} <span className="tag">{submitted ? t('game.done') : t('admin.orders.waiting')}</span></div>
             <ul className="log">
               {orders.filter((o) => o.type !== 'hold').map((o) => <li key={o.unit}>{orderLine(o, units, map)}</li>)}
               {betray.length > 0 && <li>{t('admin.orders.betray')}: {betray.map(pname).join(', ')}</li>}

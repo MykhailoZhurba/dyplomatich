@@ -110,18 +110,3 @@ export function pruneDraft(state: GameState, data: DraftData, power?: string): D
     disbands: data.disbands.filter((id) => owned.has(id))
   }
 }
-
-/** Стабільний ключ мережевої гри з коду запрошення. Сам код містить пароль, тож у сховище йде лише його хеш */
-export function inviteGameKey(invite: string): string {
-  // cyrb53: короткий негрошовий хеш, достатній для розрізнення ігор
-  let h1 = 0xdeadbeef
-  let h2 = 0x41c6ce57
-  for (const ch of invite.trim()) {
-    const c = ch.codePointAt(0) as number
-    h1 = Math.imul(h1 ^ c, 2654435761)
-    h2 = Math.imul(h2 ^ c, 1597334677)
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
-  return `net:${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`
-}

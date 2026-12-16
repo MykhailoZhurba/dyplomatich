@@ -1,4 +1,4 @@
-import type { AdminEdit, Alliance, AllianceProposal, Build, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
+import type { AdminEdit, Alliance, AllianceProposal, Build, GameSetup, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
 import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
@@ -10,6 +10,8 @@ export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string
 export interface HostInfo {
   /** Код запрошення, який хост надсилає друзям */
   invite: string
+  /** Ключ партії для приватних міток гравця: той самий після «Продовжити» */
+  gameKey?: string
   /** Чи вдалося відкрити порт через UPnP */
   upnp: boolean
   /** Порада хосту, якщо порт відкрити не вдалося */
@@ -70,7 +72,7 @@ export interface HostDebug {
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
   host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }): Promise<Result<HostInfo>>
-  join(o: { invite: string; name: string }): Promise<Result>
+  join(o: { invite: string; name: string }): Promise<Result<{ gameKey?: string }>>
   /** Збережені партії хоста (автозбереження після кожної фази), від новішої */
   savedGames(): Promise<SavedGameInfo[]>
   /** Продовжити збережену партію з тим самим кодом запрошення */
@@ -82,8 +84,11 @@ export interface NetApi {
   /** Додати партію з файлу (діалог у main). id відсутній, якщо діалог закрито */
   importSave(): Promise<Result<{ id?: string }>>
   claim(power: PowerId): void
-  start(): void
+  /** Лише хост: розпочати гру з режимом перемоги й налаштуваннями партії (їх перевіряє хост) */
+  start(setup?: GameSetup): void
   force(): void
+  /** Лише хост: дедлайн поточної фази. `at` у мс від епохи, null прибирає. `auto` рахує хід сам, `repeat` ставить той самий інтервал щофази */
+  setDeadline(o: { at: number | null; auto?: boolean; repeat?: boolean }): Promise<Result>
   /** Лише хост: віддати державу боту, або забрати в нього (`removeBot`) */
   addBot(power: PowerId, level: BotLevel): void
   removeBot(power: PowerId): void
@@ -117,6 +122,11 @@ export interface NetApi {
   /** Власна карта поточної гри стала доступною (з кешу, бібліотеки чи від хоста) */
   onMap(cb: (map: NetMap) => void): () => void
   onError(cb: (message: string) => void): () => void
+}
+
+/** Звертає увагу на вікно в панелі завдань, коли воно не у фокусі (мигання знімається при фокусі) */
+export interface AttentionApi {
+  flash(on: boolean): void
 }
 
 /** Файли редактора карт: діалоги відкриває main, шлях renderer не знає */
@@ -155,11 +165,18 @@ export interface ReportFileApi {
   save(o: { text: string; name: string }): Promise<Result<{ saved: boolean }>>
 }
 
+/** Масштаб інтерфейсу вікна (webFrame.setZoomFactor): лише значення з `UI_SCALES` */
+export interface UiZoomApi {
+  set(factor: number): void
+}
+
 declare global {
   interface Window {
     net?: NetApi
+    attention?: AttentionApi
     mapFiles?: MapFileApi
     mapLibrary?: MapLibraryApi
     reportFile?: ReportFileApi
+    uiZoom?: UiZoomApi
   }
 }
