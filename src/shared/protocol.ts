@@ -1,6 +1,6 @@
 import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
-import { MAX_UNIT_NAME, type AdminEdit, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
+import { MAX_UNIT_NAME, type AdminEdit, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice, type TurnSummary } from '../core'
 
 /** Версія протоколу. Нові можливості позначаються прапорцями в join, щоб новий клієнт міг грати зі старим хостом */
 export const PROTOCOL_VERSION = 2
@@ -80,10 +80,16 @@ export interface PlayerView {
   /** Ваші прохання до ботів у цій фазі та їхні відповіді */
   myHelp?: HelpStatus[]
   log: string[]
+  /** Підсумок останнього розрахунку для вашої держави (чужі накази й причини невдач не розкриваються); `id` росте з кожним розрахунком */
+  lastSummary?: TurnSummary & { id: number }
   /** Запис усієї партії: лише для старих клієнтів (0.4.0), після кінця гри */
   replay?: ReplayFrame[]
   /** Гра скінчилась, запис можна попросити в хоста (`getReplay`) */
   replayReady?: true
+  /** Дедлайн поточної фази (мс від епохи за годинником хоста); старі клієнти поле ігнорують */
+  deadline?: { at: number; auto: boolean }
+  /** Годинник хоста в мить відправки (мс від епохи): клієнт рахує поправку до свого годинника для відліку й свіжості чату */
+  hostNow?: number
 }
 
 /** Прохання до бота про допомогу й відповідь на нього */

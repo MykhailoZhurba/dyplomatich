@@ -5,6 +5,7 @@ import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, parseMapBundle } from '../shared/mapCheck'
 import type { MapDef } from '../core'
 import type { MapView } from '../shared/maps'
+import { cleanNotes, type Note } from './notes'
 
 const KEY = 'local-save'
 
@@ -13,6 +14,8 @@ export interface LocalSave {
   v: 1
   mode: 'local' | 'solo'
   mapId: string
+  /** Стабільний id партії: до нього прив'язані незздані чернетки наказів (`draftStore.ts`) */
+  gameId?: string
   /** Власна карта (`mapId` починається з `c-`) лежить у збереженні, тож партію можна продовжити без бібліотеки */
   customMap?: { title: string; map: MapDef; view: MapView }
   /** Одиночна гра: за кого грає людина і рівень ботів */
@@ -22,6 +25,8 @@ export interface LocalSave {
   log: string[]
   chat: ChatMessage[]
   frames: ReplayFrame[]
+  /** Приватні мітки гравця на карті; у старих збереженнях немає */
+  notes?: Note[]
   savedAt: number
 }
 
@@ -41,7 +46,7 @@ export function loadLocalSave(storage: Storage, mapExists: (id: string) => boole
     const s = JSON.parse(storage.getItem(KEY) ?? 'null') as LocalSave | null
     if (!s || s.v !== 1 || !s.game || s.game.winners.length) return null
     if (!mapExists(s.mapId) && !embeddedMapOk(s)) return null
-    return s
+    return s.notes ? { ...s, notes: cleanNotes(s.notes) } : s
   } catch {
     return null
   }

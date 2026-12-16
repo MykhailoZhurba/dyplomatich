@@ -163,7 +163,7 @@ describe('мережева сесія застосунку (хост + кліє�
     const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
     if (!r.ok) throw new Error(r.error)
     const guest = make(guestStore)
-    await guest.s.join({ invite: r.invite, name: 'Гість' })
+    const first = await guest.s.join({ invite: r.invite, name: 'Гість' })
     host.s.claim('P')
     guest.s.claim('Q')
     await until(() => guest.view()?.players.filter((p) => p.power).length === 2)
@@ -182,8 +182,13 @@ describe('мережева сесія застосунку (хост + кліє�
     await until(() => again.view()?.yourPower === 'P')
     expect(again.view()?.started).toBe(true)
     const back = make(guestStore)
-    expect((await back.s.join({ invite: r2.invite, name: 'Гість' })).ok).toBe(true)
+    const rejoin = await back.s.join({ invite: r2.invite, name: 'Гість' })
+    expect(rejoin.ok).toBe(true)
     await until(() => back.view()?.yourPower === 'Q')
+    // Ключ партії для приватних міток не змінюється після «Продовжити»
+    expect(r2.gameKey).toBe(r.gameKey)
+    expect(r.gameKey).toBe(`h:${id}`)
+    expect(first.ok && first.gameKey).toBe(rejoin.ok && rejoin.gameKey)
   })
 
   /** Хост із двома гравцями-ботами не потрібен: досить розпочати гру одним хостом */
@@ -285,6 +290,19 @@ describe('мережева сесія застосунку (хост + кліє�
     expect(parseSavedGame(null)).toBeNull()
   })
 
+  it('parseSavedGame лишає правильний дедлайн і відкидає зіпсований, не ламаючи гру', async () => {
+    const { host } = await startedHost(memoryStore())
+    const good = JSON.parse(host.s.exportSave(host.s.savedGames()[0]!.id)!) as SavedGame
+    const withDl = (deadline: unknown) => parseSavedGame({ ...good, host: { ...good.host, deadline } })
+    expect(withDl({ at: 5, auto: true, repeatMs: 9 })?.host.deadline).toEqual({ at: 5, auto: true, repeatMs: 9 })
+    expect(withDl({ at: 5, auto: false })?.host.deadline).toEqual({ at: 5, auto: false })
+    for (const bad of [{ at: 'x', auto: true }, { at: 5 }, { at: 5, auto: true, repeatMs: -1 }, 'x', { at: Infinity, auto: true }]) {
+      const g = withDl(bad)
+      expect(g).not.toBeNull()
+      expect(g?.host.deadline).toBeUndefined()
+    }
+  })
+
   it('некоректний код запрошення дає зрозумілу помилку', async () => {
     const g = make()
     const j = await g.s.join({ invite: 'абракадабра', name: 'Х' })
@@ -321,6 +339,28 @@ describe('мережева сесія застосунку (хост + кліє�
     expect(guest.s.adminInfo()).toBeNull()
     expect(guest.s.adminEdit({ t: 'remove', unit: 'u1' }).ok).toBe(false)
     expect(guest.s.rollback(1, 'move').ok).toBe(false)
+  })
+
+  it('дедлайн ставить лише хост, гравці бачать його, а збереження його тримає', async () => {
+    const store = memoryStore()
+    const host = make(store)
+    expect(host.s.setDeadline(Date.now() + 3600_000, false, false).ok).toBe(false)
+    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    if (!r.ok) throw new Error(r.error)
+    host.s.claim('P')
+    host.s.start()
+    await until(() => host.view()?.started === true)
+    const at = Date.now() + 3600_000
+    expect(host.s.setDeadline(at, false, true)).toEqual({ ok: true })
+    await until(() => host.view()?.deadline?.at === at)
+    expect(host.s.setDeadline(Date.now() - 1000, false, false)).toEqual({ ok: false, error: 'Дедлайн має бути в майбутньому' })
+    const guest = make()
+    expect((await guest.s.join({ invite: r.invite, name: 'Гість' })).ok).toBe(true)
+    await until(() => guest.view()?.deadline?.at === at)
+    expect(guest.s.setDeadline(null, false, false).ok).toBe(false)
+    await host.s.leave()
+    expect(store.listGames()[0]?.host.deadline).toEqual({ at, auto: false, repeatMs: expect.any(Number) })
+    await guest.s.leave()
   })
 })
 

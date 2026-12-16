@@ -66,6 +66,17 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
   })
   ipcMain.on('net:start', (_e, setup: unknown) => s.start(setup))
   ipcMain.on('net:force', () => s.force())
+  ipcMain.handle('net:setDeadline', (_e, o: { at?: unknown; auto?: unknown; repeat?: unknown }) => {
+    const at = o?.at === null ? null : typeof o?.at === 'number' && Number.isFinite(o.at) ? o.at : undefined
+    if (at === undefined) return { ok: false, error: 'Некоректний дедлайн' }
+    return s.setDeadline(at, o.auto === true, o.repeat === true)
+  })
+  // Мигання значка в панелі завдань: лише коли вікно не у фокусі, з фокусом воно гасне само
+  ipcMain.on('app:attention', (_e, on: unknown) => {
+    if (typeof on !== 'boolean' || win.isDestroyed()) return
+    win.flashFrame(on && !win.isFocused())
+  })
+  win.on('focus', () => win.flashFrame(false))
   ipcMain.on('net:addBot', (_e, power: unknown, level: unknown) => {
     if (typeof power === 'string' && power.length <= 64 && (level === 'easy' || level === 'medium' || level === 'hard')) s.addBot(power, level)
   })
