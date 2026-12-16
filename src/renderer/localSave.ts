@@ -1,4 +1,4 @@
-import type { BotLevel } from '../bot'
+import type { BotLevel, BotMemory } from '../bot'
 import type { GameState, PowerId, ReplayFrame } from '../core'
 import type { ChatMessage } from '../shared/protocol'
 import { isCustomMapId } from '../shared/customMap'
@@ -18,6 +18,8 @@ export interface LocalSave {
   /** Одиночна гра: за кого грає людина і рівень ботів */
   human?: PowerId
   botLevel?: BotLevel
+  /** Образи ботів «Ветеран» (одиночна гра) */
+  botMemory?: BotMemory
   game: GameState
   log: string[]
   chat: ChatMessage[]

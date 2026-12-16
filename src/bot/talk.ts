@@ -2,7 +2,7 @@ import type { GameMap, GameState, PowerId } from '../core'
 import { acceptAlliance, declineAlliance, proposeAlliance } from '../core'
 import { createBot } from './create'
 import type { Reaction } from './reactions'
-import type { BotLevel } from './types'
+import type { BotLevel, BotMemory } from './types'
 import { playerState } from './view'
 
 export interface BotTalk {
@@ -21,7 +21,8 @@ export function applyBotDiplomacy(
   state: GameState,
   bots: ReadonlyMap<PowerId, BotLevel>,
   seed: number,
-  canPropose: (power: PowerId) => boolean
+  canPropose: (power: PowerId) => boolean,
+  memory: BotMemory = {}
 ): BotTalk {
   let s = state
   const reactions: Reaction[] = []
@@ -29,7 +30,7 @@ export function applyBotDiplomacy(
   let i = 0
   for (const [power, level] of bots) {
     if (s.eliminated.includes(power)) continue
-    const actions = createBot(level).diplomacy({ map, power, state: playerState(s, power), seed: (seed + i++ * 7919) >>> 0 })
+    const actions = createBot(level).diplomacy({ map, power, state: playerState(s, power), seed: (seed + i++ * 7919) >>> 0, ...(memory[power] ? { memory: memory[power] } : {}) })
     for (const a of actions) {
       try {
         if (a.action === 'accept') {

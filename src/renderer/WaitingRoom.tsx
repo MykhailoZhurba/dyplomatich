@@ -48,6 +48,7 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
           <option value="easy">{t('solo.level.easy')}</option>
           <option value="medium">{t('solo.level.medium')}</option>
           <option value="hard">{t('solo.level.hard')}</option>
+          <option value="veteran">{t('solo.level.veteran')}</option>
         </select></label>}
         <div className="powers">
           {map.powers.map((p) => {

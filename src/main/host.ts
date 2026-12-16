@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import {
-  answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
-  type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
+  answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState, sanitizeBotMemory, updateBotMemory,
+  type BotLevel, type BotMemory, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
 } from '../bot'
 import type { AdminEdit, Build, GameMap, GameState, MapDef, Phase, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
 import {
@@ -88,6 +88,8 @@ export interface HostSave {
   chatLog: ChatMessage[]
   players: { id: string; name: string; token: string; power: PowerId | null }[]
   bots: [PowerId, BotLevel][]
+  /** Пам'ять ботів «Ветеран» (образи); у старих збереженнях немає */
+  botMemory?: BotMemory
   /** Точки відкату адміна; у старих збереженнях немає */
   checkpoints?: GameState[]
 }
@@ -123,6 +125,8 @@ export class GameHost {
   private replayGz: { frames: ReplayFrame[]; gz: Buffer } | null = null
   /** Держави, за які грає бот: накази він здає сам, щойно фаза цього потребує */
   private bots = new Map<PowerId, BotLevel>()
+  /** Образи ботів, що пам'ятають («Ветеран»): оновлюються після кожного ходу, зберігаються разом із партією */
+  private botMemory: BotMemory = {}
   private botTalk = new Map<PowerId, number>()
   /** Хід, у якому бот уже пропонував союз: не частіше одного разу за хід */
   private proposedTurn = new Map<PowerId, number>()
@@ -151,6 +155,7 @@ export class GameHost {
       chatLog: this.chatLog,
       players: [...this.players.values()].map(({ id, name, token, power }) => ({ id, name, token, power })),
       bots: [...this.bots],
+      botMemory: this.botMemory,
       checkpoints: this.checkpoints
     }
   }
@@ -166,6 +171,7 @@ export class GameHost {
     host.chatSeq = save.chatLog.reduce((m, c) => Math.max(m, c.id), 0)
     host.players = new Map(save.players.map((p) => [p.id, { ...p, conn: null }]))
     host.bots = new Map(save.bots)
+    host.botMemory = sanitizeBotMemory(save.botMemory)
     host.checkpoints = save.checkpoints ?? []
     return host
   }
@@ -535,6 +541,7 @@ export class GameHost {
       const { state, result } = applyMovePhase(map, s, orders, betrayals)
       this.note(`Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
       this.state = state
+      this.botMemory = updateBotMemory(this.botMemory, s, state, betrayals, (p) => this.remembers(p))
     } else if (s.phase === 'retreat') {
       this.state = applyRetreatPhase(map, s, [...this.sub.retreats.values()].flat(), rng)
       this.note('Відступ виконано')
@@ -588,6 +595,17 @@ export class GameHost {
     this.afterChange()
   }
 
+  /** Чи веде бот цієї держави пам'ять образ («Ветеран») */
+  private remembers(power: PowerId): boolean {
+    const level = this.bots.get(power)
+    return level !== undefined && createBot(level).remembers === true
+  }
+
+  private memoryOf(power: PowerId): { memory?: BotMemory[PowerId] } {
+    const memory = this.botMemory[power]
+    return memory ? { memory } : {}
+  }
+
   /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій */
   private stateFor(power: PowerId | null): GameState {
     return playerState(this.state, power)
@@ -616,7 +634,7 @@ export class GameHost {
   private botsDiplomacy(): void {
     if (!this.started || this.state.winners.length) return
     const turn = this.state.turn
-    const talk = applyBotDiplomacy(this.opts.map, this.state, this.bots, this.nextSeed(), (p) => this.proposedTurn.get(p) !== turn)
+    const talk = applyBotDiplomacy(this.opts.map, this.state, this.bots, this.nextSeed(), (p) => this.proposedTurn.get(p) !== turn, this.botMemory)
     this.state = talk.state
     for (const p of talk.proposed) this.proposedTurn.set(p, turn)
     for (const r of talk.reactions) this.say(r.from, r.to, r.trigger, r.other)
@@ -640,7 +658,7 @@ export class GameHost {
     const req: HelpRequest = { from: me, unit: msg.unit, ...(msg.to ? { to: msg.to } : {}) }
     const plan = { orders: this.sub.orders.get(bot) ?? [], betray: this.sub.betray.get(bot) ?? [] }
     const taken = new Set(this.help.flatMap((h) => (h.bot === bot && h.order ? [h.order.unit] : [])))
-    const input = { map: this.opts.map, power: bot, state: this.stateFor(bot), seed: this.nextSeed() }
+    const input = { map: this.opts.map, power: bot, state: this.stateFor(bot), seed: this.nextSeed(), ...this.memoryOf(bot) }
     const { reply, order } = answerHelp(input, req, plan, taken)
     this.help = [...this.help, { req, bot, reply, order }]
     this.say(bot, me, reply === 'yes' ? 'helpYes' : reply === 'no' ? 'helpNo' : 'helpNotAlly', me, true)
@@ -661,7 +679,7 @@ export class GameHost {
     for (const [power, level] of this.bots) {
       if (done.includes(power) || !need.includes(power)) continue
       const seed = this.nextSeed()
-      const out = createBot(level).decide({ map: this.opts.map, power, state: this.stateFor(power), seed })
+      const out = createBot(level).decide({ map: this.opts.map, power, state: this.stateFor(power), seed, ...this.memoryOf(power) })
       if (out.phase === 'move') {
         const own = new Set(this.state.units.filter((u) => u.owner === power).map((u) => u.id))
         this.sub.orders.set(power, out.orders.filter((o) => own.has(o.unit)))
