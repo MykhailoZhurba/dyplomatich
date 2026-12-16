@@ -548,7 +548,7 @@ export class NetSession {
 
   /** Лише хост: накази всіх, повні союзи й точки відкату */
   adminInfo(): AdminInfo | null {
-    return this.host?.adminOrders() ?? null
+    return this.host?.adminOrders(true) ?? null
   }
 
   /** Лише хост: знімок для звіту про помилку */

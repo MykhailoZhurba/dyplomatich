@@ -7,7 +7,7 @@ import {
 import type { AdminEdit, Build, GameMap, GameSetup, GameState, MapDef, Phase, Order, PowerId, ReplayFrame, RetreatChoice, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit
+  applyAdminEdit, buildSlots, createGame, declineAlliance, fogActive, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { MAPS, type MapView } from '../shared/maps'
@@ -409,13 +409,14 @@ export class GameHost {
   /** Рядки журналу про налаштування, що відрізняються від типових */
   private noteSetup({ victoryMode, options }: GameSetup): void {
     if (victoryMode === 'last') this.note('Режим перемоги: останній живий')
+    if (options?.fog) this.note('Туман війни увімкнено')
     if (options?.turnLimit) this.note(`Ліміт ходів: ${options.turnLimit}`)
     if (options?.removed?.length) this.note(`Прибрано з карти: ${options.removed.join(', ')}`)
     if (options?.startWeek) this.note(`Старт із тижня ${options.startWeek}`)
   }
 
   /** Накази всіх, повні союзи й точки відкату, для адмін-панелі хоста. Гравці цього не бачать. */
-  adminOrders(): AdminInfo {
+  adminOrders(withState = false): AdminInfo {
     const rollback = this.checkpoints
       .filter((c) => c.phase !== 'paint')
       .map((c) => ({ turn: c.turn, phase: c.phase }))
@@ -427,7 +428,9 @@ export class GameHost {
       form: [...this.sub.form],
       alliances: this.state.alliances,
       proposals: this.state.proposals,
-      rollback
+      rollback,
+      // власний вигляд хоста затуманений, а адмін-панель бачить усе
+      ...(withState && fogActive(this.state) ? { state: this.state } : {})
     }
   }
 
@@ -450,7 +453,8 @@ export class GameHost {
     if (!this.started) throw new Error('Гру ще не розпочато')
     if (this.state.winners.length) throw new Error('Гру завершено')
     const next = applyAdminEdit(this.opts.map, this.state, edit)
-    this.note(this.editLine(edit, this.state))
+    // у тумані рядок не розкриває, де стоять юніти
+    this.note(fogActive(this.state) ? 'Адмін змінив стан гри' : this.editLine(edit, this.state))
     this.state = next
     if (this.resetSubmissions()) this.note('Накази цієї фази скинуто, здайте їх знову')
     this.afterChange()
@@ -554,7 +558,7 @@ export class GameHost {
         if (s.alliances.some((x) => x.announced && ((x.a === a && x.b === b) || (x.a === b && x.b === a)))) this.note(`Союз ${a} і ${b} розірвано`)
       }
       const { state, result } = applyMovePhase(map, s, orders, betrayals)
-      this.note(`Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
+      this.note(fogActive(s) ? `Хід ${s.turn}: накази виконано` : `Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
       this.state = state
     } else if (s.phase === 'retreat') {
       this.state = applyRetreatPhase(map, s, [...this.sub.retreats.values()].flat(), rng)
@@ -609,9 +613,9 @@ export class GameHost {
     this.afterChange()
   }
 
-  /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій */
+  /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій, а з туманом війни ще й без чужих юнітів поза зором */
   private stateFor(power: PowerId | null): GameState {
-    return playerState(this.state, power)
+    return playerState(this.state, power, this.opts.map)
   }
 
   private nextSeed(): number {

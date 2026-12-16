@@ -5,7 +5,7 @@ import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import type { GameMap, GameSetup, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import { areFriends, fogActive, fogged, recordFrame, visibleProvinces, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
 import { getLang, powerName, t, tr, useLang } from './i18n'
 import { turnLabel, weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
@@ -64,31 +64,34 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, savedAt: Date.now() })
   }, [game, log, chat, frames, human, botLevel, mapId, customMap])
 
-  const unitMap = new Map(game.units.map((u) => [u.id, u]))
+  const solo = human !== undefined
+  // Одиночна гра з туманом: людина бачить затуманений стан (локальна на одному ПК без туману)
+  const seen = solo ? fogged(map, game, human) : game
+  const visible = solo && fogActive(game) ? visibleProvinces(map, game, human) : undefined
+  const unitMap = new Map(seen.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
   const selectedUnit = selected ? unitMap.get(selected) : undefined
-  const solo = human !== undefined
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
     return u && (!solo || u.owner === human) && !validateOrder(map, u, o, unitMap, (a, b) => areFriends(game, a, b))
   })
   // Куди може піти вибраний юніт: підсвічується на карті, клік ставить Мув
   const showTargets = game.phase === 'move' && !game.winners.length && selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
-  const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, game.units, drafts) : []
+  const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, seen.units, drafts) : []
   const pickTarget = (to: string) => {
     if (selectedUnit) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })
   }
   // Режим вибору підтримуваного: сапмув обрано, але юніта ще не названо
   const draftOfSelected = selectedUnit ? drafts[selectedUnit.id] : undefined
   const pickable = game.phase === 'move' && selectedUnit && draftOfSelected?.type === 'supportMove' && !draftOfSelected.target
-    ? supportableUnits(game.units, selectedUnit, (a, b) => areFriends(game, a, b)).map((u) => u.id)
+    ? supportableUnits(seen.units, selectedUnit, (a, b) => areFriends(game, a, b)).map((u) => u.id)
     : []
   const selectUnit = (id: string) => {
     if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
     else if (!solo || unitMap.get(id)?.owner === human) setSelected(id)
   }
   // Накази Конвой для флотів на шляху армії додаються автоматично
-  const orders = withConvoys(map, game.units, validOrders)
+  const orders = withConvoys(map, seen.units, validOrders)
 
   // Одиночна гра: прохання до ботів про допомогу. Зерно ходу спільне для відповіді й розрахунку, тож план бота той самий
   const moveSeed = useRef<number | null>(null)
@@ -101,7 +104,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     const plan = { orders: d.orders.filter((o) => own.has(o.unit)), betray: d.betrayals.filter(([a]) => a === bot).map(([, b]) => b) }
     const req: HelpRequest = { from: human, unit, ...(to ? { to } : {}) }
     const taken = new Set(help.flatMap((h) => (h.status.bot === bot && h.pledge ? [h.pledge.order.unit] : [])))
-    const { reply, order } = answerHelp({ map, power: bot, state: game, seed: 0 }, req, plan, taken)
+    const { reply, order } = answerHelp({ map, power: bot, state: fogged(map, game, bot), seed: 0 }, req, plan, taken)
     setHelp([...help, { status: { unit, bot, reply, ...(to ? { to } : {}) }, req, pledge: order ? { req, order } : null }])
     say({ from: bot, to: human, trigger: reply === 'yes' ? 'helpYes' : reply === 'no' ? 'helpNo' : 'helpNotAlly', other: human })
   }
@@ -196,7 +199,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={game} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} />
+        <MapView map={map} view={view} state={seen} visible={visible} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable} />
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
           unread={chatUnread} note={t('chat.botsOnly')} />}
       </div>
@@ -206,6 +209,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           <div className="phase">
             <span className="turn">{turnLabel(game)}</span>
             <span className="badge">{t(`phase.${game.phase}`)}</span>
+            {game.options?.fog && <span className="badge fog" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
           </div>
           <p className="week">{weekLabel(game.turn, game.options?.startWeek)}</p>
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
@@ -213,7 +217,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           {over && <div className="winner" role="status">{game.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {game.winners.map(pname).join(', ')}</div>}
           <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
             onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts) }))} />
-          {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
+          {frames.length > 1 && !visible && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
 
         <section className="card">
@@ -239,7 +243,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           <section className="card">
             <h2>{t('game.orders')}</h2>
             {selectedUnit
-              ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={(a, b) => areFriends(game, a, b)}
+              ? <OrderPanel powerName={pname} map={map} units={seen.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={(a, b) => areFriends(game, a, b)}
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintLocal')}</p>}

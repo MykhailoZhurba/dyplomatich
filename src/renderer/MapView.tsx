@@ -29,6 +29,8 @@ interface Props {
   pickableUnits?: string[]
   /** Адмін: будь-яка провінція (і море) клікається, навіть без підсвітки */
   onPickProvince?: (id: string) => void
+  /** Туман війни: провінції, які гравець бачить (`visibleProvinces`). Решта затінюється. Без нього туману немає */
+  visible?: ReadonlySet<string>
   /** Початкова ділянка карти (напр. приклади в інструкції). Типово вся карта */
   initialBox?: Box
 }
@@ -63,7 +65,7 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, initialBox }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, visible, initialBox }: Props) {
   useLang()
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
@@ -188,6 +190,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           <circle cx="1" cy="1" r="0.6" fill="#7a6440" fillOpacity="0.12" />
           <circle cx="4" cy="4" r="0.5" fill="#7a6440" fillOpacity="0.08" />
         </pattern>
+        <pattern id="fogHatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="9" height="9" fill="#1d2433" fillOpacity="0.3" />
+          <line x1="0" y1="0" x2="0" y2="9" stroke="#0f1420" strokeOpacity="0.28" strokeWidth="2.5" />
+        </pattern>
         <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.75">
           <stop offset="0.6" stopColor="#000" stopOpacity="0" />
           <stop offset="1" stopColor="#3a2a10" stopOpacity="0.35" />
@@ -256,6 +262,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
       })}
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
+
+      {/* Туман війни: затінюємо провінції поза зором */}
+      {visible && provinces.filter((p) => !visible.has(p.id)).map((p) => {
+        const g = view.geometry[p.id]
+        return g ? <path key={p.id} className="fog-veil" d={g.path} fill="url(#fogHatch)" /> : null
+      })}
 
       {/* Адмін: клік по будь-якій провінції */}
       {onPickProvince && provinces.map((p) => {
