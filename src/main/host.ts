@@ -11,6 +11,7 @@ import {
   voteDraw, withdrawDraw
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
+import { addBetrayals, buildGameRecord, cleanCounts, type GameRecord, type Holder } from '../shared/stats'
 import { MAPS, type MapView } from '../shared/maps'
 import { DeadlineClock, deadlineLine, type DeadlineSave, type Timers } from './deadline'
 import { MAX_SPECTATORS, spectatorState } from './hostSpectate'
@@ -97,6 +98,8 @@ export interface HostSave {
   bots: [PowerId, BotLevel][]
   /** Точки відкату адміна; у старих збереженнях немає */
   checkpoints?: GameState[]
+  /** Скільки зрад зробила кожна держава (для статистики); у старих збереженнях немає */
+  betrayals?: Record<PowerId, number>
   /** Дедлайн поточної фази; у старих збереженнях немає */
   deadline?: DeadlineSave
 }
@@ -143,6 +146,8 @@ export class GameHost {
   frames: ReplayFrame[] = []
   /** Повні стани на початок кожної фази: звідси адмін відкочує гру */
   private checkpoints: GameState[] = []
+  /** Зради за партію: пара «хто зраджує» рахується під час розрахунку ходу. Відкат адміна їх не повертає */
+  private betrayalCount: Record<PowerId, number> = {}
   /** Дедлайн поточної фази (час, автоматичний розрахунок, повтор щофази) */
   private deadline: DeadlineClock
   /** Останні розрахунки фаз (до трьох за хід) для підсумку ходу: не зберігаються, після відновлення гри підсумку немає */
@@ -171,6 +176,7 @@ export class GameHost {
       players: [...this.players.values()].map(({ id, name, token, power, spectator }) => ({ id, name, token, power, ...(spectator ? { spectator } : {}) })),
       bots: [...this.bots],
       checkpoints: this.checkpoints,
+      betrayals: this.betrayalCount,
       ...(this.deadline.save() ? { deadline: this.deadline.save() as DeadlineSave } : {})
     }
   }
@@ -187,8 +193,26 @@ export class GameHost {
     host.players = new Map(save.players.map((p) => [p.id, { ...p, conn: null }]))
     host.bots = new Map(save.bots)
     host.checkpoints = save.checkpoints ?? []
+    host.betrayalCount = cleanCounts(save.betrayals, opts.map.powers)
     host.deadline.restore(phaseKeyOf(save.state), save.started ? save.deadline : undefined)
     return host
+  }
+
+  /** Запис завершеної партії для статистики: хто тримав яку державу (людина за нікнеймом, бот за рівнем) і що вийшло. null, доки гру не виграно */
+  gameRecord(id: string, endedAt: number): GameRecord | null {
+    const { map, view } = this.opts
+    const people = [...this.players.values()]
+    const holders = Object.fromEntries(
+      map.powers.map((pw): [PowerId, Holder] => {
+        const human = people.find((p) => p.power === pw)
+        const bot = this.bots.get(pw)
+        return [pw, human ? { kind: 'human', name: human.name } : bot ? { kind: 'bot', level: bot } : { kind: 'none' }]
+      })
+    )
+    return buildGameRecord({
+      id, endedAt, mode: 'net', mapId: this.opts.mapId ?? 'demo', mapTitle: this.opts.customMap?.title, map, names: view?.powers,
+      state: this.state, frames: this.frames, holders, betrayals: this.betrayalCount
+    })
   }
 
   // ---------- мережа ----------
@@ -628,6 +652,7 @@ export class GameHost {
       betrayals = [...this.sub.betray].flatMap(([from, others]) =>
         others.filter((to) => areAllied(s, from, to)).map((to): [PowerId, PowerId] => [from, to])
       )
+      this.betrayalCount = addBetrayals(this.betrayalCount, s, betrayals)
       // у журнал потрапляють лише оголошені союзи, таємні зради не викриваються
       for (const [a, b] of betrayals) {
         if (s.alliances.some((x) => x.announced && ((x.a === a && x.b === b) || (x.a === b && x.b === a)))) this.note(`Союз ${a} і ${b} розірвано`)

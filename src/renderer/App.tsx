@@ -9,6 +9,7 @@ import { LangSwitch } from './LangSwitch'
 import { LocalGame } from './LocalGame'
 import { SoloSetup } from './SoloSetup'
 import { NetApp } from './NetApp'
+import { Stats } from './Stats'
 import { getStreamer, setStreamer, t, useLang } from './i18n'
 import { DEFAULT_MAP_ID, MAPS } from './mapData'
 import { MapSelect } from './MapSelect'
@@ -16,7 +17,7 @@ import { customMapOf, makeCustomPack, mapLabel, registerPack, useMapPack } from 
 import { leaveWithConfirm } from './leaveGuard'
 import { loadLocalSave, type LocalSave } from './localSave'
 
-type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide'
+type Mode = 'menu' | 'local' | 'solo' | 'host' | 'join' | 'editor' | 'guide' | 'stats'
 
 /** Пункт головного меню: назва і пояснення одним рядком */
 function MenuItem({ title, note, onClick, disabled, primary }: { title: string; note: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
@@ -64,7 +65,7 @@ export function App() {
   const hasNet = typeof window !== 'undefined' && !!window.net
   return (
     <div className="app">
-      {(mode === 'menu' || mode === 'guide') && <Backdrop />}
+      {(mode === 'menu' || mode === 'guide' || mode === 'stats') && <Backdrop />}
       <header className="topbar">
         <h1 className="brand">DIPLOMATYCH <small>{t(`app.mode.${mode}`)}</small></h1>
         <div className="spacer" />
@@ -72,7 +73,7 @@ export function App() {
           <MapSelect value={mapId} onChange={(id) => { setResumed(null); setMapId(id) }} ariaLabel={t('app.map')} />
         )}
         {matchActive && <button className="ghost danger" onClick={restart}>{t('app.restart')}</button>}
-        {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
+        {(mode === 'local' || mode === 'solo' || mode === 'editor' || mode === 'guide' || mode === 'stats') && <button className="ghost" onClick={leaveGame}>{t('app.menu')}</button>}
         <LangSwitch />
       </header>
       {mode === 'menu' && (
@@ -85,6 +86,7 @@ export function App() {
             <MenuItem disabled={!hasNet} onClick={() => setMode('join')} title={t('menu.join')} note={t('menu.note.join')} />
             <MenuItem onClick={() => setMode('local')} title={t('menu.local')} note={t('menu.note.local')} />
             <MenuItem onClick={() => setMode('editor')} title={t('menu.editor')} note={t('menu.note.editor')} />
+            <MenuItem onClick={() => setMode('stats')} title={t('menu.stats')} note={t('menu.note.stats')} />
             <MenuItem onClick={() => setMode('guide')} title={t('menu.guide')} note={t('menu.note.guide')} />
             <MenuItem onClick={() => setStreamer(!getStreamer())} title={t(getStreamer() ? 'streamer.on' : 'streamer.off')} note={t('streamer.note')} />
             <A11yMenu />
@@ -96,6 +98,7 @@ export function App() {
       {mode === 'local' && ready && <LocalGame key={`${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} onExit={returnToMenu} />}
       {mode === 'solo' && !soloPower && <SoloSetup mapId={mapId} onMap={setMapId} onStart={(power, level, setup) => { setSoloLevel(level); setSoloSetup(setup); setSoloPower(power) }} />}
       {mode === 'solo' && soloPower && ready && <LocalGame key={`solo-${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} human={soloPower} botLevel={soloLevel} setup={soloSetup} onExit={returnToMenu} />}
+      {mode === 'stats' && <Stats />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'editor' && <MapEditor />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}

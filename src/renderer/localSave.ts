@@ -25,6 +25,8 @@ export interface LocalSave {
   log: string[]
   chat: ChatMessage[]
   frames: ReplayFrame[]
+  /** Зради за партію (для статистики); у старих збереженнях немає */
+  betrayals?: Record<PowerId, number>
   /** Приватні мітки гравця на карті; у старих збереженнях немає */
   notes?: Note[]
   savedAt: number

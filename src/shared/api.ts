@@ -4,6 +4,7 @@ import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
 import type { MapIssue } from './mapCheck'
 import type { MapView } from './maps'
+import type { GameRecord } from './stats'
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
 
@@ -170,6 +171,12 @@ export interface ReportFileApi {
   save(o: { text: string; name: string }): Promise<Result<{ saved: boolean }>>
 }
 
+/** Статистика мережевих партій на ПК хоста: файл читає й пише main */
+export interface StatsApi {
+  list(): Promise<GameRecord[]>
+  clear(): Promise<Result>
+}
+
 /** Масштаб інтерфейсу вікна (webFrame.setZoomFactor): лише значення з `UI_SCALES` */
 export interface UiZoomApi {
   set(factor: number): void
@@ -182,6 +189,7 @@ declare global {
     mapFiles?: MapFileApi
     mapLibrary?: MapLibraryApi
     reportFile?: ReportFileApi
+    stats?: StatsApi
     uiZoom?: UiZoomApi
   }
 }

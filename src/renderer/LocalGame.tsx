@@ -27,6 +27,8 @@ import { useHotkeys } from './useHotkeys'
 import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
+import { addBetrayals, buildGameRecord, cleanCounts } from '../shared/stats'
+import { addSoloStats, soloHolders } from './soloStats'
 
 interface Props {
   map: GameMap
@@ -74,6 +76,20 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
   const ns = useNotes(() => initial?.notes ?? [])
+  // Зради за партію й одна запис у статистику на партію (лише одиночна гра)
+  const [betrayalCount, setBetrayalCount] = useState(() => cleanCounts(initial?.betrayals, map.powers))
+  const statsId = useRef(crypto.randomUUID())
+  const statsDone = useRef(false)
+  useEffect(() => {
+    if (!human || !game.winners.length || statsDone.current) return
+    statsDone.current = true
+    const name = (localStorage.getItem('player-name') ?? '').trim().slice(0, 32) || t('stats.anonymous')
+    const rec = buildGameRecord({
+      id: statsId.current, endedAt: Date.now(), mode: 'solo', mapId, mapTitle: customMap?.title, map, names: view.powers,
+      state: game, frames, holders: soloHolders(map, game, human, name, botLevel), betrayals: betrayalCount
+    })
+    if (rec) addSoloStats(localStorage, rec)
+  }, [game.winners.length])
   useEffect(() => setFrames((f) => recordFrame(f, game)), [game])
   // Підсумок ходу: після кожного розрахунку. Одиночна гра показує лише те, що бачила б людина, на одному ПК видно все.
   // Дошка й накази до розрахунку лишаються, щоб показати подію на карті (при продовженні ходу беруться від першої фази)
@@ -91,8 +107,8 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
   useEffect(() => {
     if (!worthSaving(game)) return
-    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, gameId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, ...(ns.notes.length ? { notes: ns.notes } : {}), savedAt: Date.now() })
-  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, gameId, customMap])
+    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, gameId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, ...(ns.notes.length ? { notes: ns.notes } : {}), betrayals: betrayalCount, savedAt: Date.now() })
+  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, gameId, customMap, betrayalCount])
   useDraftSync(worthSaving(game) ? { game: `local:${gameId}`, turn: game.turn, phase: game.phase, power: human ?? '*' } : null, { orders: drafts, betray: betrayals, retreats, builds, disbands })
 
   const solo = human !== undefined
@@ -151,6 +167,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     setHelp([])
     const moved = Object.values(result.report).filter((r) => r.moved).length
     note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
+    setBetrayalCount((c) => addBetrayals(c, game, allPairs))
     showSummary(game, state, result, orders)
     setGame(botTurn(game, state, allPairs))
     setDrafts({})

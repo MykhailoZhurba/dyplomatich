@@ -6,6 +6,7 @@ import type { AdminInfo, HostDebug, HostInfo, NetMap, Result, SavedGameInfo } fr
 import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
 import { findBanword } from '../shared/banwords'
+import type { GameRecord } from '../shared/stats'
 import { DEFAULT_MAP_ID, isMapId, MAPS, type MapView } from '../shared/maps'
 import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
@@ -201,6 +202,8 @@ export class NetSession {
   private savedKey = ''
   private savedAt = 0
   private urgentSave = false
+  /** Партія й результат, що вже пішли в статистику */
+  private endKey = ''
   /** Власна карта гри, яку хостимо (її не треба просити в мережі) */
   private hostCustom: { id: string; title: string; map: MapDef; view: MapView } | null = null
   /** Карта, яку вже віддали renderer, і карта, яку ще збираємо від хоста */
@@ -214,7 +217,9 @@ export class NetSession {
     private open: (port: number) => Promise<PortResult> = openPort,
     private lookupIp: () => Promise<string | undefined> = fetchPublicIp,
     private store: SessionStore = memoryStore(),
-    private maps: SessionMaps = {}
+    private maps: SessionMaps = {},
+    /** Партію завершено: сюди йде запис для статистики (на диск пише main) */
+    private onGameEnd?: (rec: GameRecord) => void
   ) {}
 
   private newClient(): GameClient {
@@ -334,12 +339,23 @@ export class NetSession {
    */
   private persist(h: GameHost): void {
     if (!h.started || !this.saveMeta || h !== this.host) return
+    this.recordEnd(h, this.saveMeta.id)
     const key = `${h.state.turn}:${h.state.phase}`
     const urgent = this.urgentSave || key !== this.savedKey || Date.now() - this.savedAt >= SAVE_INTERVAL_MS
     this.urgentSave = false
     if (urgent) return this.writeSave(h)
     this.pendingSave = h
     this.saveTimer ??= setTimeout(() => this.flushSave(), Math.max(0, SAVE_INTERVAL_MS - (Date.now() - this.savedAt)))
+  }
+
+  /** Кінець партії потрапляє в статистику один раз на результат; повторне відкриття тієї самої завершеної гри запис не міняє (його перевіряє сховище) */
+  private recordEnd(h: GameHost, id: string): void {
+    if (!this.onGameEnd || !h.state.winners.length) return
+    const key = `${id}:${h.state.turn}:${h.state.winners.join()}`
+    if (key === this.endKey) return
+    this.endKey = key
+    const rec = h.gameRecord(id, Date.now())
+    if (rec) this.onGameEnd(rec)
   }
 
   private writeSave(h: GameHost): void {

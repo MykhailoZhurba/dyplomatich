@@ -230,6 +230,53 @@ describe('зрада по мережі', () => {
   })
 })
 
+describe('запис партії для статистики', () => {
+  const play = () => {
+    const host = new GameHost({ map: testMap, mapId: 'demo', password: 'pw', view: undefined })
+    const p = join(host, 'Аліса', 'P')
+    const q = join(host, 'Боб', 'Q')
+    host.setBot('R', 'hard')
+    host.start()
+    host.handle(p, { t: 'ally', action: 'propose', other: 'Q' })
+    host.handle(q, { t: 'ally', action: 'accept', other: 'P' })
+    host.handle(p, { t: 'orders', orders: [], betray: ['Q'] })
+    host.handle(q, { t: 'orders', orders: [] })
+    return host
+  }
+
+  it('до перемоги запису нема', () => {
+    expect(play().gameRecord('slot', 1)).toBeNull()
+  })
+
+  it('після перемоги: хто що тримав, переможці й зрада', () => {
+    const host = play()
+    host.setState({ ...host.state, winners: ['P'], eliminated: ['Q'] })
+    const rec = host.gameRecord('slot', 123)!
+    expect(rec).toMatchObject({ id: 'slot', endedAt: 123, mode: 'net', mapId: 'demo', winners: ['P'], drawn: false })
+    expect(rec.powers.map((x) => [x.power, x.holder])).toEqual([
+      ['P', { kind: 'human', name: 'Аліса' }],
+      ['Q', { kind: 'human', name: 'Боб' }],
+      ['R', { kind: 'bot', level: 'hard' }]
+    ])
+    expect(rec.powers.find((x) => x.power === 'P')!.betrayals).toBe(1)
+    expect(rec.powers.find((x) => x.power === 'Q')!.betrayals).toBe(0)
+  })
+
+  it('лічильник зрад переживає збереження', () => {
+    const host = play()
+    const again = GameHost.restore(JSON.parse(JSON.stringify(host.snapshot())), { map: testMap })
+    again.state = { ...again.state, winners: ['P'] }
+    expect(again.gameRecord('slot', 1)!.powers.find((x) => x.power === 'P')!.betrayals).toBe(1)
+  })
+
+  it('зіпсований лічильник зі збереження відкидається', () => {
+    const save = { ...play().snapshot(), betrayals: { P: -5, Q: 'x', Z: 3 } as unknown as Record<string, number> }
+    const again = GameHost.restore(save, { map: testMap })
+    again.state = { ...again.state, winners: ['P'] }
+    expect(again.gameRecord('slot', 1)!.powers.every((x) => x.betrayals === 0)).toBe(true)
+  })
+})
+
 describe('код запрошення', () => {
   it('кодується й розкодовується', () => {
     const i = { host: '203.0.113.7', port: 7777, password: 'таємниця' }

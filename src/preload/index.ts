@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
-import type { AttentionApi, MapFileApi, MapLibraryApi, NetApi, ReportFileApi, UiZoomApi } from '../shared/api'
+import type { AttentionApi, MapFileApi, MapLibraryApi, NetApi, ReportFileApi, StatsApi, UiZoomApi } from '../shared/api'
 import { parseUiScale } from '../shared/uiScale'
 
 // Єдиний міст між renderer і main: лише перелічені виклики, без прямого доступу до Node
@@ -81,6 +81,8 @@ contextBridge.exposeInMainWorld('mapLibrary', mapLibrary)
 const reportFile: ReportFileApi = { save: (o) => ipcRenderer.invoke('report:save', o) }
 contextBridge.exposeInMainWorld('reportFile', reportFile)
 
+const stats: StatsApi = { list: () => ipcRenderer.invoke('stats:list'), clear: () => ipcRenderer.invoke('stats:clear') }
+contextBridge.exposeInMainWorld('stats', stats)
 const attention: AttentionApi = { flash: (on) => ipcRenderer.send('app:attention', on) }
 contextBridge.exposeInMainWorld('attention', attention)
 // Масштаб інтерфейсу: webFrame діє лише на це вікно; приймаємо тільки значення зі списку
