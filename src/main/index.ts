@@ -12,6 +12,7 @@ import { registerStats } from './statsIpc'
 import { openTextFile, saveTextFile } from './files'
 import { BOT_LEVELS, type BotLevel } from '../bot'
 import { isCustomMapId } from '../shared/customMap'
+import { registerVersions } from './versions/ipc'
 import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
 
@@ -167,6 +168,7 @@ function createWindow(): void {
   registerMapFiles(win)
   registerMapLibrary(win, library)
   registerReportFile(win)
+  registerVersions(win)
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }

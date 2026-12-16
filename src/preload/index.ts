@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type { AttentionApi, MapFileApi, MapLibraryApi, NetApi, ReportFileApi, StatsApi, UiZoomApi } from '../shared/api'
 import { parseUiScale } from '../shared/uiScale'
+import type { VersionsApi } from '../shared/versions'
 
 // Єдиний міст між renderer і main: лише перелічені виклики, без прямого доступу до Node
 const net: NetApi = {
@@ -94,3 +95,18 @@ const uiZoom: UiZoomApi = {
   }
 }
 contextBridge.exposeInMainWorld('uiZoom', uiZoom)
+const versions: VersionsApi = {
+  info: () => ipcRenderer.invoke('versions:info'),
+  list: (force) => ipcRenderer.invoke('versions:list', force),
+  download: (version) => ipcRenderer.invoke('versions:download', version),
+  cancel: (version) => ipcRenderer.send('versions:cancel', version),
+  launch: (version) => ipcRenderer.invoke('versions:launch', version),
+  remove: (version) => ipcRenderer.invoke('versions:remove', version),
+  update: (version) => ipcRenderer.invoke('versions:update', version),
+  onProgress: (cb) => {
+    const h = (_: unknown, p: Parameters<typeof cb>[0]) => cb(p)
+    ipcRenderer.on('versions:progress', h)
+    return () => ipcRenderer.removeListener('versions:progress', h)
+  }
+}
+contextBridge.exposeInMainWorld('versions', versions)
