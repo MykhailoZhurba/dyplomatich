@@ -1,4 +1,4 @@
-import type { AdminEdit, Alliance, AllianceProposal, Build, GameSetup, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
+import type { AdminEdit, Alliance, AllianceProposal, Build, Clause, GameSetup, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice, Treaty } from '../core'
 import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
@@ -54,6 +54,8 @@ export interface AdminInfo {
   /** Повні, нефільтровані союзи й пропозиції (власний вигляд хоста ховає чужі таємні) */
   alliances: Alliance[]
   proposals: AllianceProposal[]
+  /** Усі договори, зокрема таємні (у старих версіях поля немає) */
+  treaties?: Treaty[]
   /** Точки відкату без ПОФАРБУВАННЯ, від новішої: початок кожної фази, зокрема поточної */
   rollback: { turn: number; phase: Phase }[]
   /** Повний стан, лише коли в партії туман війни: власний вигляд хоста затуманений, а адмін-панель бачить усе */
@@ -105,6 +107,8 @@ export interface NetApi {
   setName(name: string): void
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void
   /** Попросити бота підтримати атаку юніта на `to` або (без `to`) його оборону */
+  /** Договір: `propose` з пунктами, решта дій за id договору (`other` це друга сторона) */
+  treaty(action: Extract<ClientMsg, { t: 'treaty' }>['action'], other: PowerId, o?: { clauses?: Clause[]; id?: number }): void
   help(bot: PowerId, unit: string, to?: string): void
   chat(to: string, text: string): void
   /** Лише хост: усі приватні розмови (адмін-панель) */

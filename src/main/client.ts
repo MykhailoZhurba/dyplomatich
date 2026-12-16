@@ -1,5 +1,5 @@
 import WebSocket from 'ws'
-import type { Build, Order, PowerId, RetreatChoice } from '../core'
+import type { Build, Clause, Order, PowerId, RetreatChoice } from '../core'
 import { PROTOCOL_VERSION, parseMapPart, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
 
 export interface ClientEvents {
@@ -131,6 +131,10 @@ export class GameClient {
   }
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.send({ t: 'ally', action, other })
+  }
+
+  treaty(action: Extract<ClientMsg, { t: 'treaty' }>['action'], other: PowerId, o: { clauses?: Clause[]; id?: number } = {}): void {
+    this.send({ t: 'treaty', action, other, ...(o.clauses ? { clauses: o.clauses } : {}), ...(o.id !== undefined ? { id: o.id } : {}) })
   }
 
   help(bot: PowerId, unit: string, to?: string): void {

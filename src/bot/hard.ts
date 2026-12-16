@@ -96,6 +96,7 @@ function chooseOrders(input: BotInput): Order[] {
  */
 export const hardBot: Bot = {
   diplomacy: mediumBot.diplomacy,
+  treaties: mediumBot.treaties,
   decide(input: BotInput): BotOutput {
     if (input.state.phase !== 'move') return mediumBot.decide(input)
     const medium = mediumBot.decide(input)

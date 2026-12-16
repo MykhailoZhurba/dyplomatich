@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { BotLevel } from '../bot'
-import { buildMap, type ReplayFrame, type AdminEdit, type Build, type GameMap, type MapDef, type Order, Phase, PowerId, RetreatChoice } from '../core'
+import { buildMap, type ReplayFrame, type AdminEdit, type Build, type Clause, type GameMap, type MapDef, type Order, Phase, PowerId, RetreatChoice } from '../core'
 import type { AdminInfo, HostDebug, HostInfo, NetMap, Result, SavedGameInfo } from '../shared/api'
 import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
@@ -568,6 +568,10 @@ export class NetSession {
   }
   ally(action: Extract<ClientMsg, { t: 'ally' }>['action'], other: PowerId): void {
     this.client?.ally(action, other)
+  }
+
+  treaty(action: Extract<ClientMsg, { t: 'treaty' }>['action'], other: PowerId, o?: { clauses?: Clause[]; id?: number }): void {
+    this.client?.treaty(action, other, o)
   }
 
   help(bot: PowerId, unit: string, to?: string): void {

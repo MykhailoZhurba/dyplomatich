@@ -1,3 +1,5 @@
+import type { Treaty } from './treaty'
+
 export type ProvinceType = 'land' | 'coast' | 'water'
 export type UnitType = 'army' | 'fleet'
 export type Phase = 'move' | 'retreat' | 'paint' | 'form'
@@ -110,6 +112,9 @@ export interface GameState {
   retreats: PendingRetreat[]
   alliances: Alliance[]
   proposals: AllianceProposal[]
+  /** Договори з пунктами (CLAUDE.md, 2.8). У старих збереженнях і в новій грі поля немає */
+  treaties?: Treaty[]
+  nextTreatyId?: number
   nextUnitId: number
   victoryMode: VictoryMode
   /** Переможці: одна держава або група союзників. Порожньо, доки гру не виграно */

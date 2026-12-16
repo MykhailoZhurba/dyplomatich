@@ -1,7 +1,7 @@
 import type { Build, Order, ProvinceId, RetreatChoice } from '../core'
 import { areFriends, buildSlots, formStatus, neighborNodes, provOf, retreatOptions, validateOrder } from '../core'
-import { fleetNode, targetScs } from './common'
-import { decideAllyActions, EASY_STYLE } from './diplomacy'
+import { fleetNode, targetScs, treatyBlock } from './common'
+import { decideAllyActions, decideTreatyActions, EASY_STYLE } from './diplomacy'
 import { distanceToProvinces } from './graph'
 import { createRng, pick, shuffle, type Rng } from './rng'
 import type { Bot, BotInput, BotOutput } from './types'
@@ -21,11 +21,13 @@ function moveOrders({ map, power, state }: BotInput, rng: Rng): Order[] {
   const friends = (a: string, b: string) => areFriends(state, a, b)
   // Свої юніти не атакуємо й не ставимо двох в одну провінцію
   const taken = new Set(mine.map((u) => provOf(u.at)))
+  // Договір про ненапад: у партнера не заходимо й не атакуємо його
+  const blocked = treatyBlock(state, power)
   return mine.map((u): Order => {
     const hold: Order = { type: 'hold', unit: u.id }
     const here = dist[u.type].get(u.at) ?? Infinity
     const moves = neighborNodes(map, u)
-      .filter((to) => !taken.has(provOf(to)))
+      .filter((to) => !taken.has(provOf(to)) && !blocked(to))
       .map((to): Order => ({ type: 'move', unit: u.id, to }))
       .filter((o) => validateOrder(map, u, o, byId, friends) === null)
     const closer = moves.filter((o) => o.type === 'move' && (dist[u.type].get(o.to) ?? Infinity) < here)
@@ -66,6 +68,7 @@ function formChoices({ map, power, state }: BotInput, rng: Rng): { builds: Build
 /** Рівень «Новачок»: іде до найближчих чужих ЦС, інакше стоїть чи блукає. Сапортів і конвоїв немає */
 export const easyBot: Bot = {
   diplomacy: (input) => decideAllyActions(input, EASY_STYLE, createRng(input.seed)),
+  treaties: (input) => decideTreatyActions(input, EASY_STYLE, createRng(input.seed)),
   decide(input: BotInput): BotOutput {
     const rng = createRng(input.seed)
     switch (input.state.phase) {

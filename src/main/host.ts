@@ -7,7 +7,7 @@ import {
 import type { AdminEdit, Build, GameMap, GameSetup, GameState, MapDef, MoveResult, Phase, Order, PowerId, ReplayFrame, RetreatChoice, TurnSummary, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  appendSummary, applyAdminEdit, buildSlots, createGame, declineAlliance, fogActive, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit, summarizePhase, summaryVisibility,
+  appendSummary, applyAdminEdit, buildSlots, checkTreaties, createGame, declineAlliance, fogActive, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, recordViolations, renameUnit, summarizePhase, summaryVisibility,
   voteDraw, withdrawDraw
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
@@ -15,7 +15,8 @@ import { addBetrayals, buildGameRecord, cleanCounts, type GameRecord, type Holde
 import { MAPS, type MapView } from '../shared/maps'
 import { DeadlineClock, deadlineLine, type DeadlineSave, type Timers } from './deadline'
 import { MAX_SPECTATORS, spectatorState } from './hostSpectate'
-import { CHAT_ALL, MAP_PART_BYTES, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
+import { applyTreatyMsg, violationReports } from './treatyHost'
+import { CHAT_ALL, CHAT_SYSTEM, MAP_PART_BYTES, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
 export interface Conn {
@@ -358,7 +359,7 @@ export class GameHost {
 
   /** Усі приватні розмови, для адмін-панелі хоста. Гравці цього не бачать. */
   adminChats(): ChatMessage[] {
-    return this.chatLog.filter((m) => m.to !== CHAT_ALL)
+    return this.chatLog.filter((m) => m.to !== CHAT_ALL && m.from !== CHAT_SYSTEM)
   }
 
   private throttled(conn: Conn): boolean {
@@ -439,6 +440,12 @@ export class GameHost {
         this.botReactsToAlly(me, other, msg.action)
         return
       }
+      case 'treaty': {
+        if (!this.started) throw new Error('Гру ще не розпочато')
+        if (!p.power) throw new Error('У вас немає держави')
+        this.state = applyTreatyMsg(this.opts.map, s, p.power, msg)
+        return
+      }
       case 'help':
         return this.askBot(this.needPower(p, 'move'), msg)
     }
@@ -495,6 +502,7 @@ export class GameHost {
       form: [...this.sub.form],
       alliances: this.state.alliances,
       proposals: this.state.proposals,
+      treaties: this.state.treaties ?? [],
       rollback,
       // власний вигляд хоста затуманений, а адмін-панель бачить усе
       ...(withState && fogActive(this.state) ? { state: this.state } : {})
@@ -645,7 +653,7 @@ export class GameHost {
     this.checkpoints = recordCheckpoint(this.checkpoints, s)
     this.botTalk.clear()
     let betrayals: [PowerId, PowerId][] = []
-    let moveResult: MoveResult | undefined
+    let moved: { orders: Order[]; result: MoveResult } | undefined
     if (s.phase === 'move') {
       const pledges = this.help.flatMap(({ req, order }): Pledge[] => (order ? [{ req, order }] : []))
       const orders = applyPledges([...this.sub.orders.values()].flat(), pledges)
@@ -660,7 +668,7 @@ export class GameHost {
       const { state, result } = applyMovePhase(map, s, orders, betrayals)
       this.note(fogActive(s) ? `Хід ${s.turn}: накази виконано` : `Хід ${s.turn}: рухнулось ${Object.values(result.report).filter((r) => r.moved).length}, вибито ${result.dislodged.length}`)
       this.state = state
-      moveResult = result
+      moved = { orders, result }
     } else if (s.phase === 'retreat') {
       this.state = applyRetreatPhase(map, s, [...this.sub.retreats.values()].flat(), rng)
       this.note('Відступ виконано')
@@ -672,7 +680,8 @@ export class GameHost {
       this.state = applyFormPhase(map, s, { builds: forms.flatMap((f) => f.builds), disbands: forms.flatMap((f) => f.disbands) }, rng)
       this.note(this.state.winners.length ? `${this.state.drawn ? 'Нічия' : 'Перемога'}: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
     }
-    this.recordResolution(s, this.state, moveResult)
+    this.reportTreaties(s, moved)
+    this.recordResolution(s, this.state, moved?.result)
     this.botsReactToResult(s, betrayals)
     this.resetSubmissions()
     this.syncDraw()
@@ -720,6 +729,22 @@ export class GameHost {
     }
     const summary = this.summaryCache.get(power)
     return summary ? { id: this.resolvedSeq, ...summary } : undefined
+  }
+
+  /** Порушення договорів за щойно пораховану фазу: в історію договору й у журнал (оголошений) чи лише сторонам (таємний) */
+  private reportTreaties(before: GameState, moved?: { orders: Order[]; result: MoveResult }): void {
+    if (!before.treaties?.length) return
+    const found = checkTreaties(this.opts.map, before, this.state, moved?.orders, moved?.result)
+    const { state, fresh } = recordViolations(this.state, found, before.turn)
+    this.state = state
+    const name = (id: string): string => {
+      const pr = this.opts.map.provinces[id]
+      return (this.opts.lang === 'en' ? pr?.nameEn : undefined) ?? pr?.name ?? id
+    }
+    for (const r of violationReports(state, fresh, (p) => this.powerLabel(p), name)) {
+      if (r.public) this.note(r.text)
+      else for (const to of r.parties) if ([...this.players.values()].some((x) => x.power === to)) this.deliver({ id: ++this.chatSeq, from: CHAT_SYSTEM, to, at: this.now(), text: r.text })
+    }
   }
 
   /** Після будь-якої зміни: якщо всі здали, рахуємо; фази без вводу (ПОФАРБУВАННЯ) проходимо самі */

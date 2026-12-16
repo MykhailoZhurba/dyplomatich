@@ -7,6 +7,7 @@ import { resolveRetreats, type RetreatChoice, type Rng } from './resolve/retreat
 import { paint } from './resolve/paint'
 import { nextDefaultName } from './unitNames'
 import { form, type FormInput } from './resolve/form'
+import { dropEliminatedTreaties, expireTreaties } from './treaty'
 
 /**
  * Нова гра. `options.removed`: ці держави вибувають на старті (без юнітів, їхні провінції нейтральні),
@@ -47,12 +48,13 @@ function assertPhase(state: GameState, phase: GameState['phase']): void {
 }
 
 /** Після ПОФАРБУВАННЯ або ФОРМУ: новий хід, і наступною буде інша з двох фаз */
-const nextTurn = (s: GameState): GameState => ({
-  ...s,
-  turn: s.turn + 1,
-  phase: 'move',
-  afterMove: s.afterMove === 'paint' ? 'form' : 'paint'
-})
+const nextTurn = (s: GameState): GameState =>
+  expireTreaties({
+    ...s,
+    turn: s.turn + 1,
+    phase: 'move',
+    afterMove: s.afterMove === 'paint' ? 'form' : 'paint'
+  })
 
 /**
  * `betrayals`: пари держав, що розривають союз саме в цей хід. Усі зради діють одночасно з наказами,
@@ -87,5 +89,5 @@ export function applyPaintPhase(map: GameMap, state: GameState): GameState {
 
 export function applyFormPhase(map: GameMap, state: GameState, input: FormInput, rng?: Rng): GameState {
   assertPhase(state, 'form')
-  return nextTurn(form(map, state, input, rng))
+  return nextTurn(dropEliminatedTreaties(form(map, state, input, rng)))
 }

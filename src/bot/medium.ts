@@ -1,7 +1,7 @@
 import type { Build, Order, ProvinceId, RetreatChoice, Unit } from '../core'
 import { areFriends, buildSlots, formStatus, neighborNodes, neighborProvinces, provOf, retreatOptions, validateOrder } from '../core'
-import { fleetNode, targetScs } from './common'
-import { decideAllyActions, decideBetrayals, MEDIUM_STYLE } from './diplomacy'
+import { fleetNode, targetScs, treatyBlock } from './common'
+import { decideAllyActions, decideBetrayals, decideTreatyActions, MEDIUM_STYLE } from './diplomacy'
 import { distanceToProvinces } from './graph'
 import { createRng, shuffle, type Rng } from './rng'
 import type { Bot, BotInput, BotOutput } from './types'
@@ -36,6 +36,8 @@ interface Ctx {
   /** Випадкова добавка до оцінки ходу: більша дає різноманітніші набори наказів */
   noise: number
   threat: Map<ProvinceId, number>
+  /** Вхід заборонено договором про ненапад (крім партнерів, яких зраджуємо цього ходу) */
+  blocked(to: string): boolean
   /** Цінність провінції для держави: чужий чи нейтральний ЦС */
   scValue(p: ProvinceId): number
 }
@@ -48,7 +50,7 @@ function context(input: BotInput, noise = W.noise): Ctx {
     if (owner === power || (owner && areFriends(state, power, owner))) return 0
     return owner ? W.enemySc : W.neutralSc
   }
-  return { input, noise, threat: threatMap(input), scValue }
+  return { input, noise, threat: threatMap(input), blocked: treatyBlock(state, power, state.treaties?.length ? decideBetrayals(input, MEDIUM_STYLE) : []), scValue }
 }
 
 interface Candidate {
@@ -76,7 +78,7 @@ function moveOrders(ctx: Ctx, rng: Rng): Order[] {
     const stayCost = ctx.scValue(atP) + (holdsOwnThreatened ? W.stayOnOwnThreatened : 0) + W.stayNoise
     return neighborNodes(map, u).flatMap((to): Candidate[] => {
       const toP = provOf(to)
-      if (mine.some((o) => o !== u && provOf(o.at) === toP)) return []
+      if (mine.some((o) => o !== u && provOf(o.at) === toP) || ctx.blocked(to)) return []
       const order: Order = { type: 'move', unit: u.id, to }
       if (validateOrder(map, u, order, byId, friends) !== null) return []
       const d = dist[u.type].get(to) ?? Infinity
@@ -170,6 +172,7 @@ export function mediumMoveOrders(input: BotInput, seed: number, noise: number): 
 /** Рівень «Середній»: цінує ЦС, обходить загрози, підтримує атаки на зайняті провінції й прикриває свої ЦС */
 export const mediumBot: Bot = {
   diplomacy: (input) => decideAllyActions(input, MEDIUM_STYLE, createRng(input.seed)),
+  treaties: (input) => decideTreatyActions(input, MEDIUM_STYLE, createRng(input.seed)),
   decide(input: BotInput): BotOutput {
     const rng = createRng(input.seed)
     const ctx = context(input)
