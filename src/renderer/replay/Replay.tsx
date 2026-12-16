@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { stateAt, type GameMap, type GameState, type ReplayFrame } from '../../core'
+import { startWeekOf, stateAt, type GameMap, type GameState, type ReplayFrame } from '../../core'
 import { t, useLang } from '../i18n'
 import { MapView } from '../MapView'
 import type { MapView as View } from '../mapData'
@@ -87,7 +87,7 @@ export function Replay({ map, view, base, frames, onClose }: Props) {
               {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
             </select>
           </label>
-          <span className="replay-label">{frameLabel(frame)} <small>({i + 1} / {frames.length})</small></span>
+          <span className="replay-label">{frameLabel(frame, startWeekOf(base))} <small>({i + 1} / {frames.length})</small></span>
           <span className="spacer" />
           <button className="small" onClick={saveGif} disabled={!!gif}>
             {gif ? t('replay.gifProgress', { done: gif.done, total: gif.total }) : t('replay.saveGif')}

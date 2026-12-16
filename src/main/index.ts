@@ -60,7 +60,7 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
     const m = parseClientMsg({ t: 'claim', power })
     if (m?.t === 'claim') s.claim(m.power)
   })
-  ipcMain.on('net:start', () => s.start())
+  ipcMain.on('net:start', (_e, setup: unknown) => s.start(setup))
   ipcMain.on('net:force', () => s.force())
   ipcMain.on('net:addBot', (_e, power: unknown, level: unknown) => {
     if (typeof power === 'string' && power.length <= 64 && (level === 'easy' || level === 'medium' || level === 'hard')) s.addBot(power, level)

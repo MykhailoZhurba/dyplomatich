@@ -4,10 +4,10 @@ import type { HelpStatus } from '../shared/protocol'
 import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
-import type { GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
+import type { GameMap, GameSetup, GameState, Order, PowerId, RetreatChoice } from '../core'
 import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
 import { getLang, powerName, t, tr, useLang } from './i18n'
-import { weekLabel } from './i18n/calendar'
+import { turnLabel, weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
 import { MapView } from './MapView'
@@ -32,6 +32,8 @@ interface Props {
   /** Одиночна гра: людина грає лише за цю державу, решту ведуть боти */
   human?: PowerId
   botLevel?: BotLevel
+  /** Режим перемоги й налаштування нової партії (для продовженої не потрібні: вони вже в стані) */
+  setup?: GameSetup
   /** Вихід з партії в головне меню */
   onExit: () => void
 }
@@ -39,9 +41,9 @@ interface Props {
 const newSeed = (): number => Math.floor(Math.random() * 4294967296)
 
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
-export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', initial, onExit }: Props) {
+export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', initial, setup, onExit }: Props) {
   useLang()
-  const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map))
+  const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map, setup?.victoryMode, setup?.options))
   const [drafts, setDrafts] = useState<Record<string, Order>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [retreats, setRetreats] = useState<Record<string, string>>({})
@@ -135,7 +137,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     const list = buildsFromDraft(map, builds)
     const bots = solo ? botDecisions(map, game, [human], botLevel, newSeed()) : null
     const next = applyFormPhase(map, game, { builds: [...list, ...(bots?.builds ?? [])], disbands: [...disbands, ...(bots?.disbands ?? [])] })
-    note(next.winners.length ? t('log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
+    note(next.winners.length ? t(next.drawn ? 'log.draw' : 'log.victory', { winners: next.winners.map(pname).join(', ') }) : t('log.formDone'))
     setGame(botTurn(game, next, []))
     setBuilds({})
     setDisbands([])
@@ -202,13 +204,13 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         <div className="sidebar-scroll">
         <section className="card">
           <div className="phase">
-            <span className="turn">{t('phase.turn', { turn: game.turn })}</span>
+            <span className="turn">{turnLabel(game)}</span>
             <span className="badge">{t(`phase.${game.phase}`)}</span>
           </div>
-          <p className="week">{weekLabel(game.turn)}</p>
+          <p className="week">{weekLabel(game.turn, game.options?.startWeek)}</p>
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
-          {over && <div className="winner" role="status">🏆 {t('game.winners')} {game.winners.map(pname).join(', ')}</div>}
+          {over && <div className="winner" role="status">{game.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {game.winners.map(pname).join(', ')}</div>}
           <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
             onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts) }))} />
           {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}

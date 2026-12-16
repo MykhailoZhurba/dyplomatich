@@ -1,4 +1,4 @@
-import type { AdminEdit, Alliance, AllianceProposal, Build, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
+import type { AdminEdit, Alliance, AllianceProposal, Build, GameSetup, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice } from '../core'
 import type { BotLevel } from '../bot'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
@@ -82,7 +82,8 @@ export interface NetApi {
   /** Додати партію з файлу (діалог у main). id відсутній, якщо діалог закрито */
   importSave(): Promise<Result<{ id?: string }>>
   claim(power: PowerId): void
-  start(): void
+  /** Лише хост: розпочати гру з режимом перемоги й налаштуваннями партії (їх перевіряє хост) */
+  start(setup?: GameSetup): void
   force(): void
   /** Лише хост: віддати державу боту, або забрати в нього (`removeBot`) */
   addBot(power: PowerId, level: BotLevel): void
