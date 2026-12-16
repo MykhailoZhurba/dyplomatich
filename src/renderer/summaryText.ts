@@ -14,7 +14,7 @@ export function describeEvent(map: GameMap, view: MapView, e: SummaryEvent): str
   const common = { unit: unit(e.unit), power: power(e.power), from: node(e.from), to: node(e.to) }
   switch (e.kind) {
     case 'victory':
-      return t('summary.row.victory', { winners: (e.winners ?? []).map((p) => power(p)).join(', ') })
+      return t(e.drawn ? 'summary.row.draw' : 'summary.row.victory', { winners: (e.winners ?? []).map((p) => power(p)).join(', ') })
     case 'eliminated':
       return t('summary.row.eliminated', { power: power(e.power) })
     case 'allianceBroken':

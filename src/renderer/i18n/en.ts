@@ -617,6 +617,7 @@ export const en: Record<Key, string> = {
   'summary.group.disbanded': 'Disbanded',
   'summary.group.retreat': 'Retreats',
   'summary.group.move': 'Movement',
+  'summary.row.draw': 'Draw: {winners}',
   'summary.row.victory': 'Victory: {winners}',
   'summary.row.eliminated': '{power} is eliminated',
   'summary.row.allianceBroken': 'Alliance of {a} and {b} broken',

@@ -59,6 +59,8 @@ export interface SummaryEvent {
   /** Тип наказу, який не вдався */
   order?: Order['type']
   winners?: PowerId[]
+  /** Перемога завершилась нічиєю (ліміт ходів чи згода) */
+  drawn?: true
 }
 
 /**
@@ -212,7 +214,7 @@ export function summarizePhase(
     ...ownerEvents(map, before, after, gone),
     ...allianceEvents(before, after, gone, viewer),
     ...[...gone].map((p): SummaryEvent => ({ kind: 'eliminated', power: p })),
-    ...(after.winners.length && !before.winners.length ? [{ kind: 'victory', winners: after.winners } satisfies SummaryEvent] : [])
+    ...(after.winners.length && !before.winners.length ? [{ kind: 'victory', winners: after.winners, ...(after.drawn ? { drawn: true as const } : {}) } satisfies SummaryEvent] : [])
   ]
   const rank = (e: SummaryEvent): number => SUMMARY_KIND_ORDER.indexOf(e.kind)
   return events

@@ -615,6 +615,7 @@ export const uk = {
   'summary.group.disbanded': 'Розформовано',
   'summary.group.retreat': 'Відступи',
   'summary.group.move': 'Рух',
+  'summary.row.draw': 'Нічия: {winners}',
   'summary.row.victory': 'Перемога: {winners}',
   'summary.row.eliminated': '{power} вибуває з гри',
   'summary.row.allianceBroken': 'Союз {a} і {b} розірвано',

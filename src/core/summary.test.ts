@@ -175,6 +175,12 @@ describe('підсумок: ВІДСТУП, ПОФАРБУВАННЯ, ФОРМ',
     expect(kinds(e)).not.toContain('disbanded')
   })
 
+  it('нічия позначається в події перемоги', () => {
+    const before = stateWith([], { phase: 'form' })
+    const e = summarizePhase(testMap, before, { ...before, winners: ['P', 'Q'], drawn: true }, undefined, null)
+    expect(e).toEqual([{ kind: 'victory', winners: ['P', 'Q'], drawn: true }])
+  })
+
   it('перемога потрапляє в підсумок один раз', () => {
     const before = stateWith([], { phase: 'form' })
     const e = summarizePhase(testMap, before, { ...before, winners: ['P'] }, undefined, null)
