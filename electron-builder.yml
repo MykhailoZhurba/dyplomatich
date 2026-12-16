@@ -1,4 +1,4 @@
-# Збірка для Windows (інсталятор NSIS і portable .exe) та macOS (.dmg, universal: Intel і Apple Silicon).
+# Збірка для Windows (інсталятор NSIS, portable .exe і zip) та macOS (.dmg, universal: Intel і Apple Silicon).
 # Локально: npm run dist (на Windows) або npm run dist:mac (на маку). У CI: .github/workflows/release.yml
 appId: ua.diplomatych.app
 productName: Diplomatych
@@ -14,6 +14,10 @@ win:
     - target: nsis
       arch: [x64]
     - target: portable
+      arch: [x64]
+    # Розпакована версія для вибору версій у грі: Diplomatych-<версія>-win.zip (назва за замовчуванням, окремого artifactName не потрібно,
+    # він змінив би й назви Setup та Portable)
+    - target: zip
       arch: [x64]
 mac:
   target:

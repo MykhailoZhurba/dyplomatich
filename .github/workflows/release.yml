@@ -1,7 +1,7 @@
 name: Build (Windows, macOS)
-# Тег v* (напр. v0.2.0): збирає інсталятор і portable .exe для Windows, .dmg для macOS та публікує GitHub Release.
+# Тег v* (напр. v0.2.0): збирає інсталятор, portable .exe і zip для Windows, .dmg для macOS та публікує GitHub Release.
 # Ручний запуск (Actions → Build (Windows, macOS) → Run workflow) з полем «version», напр. 0.2.0:
-# те саме, тег v0.2.0 створюється сам. Без версії, як і на PR, лише збирає (файли в Artifacts).
+# те саме, тег v0.2.0 створюється сам; прапорець «prerelease» позначає реліз тестовим. Без версії, як і на PR, лише збирає (файли в Artifacts).
 on:
   push:
     tags: ['v*']
@@ -11,6 +11,11 @@ on:
         description: 'Версія для релізу, напр. 0.2.0 (порожньо = лише зібрати)'
         required: false
         default: ''
+      prerelease:
+        description: 'Тестова версія (pre-release): у грі її видно лише з прапорцем «Показувати тестові версії», кнопка «Оновити» її не пропонує'
+        type: boolean
+        required: false
+        default: false
   pull_request:
     paths:
       - package.json
@@ -28,7 +33,9 @@ jobs:
           - os: windows-latest
             name: windows
             dist: dist
-            files: dist/*.exe
+            files: |
+              dist/*.exe
+              dist/*.zip
           - os: macos-latest
             name: macos
             dist: dist:mac
@@ -72,4 +79,5 @@ jobs:
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Diplomatych $TAG" --generate-notes
+          PRERELEASE: ${{ inputs.prerelease && '--prerelease' || '' }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Diplomatych $TAG" --generate-notes $PRERELEASE
