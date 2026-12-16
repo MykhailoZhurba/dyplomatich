@@ -49,6 +49,7 @@ export function SoloSetup({ mapId, onMap, onStart }: Props) {
           <option value="easy">{t('solo.level.easy')}</option>
           <option value="medium">{t('solo.level.medium')}</option>
           <option value="hard">{t('solo.level.hard')}</option>
+          <option value="veteran">{t('solo.level.veteran')}</option>
         </select></label>
         <div className="row">
           <button className="primary" disabled={!power || !checked?.ok || conflict} onClick={() => checked?.ok && onStart(power, level, checked.setup)}>{t('solo.start')}</button>

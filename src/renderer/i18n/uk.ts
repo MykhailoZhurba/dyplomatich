@@ -617,6 +617,7 @@ export const uk = {
   'solo.level.easy': 'Новачок',
   'solo.level.medium': 'Середній',
   'solo.level.hard': 'Складний',
+  'solo.level.veteran': 'Ветеран',
   'solo.start': 'Почати гру',
   'menu.note.local': 'Усі держави на одному ПК: спробувати правила.',
   'menu.note.editor': 'Межі, сусіди, підписи провінцій.',

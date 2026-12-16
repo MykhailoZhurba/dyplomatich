@@ -10,6 +10,7 @@ import { registerReportFile } from './reportFile'
 import { fileStatsStore, type StatsStore } from './statsStore'
 import { registerStats } from './statsIpc'
 import { openTextFile, saveTextFile } from './files'
+import { BOT_LEVELS, type BotLevel } from '../bot'
 import { isCustomMapId } from '../shared/customMap'
 import { isMapId } from '../shared/maps'
 import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
@@ -80,7 +81,7 @@ function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore)
   })
   win.on('focus', () => win.flashFrame(false))
   ipcMain.on('net:addBot', (_e, power: unknown, level: unknown) => {
-    if (typeof power === 'string' && power.length <= 64 && (level === 'easy' || level === 'medium' || level === 'hard')) s.addBot(power, level)
+    if (typeof power === 'string' && power.length <= 64 && BOT_LEVELS.includes(level as BotLevel)) s.addBot(power, level as BotLevel)
   })
   ipcMain.on('net:removeBot', (_e, power: unknown) => {
     if (typeof power === 'string' && power.length <= 64) s.removeBot(power)

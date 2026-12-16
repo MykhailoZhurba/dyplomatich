@@ -1,4 +1,4 @@
-import type { BotLevel } from '../bot'
+import { BOT_LEVELS, type BotLevel } from '../bot/types'
 import { areAllied, homeScs, recordFrame, scCount, type GameMap, type GameState, type PowerId, type ReplayFrame } from '../core'
 
 /** Статистика партій (CLAUDE.md, 3): запис кінця партії й рейтинг за нікнеймами. Чистий код, без Electron і DOM */
@@ -146,7 +146,7 @@ const NAME_MAX = 64
 function parseHolder(x: unknown): Holder | null {
   if (!isRec(x)) return null
   if (x['kind'] === 'none') return { kind: 'none' }
-  if (x['kind'] === 'bot') return x['level'] === 'easy' || x['level'] === 'medium' || x['level'] === 'hard' ? { kind: 'bot', level: x['level'] } : null
+  if (x['kind'] === 'bot') return (BOT_LEVELS as readonly unknown[]).includes(x['level']) ? { kind: 'bot', level: x['level'] as BotLevel } : null
   return x['kind'] === 'human' && isStr(x['name'], NAME_MAX) ? { kind: 'human', name: x['name'] } : null
 }
 

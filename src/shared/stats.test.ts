@@ -135,6 +135,10 @@ describe('перевірка з диска', () => {
   it('справжній запис проходить круг JSON', () => {
     expect(parseRecord(JSON.parse(JSON.stringify(good)))).toEqual(good)
   })
+  it('бот «Ветеран» теж проходить перевірку', () => {
+    const vet = { ...good, powers: good.powers.map((p) => (p.holder.kind === 'bot' ? { ...p, holder: { kind: 'bot' as const, level: 'veteran' as const } } : p)) }
+    expect(parseRecord(JSON.parse(JSON.stringify(vet)))).toEqual(vet)
+  })
   it.each([
     ['не об’єкт', 5],
     ['без id', { ...good, id: undefined }],

@@ -619,6 +619,7 @@ export const en: Record<Key, string> = {
   'solo.level.easy': 'Beginner',
   'solo.level.medium': 'Intermediate',
   'solo.level.hard': 'Hard',
+  'solo.level.veteran': 'Veteran',
   'solo.start': 'Start the game',
   'menu.note.local': 'All powers on one PC: try out the rules.',
   'menu.note.editor': 'Borders, neighbours, province labels.',

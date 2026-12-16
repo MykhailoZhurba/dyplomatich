@@ -1,6 +1,7 @@
 import type { Build, Order, ProvinceId, RetreatChoice, Unit } from '../core'
 import { areFriends, buildSlots, formStatus, neighborNodes, neighborProvinces, provOf, retreatOptions, validateOrder } from '../core'
 import { fleetNode, targetScs, treatyBlock } from './common'
+import { grudgeOf } from './memory'
 import { decideAllyActions, decideBetrayals, decideTreatyActions, MEDIUM_STYLE } from './diplomacy'
 import { distanceToProvinces } from './graph'
 import { createRng, shuffle, type Rng } from './rng'
@@ -18,7 +19,10 @@ const W = {
   stayOnOwnThreatened: 5,
   stayNoise: 0.5,
   noise: 0.5,
-  retreatOwnSc: 3
+  retreatOwnSc: 3,
+  /** Помста: надбавка за кожну одиницю образи на державу, що володіє ЦС чи стоїть у провінції */
+  revengeSc: 1.2,
+  revengeUnit: 0.6
 }
 
 /** Скільки чужих (не союзних) юнітів можуть зайти в кожну провінцію наступного ходу */
@@ -48,7 +52,7 @@ function context(input: BotInput, noise = W.noise): Ctx {
     if (!map.provinces[p]?.supplyCenter) return 0
     const owner = state.owners[p]
     if (owner === power || (owner && areFriends(state, power, owner))) return 0
-    return owner ? W.enemySc : W.neutralSc
+    return owner ? W.enemySc + grudgeOf(input.memory, owner) * W.revengeSc : W.neutralSc
   }
   return { input, noise, threat: threatMap(input), blocked: treatyBlock(state, power, state.treaties?.length ? decideBetrayals(input, MEDIUM_STYLE) : []), scValue }
 }
@@ -85,7 +89,8 @@ function moveOrders(ctx: Ctx, rng: Rng): Order[] {
       const closer = Number.isFinite(d) && Number.isFinite(here) ? (here - d) * W.closer : 0
       const supporters = mine.filter((o) => o !== u && borders(o, toP)).length
       const attackPenalty = defenderAt(toP) && supporters === 0 ? W.noSupportAttack : 0
-      const score = ctx.scValue(toP) + closer - (ctx.threat.get(toP) ?? 0) * W.threat - attackPenalty - stayCost + rng() * ctx.noise
+      const revenge = state.units.reduce((sum, x) => (provOf(x.at) === toP ? sum + grudgeOf(ctx.input.memory, x.owner) * W.revengeUnit : sum), 0)
+      const score = ctx.scValue(toP) + revenge + closer - (ctx.threat.get(toP) ?? 0) * W.threat - attackPenalty - stayCost + rng() * ctx.noise
       return [{ unit: u, order, to: toP, score }]
     })
   })
