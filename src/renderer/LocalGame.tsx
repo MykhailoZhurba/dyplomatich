@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { answerHelp, applyBotDiplomacy, applyPledges, botDecisions, botReactions, createRng, phraseFor, playerState, type BotLevel, type HelpRequest, type Pledge, type Reaction } from '../bot'
+import { answerHelp, applyBotDiplomacy, applyPledges, botDecisions, botReactions, createRng, phraseFor, playerState, syncDraw, type BotLevel, type HelpRequest, type Pledge, type Reaction } from '../bot'
 import type { HelpStatus } from '../shared/protocol'
 import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import type { GameMap, GameSetup, GameState, Order, PowerId, RetreatChoice } from '../core'
-import { areFriends, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import { areFriends, drawTally, endInDraw, voteDraw, withdrawDraw, recordFrame, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
 import { getLang, powerName, t, tr, useLang } from './i18n'
 import { turnLabel, weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
@@ -167,7 +167,22 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     const talk = applyBotDiplomacy(map, next, bots, newSeed(), (p) => proposedTurn.current.get(p) !== next.turn)
     for (const p of talk.proposed) proposedTurn.current.set(p, next.turn)
     for (const r of [...botReactions(map, prev, next, pairs, (p) => p !== human), ...talk.reactions]) say(r)
-    return talk.state
+    return agreeDraw(talk.state)
+  }
+  /** Боти щоразу заново вирішують, чи погоджуються на нічию (позиція змінилась); голос людини лишається */
+  const agreeDraw = (state: GameState): GameState => {
+    if (!solo) return state
+    const synced = syncDraw(map, state, map.powers, map.powers.filter((p) => p !== human))
+    if (synced.drawn && !state.drawn) note(t('log.draw', { winners: synced.winners.map(pname).join(', ') }))
+    return synced
+  }
+  const toggleDraw = () => {
+    if (solo) setGame(agreeDraw(game.drawVotes?.includes(human) ? withdrawDraw(map, game, human) : voteDraw(map, game, human)))
+    else {
+      const next = endInDraw(map, game)
+      setGame(next)
+      note(t('log.draw', { winners: next.winners.map(pname).join(', ') }))
+    }
   }
   const pcolor = (p: string) => view.powers[p]?.color ?? '#888'
   const icon = (p: string, size?: number) => <PowerIcon look={view.powers[p]} id={p} size={size} />
@@ -190,6 +205,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const totalSc = Object.values(map.provinces).filter((x) => x.supplyCenter).length
   const scOf = (p: string) => Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length
   const over = game.winners.length > 0
+  const drawVotes = drawTally(map, game, map.powers)
   // Одиночна гра: людина бачить лише свої союзи й пропозиції (боти між собою таємні)
   const shownAlliances = solo ? playerState(game, human).alliances : game.alliances
   const shownProposals = solo ? game.proposals.filter((p) => p.from === human || p.to === human) : game.proposals
@@ -209,9 +225,11 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           </div>
           <p className="week">{weekLabel(game.turn, game.options?.startWeek)}</p>
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
+          {solo && !game.winners.length && drawVotes.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: drawVotes.votes.map(pname).join(', '), n: drawVotes.votes.length, total: drawVotes.total })}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
           {over && <div className="winner" role="status">{game.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {game.winners.map(pname).join(', ')}</div>}
           <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
+            draw={over || (solo && game.eliminated.includes(human)) ? undefined : { voted: solo && !!game.drawVotes?.includes(human), local: !solo, onToggle: toggleDraw }}
             onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts) }))} />
           {frames.length > 1 && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>

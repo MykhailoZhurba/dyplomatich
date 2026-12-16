@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, buildSlots, formStatus, provOf, validateOrder } from '../core'
+import { areFriends, buildSlots, drawTally, formStatus, provOf, validateOrder } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
@@ -89,6 +89,11 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
   const selectedUnit = selected ? mine.find((u) => u.id === selected) : undefined
   const done = !!power && view.submitted.includes(power)
   const over = state.winners.length > 0
+  const spectator = view.spectator === true
+  const spectators = view.players.filter((x) => x.spectator)
+  // Голосують живі держави, за які грає людина чи бот
+  const draw = drawTally(map, state, [...view.players.flatMap((x) => (x.power ? [x.power] : [])), ...view.bots.map((b) => b.power)])
+  const canDraw = !!power && !over && !spectator && !state.eliminated.includes(power)
 
   const validOrders = Object.values(drafts).filter((o) => {
     const u = unitMap.get(o.unit)
@@ -166,7 +171,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
           onSelectUnit={selectUnit} targets={toolActive ? adminTargets : targets} pickableUnits={toolActive ? [] : pickable}
           onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
           onPickProvince={toolActive ? adminPickProvince : undefined} />
-        <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
+        {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />}
       </div>
       <aside className="sidebar">
         <section className="card">
@@ -176,13 +181,16 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
           </div>
           <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
+          {!over && draw.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: draw.votes.map(pname).join(', '), n: draw.votes.length, total: draw.total })}</p>}
+          {spectator && !over && <p className="hint">{t('spectator.note')}</p>}
           <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
           {over && <div className="winner" role="status">{state.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {state.winners.map(pname).join(', ')}</div>}
           <div className="row">
             {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
             {isHost && !over && <button className="small" onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
-            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} />
+            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost}
+              draw={canDraw && power ? { voted: !!state.drawVotes?.includes(power), onToggle: () => net?.draw(!state.drawVotes?.includes(power)) } : undefined} />
           </div>
         </section>
 
@@ -205,6 +213,7 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
               )
             })}
           </div>
+          {spectators.length > 0 && <p className="hint">{t('room.spectators', { n: spectators.length })}: {spectators.map((x) => safe(x.name)).join(', ')}</p>}
         </section>
 
         {!adminMode && power && !over && state.phase === 'move' && (

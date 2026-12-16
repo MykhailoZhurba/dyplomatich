@@ -119,6 +119,28 @@ describe('мережева сесія застосунку (хост + кліє�
     await until(() => host.view()!.state.phase !== 'move' || host.view()!.state.turn > 1)
   })
 
+  it('глядач приєднується з прапорцем, а голоси за нічию йдуть через сесію', async () => {
+    const host = make()
+    const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    if (!r.ok) throw new Error(r.error)
+    const guest = make()
+    const watcher = make()
+    expect((await guest.s.join({ invite: r.invite, name: 'Гість' })).ok).toBe(true)
+    expect((await watcher.s.join({ invite: r.invite, name: 'Глядач', spectate: true })).ok).toBe(true)
+    host.s.claim('P')
+    guest.s.claim('Q')
+    await until(() => guest.view()?.players.filter((p) => p.power).length === 2)
+    host.s.start()
+    await until(() => watcher.view()?.started === true)
+    expect(watcher.view()?.spectator).toBe(true)
+    expect(host.view()?.players.filter((p) => p.spectator)).toHaveLength(1)
+    host.s.draw(true)
+    await until(() => guest.view()?.state.drawVotes?.includes('P') === true)
+    guest.s.draw(true)
+    await until(() => host.view()?.state.drawn === true)
+    await until(() => watcher.view()?.state.drawn === true)
+  })
+
   it('старт з налаштуваннями партії: некоректні відхиляються з помилкою, коректні потрапляють у стан', async () => {
     const host = make()
     expect((await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })).ok).toBe(true)

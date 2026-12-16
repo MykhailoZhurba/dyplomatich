@@ -24,6 +24,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [label, setLabel] = useState('')
+  const [spectate, setSpectate] = useState(false)
 
   const go = async (resumeId?: string) => {
     const net = window.net
@@ -44,7 +45,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
       if (r.ok) onHosted(r)
       else setError(tr(r.error))
     } else {
-      const r = await net.join({ invite: invite.trim(), name: name.trim() })
+      const r = await net.join({ invite: invite.trim(), name: name.trim(), ...(spectate ? { spectate: true } : {}) })
       setBusy(false)
       if (r.ok) onJoined()
       else setError(tr(r.error))
@@ -66,7 +67,10 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
             <label>{t('lobby.relay')}<input value={relay} maxLength={200} placeholder="wss://diplomatych-relay.….workers.dev" onChange={(e) => setRelay(e.target.value)} /></label>
           </>
         ) : (
-          <label>{t('lobby.invite')}<input value={invite} placeholder={t('lobby.invitePlaceholder')} onChange={(e) => setInvite(e.target.value)} /></label>
+          <>
+            <label>{t('lobby.invite')}<input value={invite} placeholder={t('lobby.invitePlaceholder')} onChange={(e) => setInvite(e.target.value)} /></label>
+            <label className="check"><input type="checkbox" checked={spectate} onChange={(e) => setSpectate(e.target.checked)} /> {t('lobby.spectate')}</label>
+          </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="row">

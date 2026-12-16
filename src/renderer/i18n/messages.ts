@@ -38,6 +38,10 @@ const RULES: [RegExp, string][] = [
   [/^У вас немає держави$/, 'You have no power'],
   [/^Зараз фаза (\S+)$/, 'The current phase is $1'],
   [/^Гру завершено$/, 'The game is over'],
+  [/^Вибула держава не голосує$/, 'An eliminated power cannot vote'],
+  [/^Глядач не може цього робити$/, 'Spectators cannot do this'],
+  [/^Глядачі не можуть писати в чат$/, 'Spectators cannot chat'],
+  [/^Забагато глядачів$/, 'Too many spectators'],
   [/^Такого юніта немає$/, 'No such unit'],
   [/^Юніт уже там$/, 'The unit is already there'],
   [/^Туди не можна поставити цей юніт$/, 'This unit cannot be placed there'],
@@ -50,6 +54,7 @@ const RULES: [RegExp, string][] = [
   [/^Некоректна точка відкату$/, 'Invalid rollback point'],
   // Журнал хоста
   [/^Гру розпочато$/, 'Game started'],
+  [/^Нічия за згодою$/, 'Draw by agreement'],
   [/^Режим перемоги: останній живий$/, 'Victory mode: last one standing'],
   [/^Ліміт ходів: (\d+)$/, 'Turn limit: $1'],
   [/^Прибрано з карти: (.+)$/, 'Removed from the map: $1'],

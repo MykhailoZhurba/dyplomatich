@@ -219,8 +219,9 @@ export class NetSession {
   }
 
   /** Підключити свій клієнт за кодом, із токеном, якщо цей гравець уже бував у цій грі */
-  private async connectClient(invite: Invite, code: string, name: string, token?: string): Promise<GameClient> {
+  private async connectClient(invite: Invite, code: string, name: string, token?: string, spectate = false): Promise<GameClient> {
     const client = this.newClient()
+    client.spectate = spectate
     this.client = client
     client.token = token ?? this.store.token(code) ?? null
     await client.connect(invite, name)
@@ -475,12 +476,12 @@ export class NetSession {
     }
   }
 
-  async join(o: { invite: string; name: string }): Promise<Result> {
+  async join(o: { invite: string; name: string; spectate?: boolean }): Promise<Result> {
     await this.leave()
     const invite = decodeInvite(o.invite)
     if (!invite) return { ok: false, error: 'Некоректний код запрошення. Він починається з DYP1- або DYP2-.' }
     try {
-      await this.connectClient(invite, o.invite.trim(), o.name)
+      await this.connectClient(invite, o.invite.trim(), o.name, undefined, o.spectate === true)
       return { ok: true }
     } catch (e) {
       this.client?.close()
@@ -491,6 +492,10 @@ export class NetSession {
 
   claim(power: PowerId): void {
     this.client?.claim(power)
+  }
+  /** Голос за нічию (`true`) чи його відкликання */
+  draw(vote: boolean): void {
+    this.client?.draw(vote)
   }
   /** Лише хост: розпочати гру з налаштуваннями партії (перевіряє хост; помилку показуємо як інші) */
   start(setup?: unknown): void {

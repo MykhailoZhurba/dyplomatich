@@ -30,11 +30,11 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
     if (o?.relay && !relay) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
     return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) || isCustomMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk', label: typeof o?.label === 'string' ? o.label : undefined })
   })
-  ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown }) => {
+  ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown; spectate?: unknown }) => {
     const invite = str(o?.invite, 600)
     const name = str(o?.name, 32)
     if (!invite || !name) return { ok: false, error: 'Вкажіть ім’я та код запрошення' }
-    return s.join({ invite, name })
+    return s.join({ invite, name, spectate: o?.spectate === true })
   })
   const noSave = { ok: false, error: 'Збереження не знайдено' } as const
   ipcMain.handle('net:savedGames', () => s.savedGames())
@@ -59,6 +59,10 @@ function registerIpc(win: BrowserWindow, library: MapLibrary): void {
   ipcMain.on('net:claim', (_e, power: unknown) => {
     const m = parseClientMsg({ t: 'claim', power })
     if (m?.t === 'claim') s.claim(m.power)
+  })
+  ipcMain.on('net:draw', (_e, vote: unknown) => {
+    const m = parseClientMsg({ t: 'draw', vote })
+    if (m?.t === 'draw') s.draw(m.vote)
   })
   ipcMain.on('net:start', (_e, setup: unknown) => s.start(setup))
   ipcMain.on('net:force', () => s.force())
