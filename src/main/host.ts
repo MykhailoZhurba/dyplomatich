@@ -4,10 +4,10 @@ import {
   answerHelp, applyBotDiplomacy, applyPledges, botReactions, createBot, createRng, phraseFor, playerState,
   type BotLevel, type HelpReply, type HelpRequest, type Lang, type Pledge, type Trigger
 } from '../bot'
-import type { AdminEdit, Build, GameMap, GameState, MapDef, MoveResult, Phase, Order, PowerId, ReplayFrame, RetreatChoice, TurnSummary, VictoryMode } from '../core'
+import type { AdminEdit, Build, GameMap, GameSetup, GameState, MapDef, MoveResult, Phase, Order, PowerId, ReplayFrame, RetreatChoice, TurnSummary, VictoryMode } from '../core'
 import {
   acceptAlliance, announceAlliance, areAllied, applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, breakAlliance,
-  appendSummary, applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit, summarizePhase
+  appendSummary, applyAdminEdit, buildSlots, createGame, declineAlliance, formStatus, parseGameSetup, phaseRank, proposeAlliance, recordCheckpoint, recordFrame, renameUnit, summarizePhase
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { MAPS, type MapView } from '../shared/maps'
@@ -392,10 +392,31 @@ export class GameHost {
 
   // ---------- керування хостом (лише локально, не через мережу) ----------
 
-  start(): void {
+  /**
+   * Розпочинає гру. `setup` (режим перемоги й налаштування партії) застосовується тут, бо лише тепер відомо,
+   * хто зайняв держави: прибрати можна лише ті, що без гравця й бота. Стан створюється наново (до старту в ньому нема нічого, крім стартових юнітів).
+   */
+  start(setup?: unknown): void {
+    if (this.started) return
+    if (setup !== undefined) {
+      const parsed = parseGameSetup(setup, this.opts.map.powers)
+      if (!parsed.ok) throw new Error(parsed.error)
+      const { removed = [] } = parsed.setup.options ?? {}
+      if (removed.some((pw) => this.bots.has(pw) || [...this.players.values()].some((p) => p.power === pw))) throw new Error('Державу вже зайнято')
+      this.state = createGame(this.opts.map, parsed.setup.victoryMode, parsed.setup.options)
+      this.noteSetup(parsed.setup)
+    }
     this.started = true
     this.note('Гру розпочато')
     this.afterChange()
+  }
+
+  /** Рядки журналу про налаштування, що відрізняються від типових */
+  private noteSetup({ victoryMode, options }: GameSetup): void {
+    if (victoryMode === 'last') this.note('Режим перемоги: останній живий')
+    if (options?.turnLimit) this.note(`Ліміт ходів: ${options.turnLimit}`)
+    if (options?.removed?.length) this.note(`Прибрано з карти: ${options.removed.join(', ')}`)
+    if (options?.startWeek) this.note(`Старт із тижня ${options.startWeek}`)
   }
 
   /** Накази всіх, повні союзи й точки відкату, для адмін-панелі хоста. Гравці цього не бачать. */
@@ -553,7 +574,7 @@ export class GameHost {
     } else {
       const forms = [...this.sub.form.values()]
       this.state = applyFormPhase(map, s, { builds: forms.flatMap((f) => f.builds), disbands: forms.flatMap((f) => f.disbands) }, rng)
-      this.note(this.state.winners.length ? `Перемога: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
+      this.note(this.state.winners.length ? `${this.state.drawn ? 'Нічия' : 'Перемога'}: ${this.state.winners.join(', ')}` : 'ФОРМ виконано')
     }
     this.recordResolution(s, this.state, moveResult)
     this.botsReactToResult(s, betrayals)

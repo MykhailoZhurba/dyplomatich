@@ -1,4 +1,5 @@
-import type { GameMap, GameState, Order, VictoryMode } from './types'
+import type { GameMap, GameOptions, GameState, Order, VictoryMode } from './types'
+import { compactOptions } from './options'
 import { homeScs } from './map'
 import { resolveMoves, type MoveResult } from './resolve/move'
 import { areFriends, breakAlliance } from './alliance'
@@ -7,23 +8,36 @@ import { paint } from './resolve/paint'
 import { nextDefaultName } from './unitNames'
 import { form, type FormInput } from './resolve/form'
 
-export function createGame(map: GameMap, victoryMode: VictoryMode = 'majority'): GameState {
+/**
+ * Нова гра. `options.removed`: ці держави вибувають на старті (без юнітів, їхні провінції нейтральні),
+ * тож їхніх наказів ніхто не чекає. Параметри мають пройти `parseGameOptions`.
+ */
+export function createGame(map: GameMap, victoryMode: VictoryMode = 'majority', options?: GameOptions): GameState {
+  const kept = options ? compactOptions({ ...options, removed: options.removed?.filter((p) => map.powers.includes(p)) }) : undefined
+  const removed = kept?.removed ?? []
   const owners: GameState['owners'] = {}
-  for (const p of Object.values(map.provinces)) owners[p.id] = p.type === 'water' ? null : (p.initialOwner ?? null)
+  for (const p of Object.values(map.provinces)) {
+    const owner = p.type === 'water' ? null : (p.initialOwner ?? null)
+    owners[p.id] = owner && removed.includes(owner) ? null : owner
+  }
+  const units = map.startUnits
+    .filter((s) => !removed.includes(s.owner))
+    .reduce<GameState['units']>((acc, s, i) => [...acc, { id: `u${i + 1}`, ...s, name: nextDefaultName(acc, s.owner, s.type) }], [])
   return {
     turn: 1,
     phase: 'move',
     afterMove: 'paint',
-    units: map.startUnits.reduce<GameState['units']>((acc, s, i) => [...acc, { id: `u${i + 1}`, ...s, name: nextDefaultName(acc, s.owner, s.type) }], []),
+    units,
     owners,
-    scSnapshot: Object.fromEntries(map.powers.map((p) => [p, homeScs(map, p).length])),
-    eliminated: [],
+    scSnapshot: Object.fromEntries(map.powers.map((p) => [p, removed.includes(p) ? 0 : homeScs(map, p).length])),
+    eliminated: [...removed],
     retreats: [],
     alliances: [],
     proposals: [],
-    nextUnitId: map.startUnits.length + 1,
+    nextUnitId: units.length + 1,
     victoryMode,
-    winners: []
+    winners: [],
+    ...(kept ? { options: kept } : {})
   }
 }
 

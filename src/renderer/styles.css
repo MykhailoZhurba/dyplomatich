@@ -387,3 +387,33 @@ button.summary-row:hover .summary-go, button.summary-row:focus-visible .summary-
 svg.instant .unit, svg.instant .owner-fill { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .fx-fade, .fx-dislodged { visibility: hidden; } }
 @media (max-width: 900px) { .summary-dock { width: calc(100% - 100px); } }
+/* Підказка над провінцією: не ловить мишу, щоб не заважати кліку, перетягуванню й масштабу */
+.prov-tip {
+  position: fixed; z-index: 1000; pointer-events: none; padding: 8px 12px; border-radius: 10px;
+  display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.35;
+  background: rgba(17, 21, 28, 0.95); border: 1px solid var(--line-strong); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.prov-tip-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.prov-tip-head b { font: 400 16px var(--serif); color: var(--gold-2); }
+.prov-tip-head span { color: var(--muted); font-size: 12px; }
+.prov-tip-dot { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 50%; border: 1px solid #f7efd8; }
+.prov-tip-note { color: var(--gold-2); }
+
+/* Приватні мітки */
+.note-pin:focus-visible { outline: none; }
+.note-pin:focus-visible path { stroke: #8ec5ff; stroke-width: 3; }
+.note-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.note-form label { display: flex; flex-direction: column; gap: 4px; }
+.notes-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.notes-list button { width: 100%; text-align: left; font-size: 13px; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-list button.active { border-color: var(--gold); }
+/* Налаштування доступності в меню: масштаб інтерфейсу */
+.scale-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; }
+.scale-row .seg { flex-wrap: wrap; }
+/* Налаштування партії */
+.game-setup { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.game-setup legend { padding: 0 6px; color: var(--muted); }
+.game-setup h4 { margin: 4px 0 0; font-size: 15px; }
+.game-setup .hint { margin: 0; font-size: 13px; }
+.game-setup .setup-power { flex-direction: row; align-items: center; justify-content: space-between; }
+.game-setup .setup-power .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }

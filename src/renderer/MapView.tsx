@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
-import { fitLabel, powerName, provinceName, t, unitName, useLang } from './i18n'
+import { useA11y } from './a11y'
+import { PatternDef } from './PatternDef'
+import { SMALL_PATTERN_SCALE } from './PowerIcon'
+import { fitLabel, powerName, provinceName, safe, t, unitName, useLang } from './i18n'
 import soldierImg from './assets/soldier.png?inline'
 import { cityImage } from './cityStyles'
 import fleetImg from './assets/fleet.png?inline'
@@ -10,6 +13,9 @@ import { armySpot, facingOf, fleetSpot, squadSlots } from './unitSpots'
 import type { MapView as View } from './mapData'
 import type { UnitFx } from './eventReplay'
 import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
+import type { Note } from './notes'
+import { provinceInfo, type Visibility } from './provinceInfo'
+import { ProvinceTip } from './ProvinceTip'
 
 const NEUTRAL = '#e9dcb4'
 const IMPASSABLE = '#a9a79c'
@@ -38,11 +44,24 @@ interface Props {
   instant?: boolean
   /** Початкова ділянка карти (напр. приклади в інструкції). Типово вся карта */
   initialBox?: Box
+  /** Підказка над провінцією при наведенні (власник, ТЦК, юніт, хто може дійти) */
+  tooltip?: boolean
+  /** Які провінції видно гравцеві (туман війни): юніти поза ними не потрапляють у підказку. Типово видно все */
+  visible?: Visibility
+  /** Приватні мітки гравця: малюються шпильками в точці підпису провінції */
+  notes?: Note[]
+  /** Провінція, чию мітку зараз змінюють: підсвічується */
+  activeNote?: string | null
+  onPinClick?: (province: string) => void
 }
 
 type ArrowType = Exclude<Order['type'], 'hold'>
 const ARROW_TYPES: ArrowType[] = ['move', 'relocate', 'supportMove', 'supportHold', 'convoy']
 const ARROW_COLORS = Object.fromEntries(ARROW_TYPES.map((k) => [k, ORDER_COLORS[k]])) as Record<ArrowType, string>
+/** Затримка перед підказкою над провінцією, мс */
+const TIP_DELAY = 400
+/** Шпилька мітки з вістрям у (0,0) */
+const PIN = 'M0 0C-3-8-10-12-10-19A10 10 0 0 1 10-19C10-12 3-8 0 0Z'
 /** Крок масштабу кнопок «+» і «−» та клавіш */
 const ZOOM_STEP = 1.5
 
@@ -70,8 +89,15 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, focus, fx, instant, initialBox }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, focus, fx, instant, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
   useLang()
+  const { colourblind } = useA11y()
+  // Режим дальтоніка: візерунок держави за її номером у списку держав карти
+  const powerIds = Object.keys(view.powers)
+  const patOf = (power: string | null | undefined, small = false): string | undefined => {
+    const i = power ? powerIds.indexOf(power) : -1
+    return colourblind && i >= 0 ? `url(#${small ? 'patm' : 'pat'}-${i})` : undefined
+  }
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
@@ -128,6 +154,43 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     const points = (focus?.provinces ?? []).flatMap((id) => { const g = view.geometry[provOf(id)]; return g ? [g.label] : [] })
     if (points.length) setBox((b) => fitPoints(b, { x: 0, y: 0, w: view.width, h: view.height }, points, focus?.shift))
   }, [focus?.n])
+  // Підказка над провінцією: з'являється після паузи, ховається при русі мишки з кнопкою, виході й масштабуванні
+  const hov = useRef<{ id: string | null; x: number; y: number; timer?: number }>({ id: null, x: 0, y: 0 })
+  const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null)
+  useEffect(() => () => window.clearTimeout(hov.current.timer), [])
+  const hideTip = () => {
+    window.clearTimeout(hov.current.timer)
+    hov.current.id = null
+    setTip(null)
+  }
+  /** Провінція під елементом: сама, чи та, де стоїть юніт */
+  const provAt = (target: EventTarget): string | null => {
+    const el = (target as Element).closest?.('[data-prov],[data-unit]')
+    if (!el) return null
+    const id = el.getAttribute('data-prov')
+    if (id) return id
+    const u = state.units.find((x) => x.id === el.getAttribute('data-unit'))
+    return u ? provOf(u.at) : null
+  }
+  const trackHover = (e: React.PointerEvent) => {
+    const h = hov.current
+    const id = e.pointerType === 'touch' || e.buttons !== 0 ? null : provAt(e.target)
+    if (!id) return hideTip()
+    h.x = e.clientX
+    h.y = e.clientY
+    if (h.id === id) return
+    window.clearTimeout(h.timer)
+    h.id = id
+    setTip(null)
+    h.timer = window.setTimeout(() => setTip({ id, x: h.x, y: h.y }), TIP_DELAY)
+  }
+  // З клавіатури підказка з'являється разом з фокусом на юніті чи клітинці
+  const onFocus = (e: React.FocusEvent<SVGSVGElement>) => {
+    if (!tooltip || e.target === e.currentTarget || !(e.target as Element).matches(':focus-visible')) return
+    const id = provAt(e.target)
+    const r = (e.target as Element).getBoundingClientRect()
+    if (id) setTip({ id, x: r.left + r.width / 2, y: r.top + r.height / 2 })
+  }
 
   const toMap = (svg: SVGSVGElement, cx: number, cy: number): [number, number] => {
     const m = svg.getScreenCTM()
@@ -148,17 +211,20 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     e.preventDefault()
   }
   const onWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    hideTip()
     // Точку й силу беремо одразу: у функції setBox подія вже неактуальна (currentTarget стає null)
     const at = toMap(e.currentTarget, e.clientX, e.clientY)
     const factor = Math.exp(-e.deltaY * 0.0015)
     setBox((b) => zoomAt(b, full, at, factor))
   }
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    hideTip()
     if (e.button !== 0) return
     drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, box, moved: false }
     justDragged.current = false
   }
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (tooltip) trackHover(e)
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     const dx = e.clientX - d.sx
@@ -187,7 +253,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     <>
     <svg className={instant ? 'instant' : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
       style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
-      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
+      onWheel={onWheel} onPointerDown={onPointerDown} onPointerLeave={tooltip ? hideTip : undefined} onFocus={onFocus} onBlur={tooltip ? hideTip : undefined} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
       <defs>
         <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
@@ -231,6 +297,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             </feComponentTransfer>
           </filter>
         ))}
+        {colourblind && powerIds.map((id, i) => (
+          <g key={`pat-${id}`}>
+            <PatternDef id={`pat-${i}`} index={i} />
+            <PatternDef id={`patm-${i}`} index={i} scale={SMALL_PATTERN_SCALE} />
+          </g>
+        ))}
         {Object.entries(ARROW_COLORS).map(([k, c]) => (
           <marker key={k} id={`arrow-${k}`} markerWidth="5" markerHeight="5" refX="3.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
             <path d="M0 0L5 2.5L0 5Z" fill={c} />
@@ -241,6 +313,11 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       {/* Море */}
       <rect width={view.width} height={view.height} fill="url(#sea)" />
       <rect width={view.width} height={view.height} fill="url(#waves)" />
+      {/* Море під сушею: ловить наведення для підказки */}
+      {tooltip && provinces.filter((p) => p.type === 'water').map((p) => {
+        const g = view.geometry[p.id]
+        return g ? <path key={p.id} data-prov={p.id} d={g.path} fill="transparent" pointerEvents="fill" /> : null
+      })}
 
       {/* Суходіл: спершу світла смуга прибою, далі заливка */}
       <g filter="url(#coast)">
@@ -254,10 +331,11 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         if (!g) return null
         const c = ownerColor(p.id)
         return (
-          <g key={p.id}>
+          <g key={p.id} data-prov={p.id}>
             <path d={g.path} fill={p.impassable ? IMPASSABLE : NEUTRAL} />
             {/* завжди в DOM, щоб перефарбування згасало плавно (CSS-перехід) */}
             <path className="owner-fill" d={g.path} style={{ fill: c ?? NEUTRAL, fillOpacity: c ? 0.78 : 0 }} />
+            {patOf(state.owners[p.id]) && <path d={g.path} fill={patOf(state.owners[p.id])} pointerEvents="none" />}
             <path d={g.path} fill="url(#paper)" />
             <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />
           </g>
@@ -274,7 +352,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       {onPickProvince && provinces.map((p) => {
         const g = view.geometry[p.id]
         return g ? (
-          <path key={p.id} className="pick" d={g.path} fill="transparent" pointerEvents="fill" role="button" tabIndex={0}
+          <path key={p.id} className="pick" data-prov={p.id} d={g.path} fill="transparent" pointerEvents="fill" role="button" tabIndex={0}
             aria-label={t('map.pickProvince', { name: provinceName(p) })} style={{ cursor: 'pointer' }}
             onClick={() => onPickProvince(p.id)} onKeyDown={onActivate(() => onPickProvince(p.id))} />
         ) : null
@@ -284,7 +362,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       {[...new Map(targets.map((n) => [provOf(n), n])).values()].map((n) => {
         const g = view.geometry[provOf(n)]
         return g ? (
-          <path key={n} className="target" d={g.path} fill="#f0d488" fillOpacity={0.28} stroke="#f0d488" strokeWidth={3} strokeDasharray="8 5"
+          <path key={n} className="target" data-prov={provOf(n)} d={g.path} fill="#f0d488" fillOpacity={0.28} stroke="#f0d488" strokeWidth={3} strokeDasharray="8 5"
             role="button" tabIndex={0} aria-label={t('map.moveTo', { name: provName(n) })}
             style={{ cursor: 'pointer' }} onClick={() => onPickTarget?.(n)} onKeyDown={onActivate(() => onPickTarget?.(n))} />
         ) : null
@@ -315,9 +393,28 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 <g transform={`translate(${CITY_SIZE * 0.3} ${-CITY_SIZE * 0.45}) scale(0.9)`} filter="url(#shadow)">
                   <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
                   <polygon className="owner-fill" points={STAR} style={{ fill: ownerColor(p.id) ?? '#b9a57a' }} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
+                  {patOf(state.owners[p.id], true) && <polygon points={STAR} fill={patOf(state.owners[p.id], true)} />}
                 </g>
               </g>
             )}
+          </g>
+        )
+      })}
+
+      {/* Приватні мітки гравця */}
+      {activeNote && view.geometry[activeNote] && (
+        <path d={view.geometry[activeNote].path} fill="none" stroke="#f0d488" strokeWidth={4} strokeDasharray="10 6" pointerEvents="none" />
+      )}
+      {notes.map((n) => {
+        const g = view.geometry[n.prov]
+        if (!g) return null
+        const open = () => onPinClick?.(n.prov)
+        return (
+          <g key={n.prov} className="note-pin" data-prov={n.prov} transform={`translate(${g.label[0]} ${g.label[1] - 4}) scale(${activeNote === n.prov ? 1.7 : 1.3})`}
+            role={onPinClick ? 'button' : undefined} tabIndex={onPinClick ? 0 : undefined} aria-label={t('notes.pin', { name: provName(n.prov), text: safe(n.text) })}
+            style={{ cursor: onPinClick ? 'pointer' : undefined }} onClick={open} onKeyDown={onActivate(open)}>
+            <path d={PIN} fill="#c0392b" stroke="#fff" strokeWidth={1.6} strokeLinejoin="round" filter="url(#shadow)" />
+            <circle cy={-19} r={3.6} fill="#fff" />
           </g>
         )
       })}
@@ -348,7 +445,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} style={{ transform: `translate(${pos[0]}px, ${pos[1]}px)` }} data-unit={u.id}
             role={onSelectUnit ? 'button' : undefined} tabIndex={onSelectUnit ? 0 : undefined} aria-label={name} aria-pressed={onSelectUnit ? isSel : undefined}
             onClick={pick} onKeyDown={onActivate(pick)}>
-            <title>{name}</title>
+            {!tooltip && <title>{name}</title>}
             {/* Рамка вибору, підсвітка й клікабельна зона збігаються із силуетом значка */}
             <ellipse className="focus-ring" {...shape} fill="none" stroke="#8ec5ff" strokeWidth={5} />
             {isSel && <ellipse className="halo" {...shape} fill="none" stroke="#f0d488" strokeWidth={4} />}
@@ -359,6 +456,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 <g transform={`scale(${k})`}>
                   <ellipse cy={13} rx={TOKEN_R + 8} ry={15} fill="#000" fillOpacity={0.25} />
                   <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
+                  {patOf(u.owner, true) && <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={patOf(u.owner, true)} />}
                   {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
                   {squadSlots(facingOf(map, view, state, u)).map(([sx, sy], i) => (
                     <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 6} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
@@ -369,6 +467,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 <>
                   <ellipse cy={14} rx={TOKEN_R + 6} ry={10} fill="#000" fillOpacity={0.3} />
                   <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={color} stroke="#f7efd8" strokeWidth={2.5} />
+                  {patOf(u.owner, true) && <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={patOf(u.owner, true)} />}
                   <image href={fleetImg} x={-UNIT_SIZE / 2} y={-UNIT_SIZE * 0.72} width={UNIT_SIZE} height={UNIT_SIZE} filter={`url(#tint-${u.owner})`} />
                 </>
               )}
@@ -382,6 +481,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       <button type="button" onClick={() => zoomCenter(1 / ZOOM_STEP)} disabled={!zoomed} aria-label={t('map.zoomOut')} title={`${t('map.zoomOut')} (−)`}>−</button>
       <button type="button" onClick={() => setBox(full)} disabled={!zoomed} aria-label={t('map.resetZoom')} title={`${t('map.resetZoom')} (0)`}>⤢</button>
     </div>
+    {tooltip && tip && (() => {
+      const info = provinceInfo(map, state, tip.id, visible)
+      return info ? <ProvinceTip info={info} view={view} x={tip.x} y={tip.y} note={notes.find((n) => n.prov === tip.id)?.text} /> : null
+    })()}
     {orders.some((o) => o.type !== 'hold') && (
       <ul className="map-legend" aria-label={t('map.legend')}>
         {ARROW_TYPES.map((k) => (
