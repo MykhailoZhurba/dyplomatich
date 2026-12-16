@@ -710,4 +710,16 @@ describe('адмін-панель', () => {
     delete save.checkpoints
     expect(GameHost.restore(save, { map: testMap }).adminOrders().rollback).toEqual([])
   })
+
+  it('образи ботів «Ветеран» зберігаються в знімку, сміття зі збереження відкидається', () => {
+    const { host } = started()
+    host.setBot('Q', 'veteran')
+    expect(host.snapshot().bots).toContainEqual(['Q', 'veteran'])
+    const save = JSON.parse(JSON.stringify(host.snapshot()))
+    save.botMemory = { Q: { grudges: { P: 3, R: 'x' } }, Z: 5 }
+    const back = GameHost.restore(save, { map: testMap })
+    expect(back.snapshot().botMemory).toEqual({ Q: { grudges: { P: 3 } } })
+    delete save.botMemory
+    expect(GameHost.restore(save, { map: testMap }).snapshot().botMemory).toEqual({})
+  })
 })
