@@ -84,6 +84,8 @@ export interface NetApi {
   claim(power: PowerId): void
   start(): void
   force(): void
+  /** Лише хост: дедлайн поточної фази. `at` у мс від епохи, null прибирає. `auto` рахує хід сам, `repeat` ставить той самий інтервал щофази */
+  setDeadline(o: { at: number | null; auto?: boolean; repeat?: boolean }): Promise<Result>
   /** Лише хост: віддати державу боту, або забрати в нього (`removeBot`) */
   addBot(power: PowerId, level: BotLevel): void
   removeBot(power: PowerId): void
@@ -117,6 +119,11 @@ export interface NetApi {
   /** Власна карта поточної гри стала доступною (з кешу, бібліотеки чи від хоста) */
   onMap(cb: (map: NetMap) => void): () => void
   onError(cb: (message: string) => void): () => void
+}
+
+/** Звертає увагу на вікно в панелі завдань, коли воно не у фокусі (мигання знімається при фокусі) */
+export interface AttentionApi {
+  flash(on: boolean): void
 }
 
 /** Файли редактора карт: діалоги відкриває main, шлях renderer не знає */
@@ -158,6 +165,7 @@ export interface ReportFileApi {
 declare global {
   interface Window {
     net?: NetApi
+    attention?: AttentionApi
     mapFiles?: MapFileApi
     mapLibrary?: MapLibraryApi
     reportFile?: ReportFileApi

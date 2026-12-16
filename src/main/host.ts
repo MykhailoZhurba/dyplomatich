@@ -11,6 +11,7 @@ import {
 } from '../core'
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { MAPS, type MapView } from '../shared/maps'
+import { DeadlineClock, deadlineLine, type DeadlineSave, type Timers } from './deadline'
 import { CHAT_ALL, MAP_PART_BYTES, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
 /** Канал до одного гравця. Вебсокет у проді, заглушка в тестах. */
@@ -70,6 +71,8 @@ export interface HostOptions {
   rng?: () => number
   /** Годинник хоста (для часу повідомлень і захисту від флуду), у тестах підміняється */
   now?: () => number
+  /** Таймери дедлайну фази, у тестах підміняються */
+  timers?: Timers
   /** Після кожної зміни стану чи чату: тут сесія робить автозбереження */
   onChange?: (host: GameHost) => void
 }
@@ -90,7 +93,11 @@ export interface HostSave {
   bots: [PowerId, BotLevel][]
   /** Точки відкату адміна; у старих збереженнях немає */
   checkpoints?: GameState[]
+  /** Дедлайн поточної фази; у старих збереженнях немає */
+  deadline?: DeadlineSave
 }
+
+const phaseKeyOf = (s: GameState): string => `${s.turn}:${s.phase}`
 
 const same = (a: string, b: string): boolean => {
   const x = Buffer.from(a)
@@ -132,9 +139,12 @@ export class GameHost {
   frames: ReplayFrame[] = []
   /** Повні стани на початок кожної фази: звідси адмін відкочує гру */
   private checkpoints: GameState[] = []
+  /** Дедлайн поточної фази (час, автоматичний розрахунок, повтор щофази) */
+  private deadline: DeadlineClock
 
   constructor(private opts: HostOptions) {
     this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
+    this.deadline = new DeadlineClock({ now: () => this.now(), onExpire: () => this.expireDeadline(), timers: opts.timers })
   }
 
   /** Знімок для автозбереження */
@@ -151,7 +161,8 @@ export class GameHost {
       chatLog: this.chatLog,
       players: [...this.players.values()].map(({ id, name, token, power }) => ({ id, name, token, power })),
       bots: [...this.bots],
-      checkpoints: this.checkpoints
+      checkpoints: this.checkpoints,
+      ...(this.deadline.save() ? { deadline: this.deadline.save() as DeadlineSave } : {})
     }
   }
 
@@ -167,6 +178,7 @@ export class GameHost {
     host.players = new Map(save.players.map((p) => [p.id, { ...p, conn: null }]))
     host.bots = new Map(save.bots)
     host.checkpoints = save.checkpoints ?? []
+    host.deadline.restore(phaseKeyOf(save.state), save.started ? save.deadline : undefined)
     return host
   }
 
@@ -475,6 +487,35 @@ export class GameHost {
     this.afterChange()
   }
 
+  /**
+   * Дедлайн поточної фази: `at` у мс від епохи або null, щоб прибрати.
+   * `auto` порахує хід сам, коли час мине; `repeat` поставить той самий інтервал на кожній наступній фазі.
+   */
+  setDeadline(at: number | null, auto = false, repeat = false): void {
+    if (!this.started) throw new Error('Гру ще не розпочато')
+    if (this.state.winners.length) throw new Error('Гру завершено')
+    if (at === null) {
+      if (this.deadline.deadline) this.note('Хост скасував дедлайн фази')
+      this.deadline.clear()
+    } else {
+      this.deadline.set(phaseKeyOf(this.state), at, auto, repeat)
+      this.note(deadlineLine(at - this.now(), auto, repeat))
+    }
+    this.afterChange()
+  }
+
+  /** Дедлайн минув з увімкненим автоматичним розрахунком */
+  private expireDeadline(): void {
+    if (!this.started || this.state.winners.length) return
+    this.note('Дедлайн фази минув, хід пораховано автоматично')
+    this.forceResolve()
+  }
+
+  /** Гру закрито: зупиняємо таймери */
+  stop(): void {
+    this.deadline.stop()
+  }
+
   /** Підміна стану адміном (правка результату). Накази гравців скидаються. */
   setState(state: GameState): void {
     this.state = state
@@ -565,6 +606,7 @@ export class GameHost {
       }
       this.frames = recordFrame(this.frames, this.state)
       this.checkpoints = recordCheckpoint(this.checkpoints, this.state)
+      this.deadline.sync(phaseKeyOf(this.state), this.state.winners.length > 0)
     }
     this.broadcast()
     this.opts.onChange?.(this)
@@ -678,6 +720,7 @@ export class GameHost {
 
   viewFor(p: Player): PlayerView {
     const power = p.power
+    const deadline = this.started ? this.deadline.deadline : null
     const phaseMap = this.sub
     const myForm = power ? (phaseMap.form.get(power) ?? null) : null
     return {
@@ -695,6 +738,8 @@ export class GameHost {
       myForm,
       myHelp: power ? this.help.filter((h) => h.req.from === power).map((h): HelpStatus => ({ unit: h.req.unit, bot: h.bot, reply: h.reply, ...(h.req.to ? { to: h.req.to } : {}) })) : [],
       log: this.log.slice(-30),
+      hostNow: this.now(),
+      ...(deadline ? { deadline } : {}),
       ...(this.state.winners.length ? (p.conn && this.replayAware.has(p.conn) ? { replayReady: true as const } : { replay: this.frames }) : {})
     }
   }

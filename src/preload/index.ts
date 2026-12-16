@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { MapFileApi, MapLibraryApi, NetApi, ReportFileApi } from '../shared/api'
+import type { AttentionApi, MapFileApi, MapLibraryApi, NetApi, ReportFileApi } from '../shared/api'
 
 // Єдиний міст між renderer і main: лише перелічені виклики, без прямого доступу до Node
 const net: NetApi = {
@@ -14,6 +14,7 @@ const net: NetApi = {
   claim: (power) => ipcRenderer.send('net:claim', power),
   start: () => ipcRenderer.send('net:start'),
   force: () => ipcRenderer.send('net:force'),
+  setDeadline: (o) => ipcRenderer.invoke('net:setDeadline', o),
   addBot: (power, level) => ipcRenderer.send('net:addBot', power, level),
   removeBot: (power) => ipcRenderer.send('net:removeBot', power),
   orders: (orders, betray) => ipcRenderer.send('net:orders', orders, betray),
@@ -77,3 +78,6 @@ contextBridge.exposeInMainWorld('mapLibrary', mapLibrary)
 
 const reportFile: ReportFileApi = { save: (o) => ipcRenderer.invoke('report:save', o) }
 contextBridge.exposeInMainWorld('reportFile', reportFile)
+
+const attention: AttentionApi = { flash: (on) => ipcRenderer.send('app:attention', on) }
+contextBridge.exposeInMainWorld('attention', attention)

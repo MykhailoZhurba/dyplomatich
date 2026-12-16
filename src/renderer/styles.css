@@ -338,3 +338,11 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .save-row .tag { margin-left: 6px; color: var(--gold-2); }
 .save-seats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text); }
 .save-seat { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Дедлайн фази */
+.deadline { margin: 8px 0 0; }
+.deadline-left { margin: 0 0 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.deadline-left small { font-weight: 400; color: var(--muted); }
+.deadline-left.passed { color: var(--danger); }
+.deadline-form .text-input { width: auto; flex: 1; min-width: 0; }
+button.due { border-color: var(--gold-2); box-shadow: 0 0 0 2px rgba(214, 178, 94, 0.45); color: var(--gold-2); }

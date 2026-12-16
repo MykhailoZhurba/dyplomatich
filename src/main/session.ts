@@ -133,7 +133,17 @@ export function parseSavedGame(raw: unknown): SavedGame | null {
   if (raw['hostToken'] !== undefined && typeof raw['hostToken'] !== 'string') return null
   const label = checkLabel(raw['label'])
   const game = raw as unknown as SavedGame
-  return { ...game, host: { ...game.host, ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
+  const { deadline: rawDeadline, ...hostRest } = game.host
+  const deadline = validDeadline(rawDeadline)
+  return { ...game, host: { ...hostRest, ...(deadline ? { deadline } : {}), ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
+}
+
+/** Дедлайн зі збереження: зіпсований просто відкидаємо, гра від цього не псується */
+function validDeadline(raw: unknown): HostSave['deadline'] | null {
+  if (!isObj(raw) || typeof raw['at'] !== 'number' || !Number.isFinite(raw['at']) || typeof raw['auto'] !== 'boolean') return null
+  const repeat = raw['repeatMs']
+  if (repeat === undefined) return { at: raw['at'], auto: raw['auto'] }
+  return typeof repeat === 'number' && Number.isFinite(repeat) && repeat > 0 ? { at: raw['at'], auto: raw['auto'], repeatMs: repeat } : null
 }
 
 /** Карта збереження: вбудований id (без `customMap`) або `c-` id з картою, що проходить перевірку й має той самий хеш. Інакше null */
@@ -562,6 +572,11 @@ export class NetSession {
     return this.hostCall((h) => h.rollback(turn, phase))
   }
 
+  /** Лише хост: дедлайн поточної фази (`at` null скидає) */
+  setDeadline(at: number | null, auto: boolean, repeat: boolean): Result {
+    return this.hostCall((h) => h.setDeadline(at, auto, repeat))
+  }
+
   private hostCall(fn: (h: GameHost) => void): Result {
     if (!this.host) return { ok: false, error: 'Це може лише хост гри' }
     try {
@@ -584,6 +599,7 @@ export class NetSession {
     this.replayWait = null
     this.mapSent = ''
     this.hostCustom = null
+    this.host?.stop()
     this.client?.close()
     this.client = null
     await this.relay?.close()
