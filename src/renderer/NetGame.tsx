@@ -12,6 +12,8 @@ import { HelpAsk } from './HelpAsk'
 import { powerName, safe, t, tr, useLang } from './i18n'
 import { turnLabel, weekLabel } from './i18n/calendar'
 import { MapView } from './MapView'
+import { NotesCard, useNotes } from './NotesPanel'
+import { loadNotes, saveNotes } from './notes'
 import { FormPanel } from './FormPanel'
 import { OrderPanel } from './OrderPanel'
 import { PowerIcon } from './PowerIcon'
@@ -25,14 +27,21 @@ interface Props {
   map: GameMap
   mapView: View
   isHost: boolean
+  /** Ключ партії для приватних міток; без нього міток немає */
+  gameKey?: string
   chat: ReturnType<typeof useChat>
   admin: AdminUi
   onLeave: () => void
 }
 
 /** Партія по мережі: гравець бачить лише свої накази, здає їх хосту й чекає на інших */
-export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Props) {
+export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, onLeave }: Props) {
   useLang()
+  // Приватні мітки: лише на цьому ПК. Вікно перемальовується щофази, тож мітки читаються зі сховища
+  const ns = useNotes(() => (gameKey ? loadNotes(localStorage, gameKey) : []))
+  useEffect(() => {
+    if (gameKey) saveNotes(localStorage, gameKey, ns.notes)
+  }, [gameKey, ns.notes])
   const net = window.net
   const adminMode = isHost && admin.open
   const [adminMsg, setAdminMsg] = useState('')
@@ -165,7 +174,8 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
           orders={state.phase === 'move' ? (adminMode && info ? [...orders, ...othersOrders(info, state.units, power)] : orders) : []}
           onSelectUnit={selectUnit} targets={toolActive ? adminTargets : targets} pickableUnits={toolActive ? [] : pickable}
           onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
-          onPickProvince={toolActive ? adminPickProvince : undefined} />
+          onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? ns.open : undefined}
+          tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} />
         <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />
       </div>
       <aside className="sidebar">
@@ -281,6 +291,8 @@ export function NetGame({ view, map, mapView, isHost, chat, admin, onLeave }: Pr
         )}
 
         {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
+
+        {gameKey && <NotesCard map={map} ns={ns} />}
 
         <section className="card">
           <h3>{t('game.log')}</h3>

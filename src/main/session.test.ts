@@ -141,7 +141,7 @@ describe('мережева сесія застосунку (хост + кліє�
     const r = await host.s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
     if (!r.ok) throw new Error(r.error)
     const guest = make(guestStore)
-    await guest.s.join({ invite: r.invite, name: 'Гість' })
+    const first = await guest.s.join({ invite: r.invite, name: 'Гість' })
     host.s.claim('P')
     guest.s.claim('Q')
     await until(() => guest.view()?.players.filter((p) => p.power).length === 2)
@@ -160,8 +160,13 @@ describe('мережева сесія застосунку (хост + кліє�
     await until(() => again.view()?.yourPower === 'P')
     expect(again.view()?.started).toBe(true)
     const back = make(guestStore)
-    expect((await back.s.join({ invite: r2.invite, name: 'Гість' })).ok).toBe(true)
+    const rejoin = await back.s.join({ invite: r2.invite, name: 'Гість' })
+    expect(rejoin.ok).toBe(true)
     await until(() => back.view()?.yourPower === 'Q')
+    // Ключ партії для приватних міток не змінюється після «Продовжити»
+    expect(r2.gameKey).toBe(r.gameKey)
+    expect(r.gameKey).toBe(`h:${id}`)
+    expect(first.ok && first.gameKey).toBe(rejoin.ok && rejoin.gameKey)
   })
 
   /** Хост із двома гравцями-ботами не потрібен: досить розпочати гру одним хостом */

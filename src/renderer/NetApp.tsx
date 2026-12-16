@@ -18,6 +18,8 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   useLang()
   const [connected, setConnected] = useState(false)
   const [info, setInfo] = useState<HostInfo | null>(null)
+  /** Ключ партії для приватних міток: від хоста (слот збереження) чи з коду запрошення */
+  const [gameKey, setGameKey] = useState<string | undefined>()
   const [view, setView] = useState<PlayerView | null>(null)
   const [error, setError] = useState('')
   const chat = useChat(view?.yourPower ?? null)
@@ -49,6 +51,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     setConnected(false)
     setView(null)
     setInfo(null)
+    setGameKey(undefined)
     chat.reset()
     admin.setOpen(false)
     onExit()
@@ -59,8 +62,8 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
       <>
         {toast}
         <Lobby mode={mode} onBack={onExit}
-          onHosted={(i) => { setInfo(i); setConnected(true) }}
-          onJoined={() => setConnected(true)} />
+          onHosted={(i) => { setInfo(i); setGameKey(i.gameKey); setConnected(true) }}
+          onJoined={(key) => { setGameKey(key); setConnected(true) }} />
       </>
     )
   }
@@ -71,7 +74,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     <>
       {toast}
       {view.started
-        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} chat={chat} admin={admin} onLeave={leave} />
+        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} gameKey={gameKey} chat={chat} admin={admin} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}
     </>
   )

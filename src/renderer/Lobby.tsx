@@ -10,7 +10,7 @@ interface Props {
   mode: 'host' | 'join'
   onBack: () => void
   onHosted: (info: HostInfo) => void
-  onJoined: () => void
+  onJoined: (gameKey?: string) => void
 }
 
 /** Екран створення гри чи приєднання за кодом запрошення */
@@ -46,7 +46,7 @@ export function Lobby({ mode, onBack, onHosted, onJoined }: Props) {
     } else {
       const r = await net.join({ invite: invite.trim(), name: name.trim() })
       setBusy(false)
-      if (r.ok) onJoined()
+      if (r.ok) onJoined(r.gameKey)
       else setError(tr(r.error))
     }
   }

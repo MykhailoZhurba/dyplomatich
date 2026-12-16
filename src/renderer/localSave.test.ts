@@ -55,4 +55,14 @@ describe('автозбереження локальної гри', () => {
     writeLocalSave(st, { ...save, mapId: 'ghost', customMap: { title: 'x', map: europeDef as never, view } })
     expect(loadLocalSave(st, () => false)).toBeNull()
   })
+
+  it('мітки зберігаються разом з партією, а старе збереження без них читається', () => {
+    const st = memory()
+    writeLocalSave(st, { ...save, notes: [{ prov: 'a1', text: 'ворог тут' }] })
+    expect(loadLocalSave(st, () => true)?.notes).toEqual([{ prov: 'a1', text: 'ворог тут' }])
+    writeLocalSave(st, save)
+    expect(loadLocalSave(st, () => true)?.notes).toBeUndefined()
+    st.setItem('local-save', JSON.stringify({ ...save, notes: [{ prov: 5 }, { prov: 'a', text: 'ok' }] }))
+    expect(loadLocalSave(st, () => true)?.notes).toEqual([{ prov: 'a', text: 'ok' }])
+  })
 })
