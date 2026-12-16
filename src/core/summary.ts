@@ -43,12 +43,13 @@ export interface SummaryUnit {
 
 export interface SummaryEvent {
   kind: SummaryKind
-  phase: Phase
   /** Держава, якої стосується подія: власник юніта, новий власник провінції, вибула, зрадник */
   power?: PowerId
   /** Друга держава: хто вибив юніт, у кого забрали провінцію, з ким розірвано союз */
   other?: PowerId | null
   unit?: SummaryUnit
+  /** Провінція, власник якої змінився (`captured`, `painted`) */
+  province?: ProvinceId
   /** Звідки (вузол) і куди (вузол) */
   from?: Node
   to?: Node
@@ -58,8 +59,33 @@ export interface SummaryEvent {
   /** Тип наказу, який не вдався */
   order?: Order['type']
   winners?: PowerId[]
-  /** Провінції події: за першою карта підсвічується й центрується; за ними ж працює фільтр видимості */
-  provinces: ProvinceId[]
+}
+
+/**
+ * Провінції події: за першою карта підсвічується й центрується; за ними ж працює фільтр видимості.
+ * Не зберігаються в події, а рахуються з її полів, щоб підсумок лишався малим у мережі.
+ */
+export function eventProvinces(e: SummaryEvent): ProvinceId[] {
+  const at = (n: Node | undefined): ProvinceId[] => (n ? [provOf(n)] : [])
+  switch (e.kind) {
+    case 'move':
+    case 'retreat':
+      return [...at(e.to), ...at(e.from)]
+    case 'dislodged':
+      return [...at(e.from), ...(e.attackFrom ? [e.attackFrom] : [])]
+    case 'failed':
+      return [...at(e.from), ...at(e.to)]
+    case 'built':
+      return at(e.to)
+    case 'destroyed':
+    case 'disbanded':
+      return at(e.from)
+    case 'captured':
+    case 'painted':
+      return e.province ? [e.province] : []
+    default:
+      return []
+  }
 }
 
 /** Підсумок розрахунку: одна фаза, чи кілька поспіль одного ходу (ХІД і ПОФАРБУВАННЯ) */
@@ -73,7 +99,7 @@ export interface TurnSummary {
 }
 
 /** Найбільше подій в одному підсумку: кадр реле обмежений (70 КБ) */
-export const MAX_SUMMARY_EVENTS = 150
+export const MAX_SUMMARY_EVENTS = 80
 
 const PHASE_RANK: Record<Phase, number> = { move: 0, retreat: 1, paint: 2, form: 3 }
 
@@ -86,7 +112,6 @@ const pairKey = (x: Alliance): string => `${x.a}|${x.b}`
 /** Рух, вибиті юніти й власні невдалі накази фази ХІД */
 function moveEvents(before: GameState, after: GameState, result: MoveResult | undefined, map: GameMap, detail: (owner: PowerId) => boolean): SummaryEvent[] {
   const out: SummaryEvent[] = []
-  const phase: Phase = 'move'
   const now = new Map(after.units.map((u) => [u.id, u]))
   const dislodged = new Map(after.retreats.map((r) => [r.unit.id, r]))
   for (const u of before.units) {
@@ -94,17 +119,17 @@ function moveEvents(before: GameState, after: GameState, result: MoveResult | un
     const a = now.get(u.id)
     if (d) {
       const by = after.units.find((x) => provOf(x.at) === provOf(u.at) && x.owner !== u.owner) ?? after.units.find((x) => provOf(x.at) === provOf(u.at))
-      out.push({ kind: 'dislodged', phase, power: u.owner, other: by?.owner ?? null, unit: sumUnit(u), from: u.at, attackFrom: d.attackFrom, provinces: [provOf(u.at), d.attackFrom] })
+      out.push({ kind: 'dislodged', power: u.owner, other: by?.owner ?? null, unit: sumUnit(u), from: u.at, attackFrom: d.attackFrom })
       continue
     }
     if (a && a.at !== u.at) {
-      out.push({ kind: 'move', phase, power: u.owner, unit: sumUnit(a), from: u.at, to: a.at, provinces: [provOf(a.at), provOf(u.at)] })
+      out.push({ kind: 'move', power: u.owner, unit: sumUnit(a), from: u.at, to: a.at })
       continue
     }
     const r = result?.report[u.id]
     if (!r || !detail(u.owner)) continue
     const failed = failure(map, u, r)
-    if (failed) out.push({ kind: 'failed', phase, power: u.owner, unit: sumUnit(u), from: u.at, ...failed.fields, provinces: [provOf(u.at), ...(failed.fields.to ? [provOf(failed.fields.to)] : [])] })
+    if (failed) out.push({ kind: 'failed', power: u.owner, unit: sumUnit(u), from: u.at, ...failed.fields })
   }
   return out
 }
@@ -125,10 +150,8 @@ function retreatEvents(before: GameState, after: GameState): SummaryEvent[] {
   const now = new Map(after.units.map((u) => [u.id, u]))
   return before.retreats.map((r): SummaryEvent => {
     const a = now.get(r.unit.id)
-    const base = { phase: 'retreat' as const, power: r.unit.owner, unit: sumUnit(r.unit), from: r.unit.at }
-    return a
-      ? { kind: 'retreat', ...base, to: a.at, provinces: [provOf(a.at), provOf(r.unit.at)] }
-      : { kind: 'destroyed', ...base, provinces: [provOf(r.unit.at)] }
+    const base = { power: r.unit.owner, unit: sumUnit(r.unit), from: r.unit.at }
+    return a ? { kind: 'retreat', ...base, to: a.at } : { kind: 'destroyed', ...base }
   })
 }
 
@@ -137,13 +160,13 @@ function formEvents(before: GameState, after: GameState, gone: Set<PowerId>): Su
   const had = new Set(before.units.map((u) => u.id))
   const now = new Set(after.units.map((u) => u.id))
   return [
-    ...after.units.filter((u) => !had.has(u.id)).map((u): SummaryEvent => ({ kind: 'built', phase: 'form', power: u.owner, unit: sumUnit(u), to: u.at, provinces: [provOf(u.at)] })),
-    ...before.units.filter((u) => !now.has(u.id) && !gone.has(u.owner)).map((u): SummaryEvent => ({ kind: 'disbanded', phase: 'form', power: u.owner, unit: sumUnit(u), from: u.at, provinces: [provOf(u.at)] }))
+    ...after.units.filter((u) => !had.has(u.id)).map((u): SummaryEvent => ({ kind: 'built', power: u.owner, unit: sumUnit(u), to: u.at })),
+    ...before.units.filter((u) => !now.has(u.id) && !gone.has(u.owner)).map((u): SummaryEvent => ({ kind: 'disbanded', power: u.owner, unit: sumUnit(u), from: u.at }))
   ]
 }
 
 /** Зміни власників: фарбування провінцій і захоплення ТЦК. Власники публічні, тож це видно всім */
-function ownerEvents(map: GameMap, before: GameState, after: GameState, gone: Set<PowerId>, phase: Phase): SummaryEvent[] {
+function ownerEvents(map: GameMap, before: GameState, after: GameState, gone: Set<PowerId>): SummaryEvent[] {
   const out: SummaryEvent[] = []
   for (const id of Object.keys(after.owners)) {
     const from = before.owners[id] ?? null
@@ -151,18 +174,18 @@ function ownerEvents(map: GameMap, before: GameState, after: GameState, gone: Se
     if (from === to) continue
     // Вибування обнуляє провінції держави: це описує окрема подія
     if (to === null && from !== null && gone.has(from)) continue
-    out.push({ kind: map.provinces[id]?.supplyCenter ? 'captured' : 'painted', phase, power: to ?? undefined, other: from, provinces: [id] })
+    out.push({ kind: map.provinces[id]?.supplyCenter ? 'captured' : 'painted', power: to ?? undefined, other: from, province: id })
   }
   return out
 }
 
 /** Союзи, що зникли за розрахунок (зради), крім тих, що пішли разом із вибулою державою. Видно учасникам, оголошені видно всім */
-function allianceEvents(before: GameState, after: GameState, gone: Set<PowerId>, phase: Phase, viewer: PowerId | null): SummaryEvent[] {
+function allianceEvents(before: GameState, after: GameState, gone: Set<PowerId>, viewer: PowerId | null): SummaryEvent[] {
   const kept = new Set(after.alliances.map(pairKey))
   return before.alliances
     .filter((x) => !kept.has(pairKey(x)) && !gone.has(x.a) && !gone.has(x.b))
     .filter((x) => viewer === null || x.announced || x.a === viewer || x.b === viewer)
-    .map((x): SummaryEvent => ({ kind: 'allianceBroken', phase, power: x.a, other: x.b, provinces: [] }))
+    .map((x): SummaryEvent => ({ kind: 'allianceBroken', power: x.a, other: x.b }))
 }
 
 /**
@@ -186,17 +209,25 @@ export function summarizePhase(
     ...(phase === 'move' ? moveEvents(before, after, result, map, detail) : []),
     ...(phase === 'retreat' ? retreatEvents(before, after) : []),
     ...(phase === 'form' ? formEvents(before, after, gone) : []),
-    ...ownerEvents(map, before, after, gone, phase),
-    ...allianceEvents(before, after, gone, phase, viewer),
-    ...[...gone].map((p): SummaryEvent => ({ kind: 'eliminated', phase, power: p, provinces: [] })),
-    ...(after.winners.length && !before.winners.length ? [{ kind: 'victory', phase, winners: after.winners, provinces: [] } satisfies SummaryEvent] : [])
+    ...ownerEvents(map, before, after, gone),
+    ...allianceEvents(before, after, gone, viewer),
+    ...[...gone].map((p): SummaryEvent => ({ kind: 'eliminated', power: p })),
+    ...(after.winners.length && !before.winners.length ? [{ kind: 'victory', winners: after.winners } satisfies SummaryEvent] : [])
   ]
   const rank = (e: SummaryEvent): number => SUMMARY_KIND_ORDER.indexOf(e.kind)
   return events
-    .filter((e) => e.provinces.length === 0 || e.provinces.some(visible))
+    .filter((e) => {
+      const at = eventProvinces(e)
+      return at.length === 0 || at.some(visible)
+    })
     .map((e, i) => ({ e, i }))
     .sort((x, y) => rank(x.e) - rank(y.e) || x.i - y.i)
     .map((x) => x.e)
+}
+
+/** Чи продовжує розрахунок фази `phase` ходу `turn` показаний підсумок (той самий хід, пізніша фаза) */
+export function continuesSummary(prev: Pick<TurnSummary, 'turn' | 'phase'> | null, turn: number, phase: Phase): boolean {
+  return prev !== null && prev.turn === turn && PHASE_RANK[phase] > PHASE_RANK[prev.phase]
 }
 
 /**
@@ -204,10 +235,10 @@ export function summarizePhase(
  * (ХІД, потім ВІДСТУП, ПОФАРБУВАННЯ чи ФОРМ); інакше починає новий підсумок. Занадто довгий список обрізається з кінця.
  */
 export function appendSummary(prev: TurnSummary | null, turn: number, phase: Phase, events: SummaryEvent[]): TurnSummary {
-  const chained = prev !== null && prev.turn === turn && PHASE_RANK[phase] > PHASE_RANK[prev.phase]
-  const all = chained ? [...prev.events, ...events] : events
+  const chained = continuesSummary(prev, turn, phase)
+  const all = chained && prev ? [...prev.events, ...events] : events
   const rank = (e: SummaryEvent): number => SUMMARY_KIND_ORDER.indexOf(e.kind)
   const sorted = all.map((e, i) => ({ e, i })).sort((x, y) => rank(x.e) - rank(y.e) || x.i - y.i).map((x) => x.e)
-  const more = (chained ? (prev.more ?? 0) : 0) + Math.max(0, sorted.length - MAX_SUMMARY_EVENTS)
+  const more = (chained && prev ? (prev.more ?? 0) : 0) + Math.max(0, sorted.length - MAX_SUMMARY_EVENTS)
   return { turn, phase, events: sorted.slice(0, MAX_SUMMARY_EVENTS), ...(more ? { more } : {}) }
 }

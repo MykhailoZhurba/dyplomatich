@@ -341,20 +341,49 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .save-seats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text); }
 .save-seat { display: inline-flex; align-items: center; gap: 4px; }
 
-/* Підсумок ходу */
-.summary-card { position: absolute; top: 24px; left: 24px; z-index: 6; width: min(360px, calc(100% - 100px)); max-height: calc(100% - 48px); display: flex; flex-direction: column; gap: 6px; background: rgba(26, 32, 41, 0.95); backdrop-filter: blur(4px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
-.summary-card:focus { outline: none; }
+/* Підсумок ходу: модальне вікно із затемненням, події з'являються по черзі */
+.summary-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6, 9, 14, 0.62); animation: summary-fade 0.22s ease-out; }
+.summary-dialog { width: min(520px, 100%); max-height: min(78vh, 100%); display: flex; flex-direction: column; gap: 8px; background: rgba(26, 32, 41, 0.98); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); animation: summary-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.summary-dialog:focus, .summary-dock:focus { outline: none; }
 .summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .summary-head h3 { margin: 0; }
 .summary-head button { width: auto; margin: 0; padding: 4px 8px; }
-.summary-scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.summary-scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .summary-group h4 { margin: 0 0 2px; font: 600 12px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-2); }
 .summary-group h4 .count { color: var(--muted); font-weight: 400; }
 .summary-group ul { margin: 0; padding: 0; list-style: none; }
-.summary-row { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 400 13px var(--sans); text-align: left; }
+.summary-item { animation: summary-row 0.32s ease-out backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+.summary-row { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 400 13px var(--sans); text-align: left; }
+.summary-row .summary-go { margin-left: auto; color: var(--gold-2); opacity: 0; transition: opacity 0.12s; font-size: 11px; }
 button.summary-row { cursor: pointer; }
 button.summary-row:hover, button.summary-row:focus-visible { background: var(--panel-3); }
-.summary-group li.mine .summary-row { box-shadow: inset 3px 0 0 var(--gold); }
+button.summary-row:hover .summary-go, button.summary-row:focus-visible .summary-go { opacity: 1; }
+.summary-item.mine .summary-row { box-shadow: inset 3px 0 0 var(--gold); }
 .summary-group.failed .summary-row, .summary-group.dislodged .summary-row, .summary-group.destroyed .summary-row { color: #f1b3a8; }
-.summary-card .hint { margin: 0; font-size: 12px; }
-@media (max-width: 900px) { .summary-card { width: calc(100% - 100px); } }
+.summary-dialog .hint { margin: 0; font-size: 12px; }
+.summary-ok { margin: 0; }
+/* Подію показано на карті: вікно стало панеллю збоку, карта не затемнена */
+.summary-dock { position: absolute; top: 24px; left: 24px; z-index: 6; width: min(300px, calc(100% - 100px)); display: flex; flex-direction: column; gap: 8px; background: rgba(26, 32, 41, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); animation: summary-dock 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.05); }
+.summary-count { font-size: 12px; color: var(--muted); }
+.summary-event { margin: 0; font-size: 14px; line-height: 1.4; }
+.summary-dock-actions { display: flex; gap: 6px; }
+.summary-dock-actions button { margin: 0; }
+.summary-dock-actions button:nth-child(2) { flex: 1; }
+.summary-dock > button { margin: 0; }
+@keyframes summary-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes summary-pop { from { opacity: 0; transform: translateY(14px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes summary-row { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+@keyframes summary-dock { from { opacity: 0; transform: translateX(-24px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* Перегляд події на карті: удар, зникнення, поява юніта. Без переходів, коли дошку повертають на початок */
+.token { transform-box: fill-box; transform-origin: 50% 85%; }
+.fx-shake { animation: fx-shake 0.5s ease-in-out 0.55s; }
+.fx-dislodged { animation: fx-shake 0.5s ease-in-out 0.55s, fx-fade 0.7s ease-in 1.05s forwards; }
+.fx-fade { animation: fx-fade 0.8s ease-in 0.2s forwards; }
+.fx-pop { animation: fx-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s backwards; }
+@keyframes fx-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px) rotate(-4deg); } 40% { transform: translateX(8px) rotate(4deg); } 60% { transform: translateX(-6px); } 80% { transform: translateX(5px); } }
+@keyframes fx-fade { to { opacity: 0; } }
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.1); } to { opacity: 1; transform: none; } }
+svg.instant .unit, svg.instant .owner-fill { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .fx-fade, .fx-dislodged { visibility: hidden; } }
+@media (max-width: 900px) { .summary-dock { width: calc(100% - 100px); } }

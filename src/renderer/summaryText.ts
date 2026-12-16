@@ -27,7 +27,7 @@ export function describeEvent(map: GameMap, view: MapView, e: SummaryEvent): str
       return t('summary.row.destroyed', common)
     case 'captured':
     case 'painted':
-      return t(`summary.row.${e.kind}`, { province: prov(e.provinces[0]), from: power(e.other), to: power(e.power) })
+      return t(`summary.row.${e.kind}`, { province: prov(e.province), from: power(e.other), to: power(e.power) })
     case 'built':
       return t('summary.row.built', { ...common, at: common.to })
     case 'disbanded':

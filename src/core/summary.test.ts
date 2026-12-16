@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase } from './game'
-import { appendSummary, MAX_SUMMARY_EVENTS, summarizePhase, type SummaryEvent } from './summary'
+import { appendSummary, continuesSummary, eventProvinces, MAX_SUMMARY_EVENTS, summarizePhase, type SummaryEvent } from './summary'
 import { stateWith, testMap, type U } from './testkit'
 import type { GameState, Order } from './types'
 
@@ -20,7 +20,8 @@ describe('підсумок ХОДУ: рух і вибивання', () => {
     for (const viewer of ['P', 'Q', 'R', null]) {
       const moves = summarize(r, viewer).filter((e) => e.kind === 'move')
       expect(moves).toHaveLength(1)
-      expect(moves[0]).toMatchObject({ power: 'P', from: 'p1', to: 'p0', unit: { id: 'a1', type: 'army' }, provinces: ['p0', 'p1'] })
+      expect(moves[0]).toMatchObject({ power: 'P', from: 'p1', to: 'p0', unit: { id: 'a1', type: 'army' } })
+      expect(eventProvinces(moves[0]!)).toEqual(['p0', 'p1'])
     }
   })
 
@@ -145,7 +146,7 @@ describe('підсумок: ВІДСТУП, ПОФАРБУВАННЯ, ФОРМ',
     const before = stateWith([['a1', 'P', 'army', 'p0']], { phase: 'paint' })
     const after = applyPaintPhase(testMap, before)
     expect(summarizePhase(testMap, before, after, undefined, 'Q')).toEqual([
-      { kind: 'painted', phase: 'paint', power: 'P', other: null, provinces: ['p0'] }
+      { kind: 'painted', power: 'P', other: null, province: 'p0' }
     ])
   })
 
@@ -155,7 +156,7 @@ describe('підсумок: ВІДСТУП, ПОФАРБУВАННЯ, ФОРМ',
     })
     const after = applyFormPhase(testMap, before, { builds: [], disbands: ['a2'] })
     const e = summarizePhase(testMap, before, after, undefined, 'Q')
-    expect(e.map((x) => [x.kind, x.unit?.id ?? x.provinces[0]])).toEqual([['captured', 'p6'], ['disbanded', 'a2']])
+    expect(e.map((x) => [x.kind, x.unit?.id ?? x.province])).toEqual([['captured', 'p6'], ['disbanded', 'a2']])
     expect(e[0]).toMatchObject({ power: 'P', other: null })
 
     const empty = stateWith([], { phase: 'form', afterMove: 'form', scSnapshot: { P: 2, Q: 2, R: 1 } })
@@ -177,7 +178,7 @@ describe('підсумок: ВІДСТУП, ПОФАРБУВАННЯ, ФОРМ',
   it('перемога потрапляє в підсумок один раз', () => {
     const before = stateWith([], { phase: 'form' })
     const e = summarizePhase(testMap, before, { ...before, winners: ['P'] }, undefined, null)
-    expect(e).toEqual([{ kind: 'victory', phase: 'form', winners: ['P'], provinces: [] }])
+    expect(e).toEqual([{ kind: 'victory', winners: ['P'] }])
     expect(summarizePhase(testMap, { ...before, winners: ['P'] }, { ...before, winners: ['P'] }, undefined, null)).toEqual([])
   })
 })
@@ -205,17 +206,17 @@ describe('підсумок: зради й союзи', () => {
 })
 
 describe('appendSummary', () => {
-  const ev = (kind: SummaryEvent['kind'], phase: SummaryEvent['phase'] = 'move'): SummaryEvent => ({ kind, phase, provinces: [] })
+  const ev = (kind: SummaryEvent['kind']): SummaryEvent => ({ kind })
 
   it('наступна фаза того ж ходу дописується, а події сортуються за важливістю', () => {
     const first = appendSummary(null, 3, 'move', [ev('move'), ev('dislodged')])
-    const second = appendSummary(first, 3, 'paint', [ev('painted', 'paint')])
+    const second = appendSummary(first, 3, 'paint', [ev('painted')])
     expect(second.phase).toBe('paint')
     expect(kinds(second.events)).toEqual(['dislodged', 'painted', 'move'])
   })
 
   it('новий хід починає підсумок заново', () => {
-    const first = appendSummary(null, 3, 'form', [ev('built', 'form')])
+    const first = appendSummary(null, 3, 'form', [ev('built')])
     expect(appendSummary(first, 4, 'move', [ev('move')]).events).toHaveLength(1)
     expect(appendSummary(first, 3, 'move', [ev('move')]).events).toHaveLength(1)
   })
@@ -227,5 +228,36 @@ describe('appendSummary', () => {
     expect(s.events[0]?.kind).toBe('victory')
     expect(s.more).toBe(21)
     expect(JSON.stringify(s).length).toBeLessThan(40_000)
+  })
+})
+
+describe('eventProvinces і continuesSummary', () => {
+  it('провінції події рахуються з її полів: куди, звідки, звідки атакували', () => {
+    expect(eventProvinces({ kind: 'dislodged', from: 'p4', attackFrom: 'p3' })).toEqual(['p4', 'p3'])
+    expect(eventProvinces({ kind: 'built', to: 'p1' })).toEqual(['p1'])
+    expect(eventProvinces({ kind: 'failed', from: 'p1', to: 'p0' })).toEqual(['p1', 'p0'])
+    expect(eventProvinces({ kind: 'captured', province: 'p6' })).toEqual(['p6'])
+    expect(eventProvinces({ kind: 'eliminated', power: 'Q' })).toEqual([])
+  })
+
+  it('розрахунок продовжує підсумок лише в тому ж ході й у пізнішій фазі', () => {
+    const prev = { turn: 3, phase: 'move' as const }
+    expect(continuesSummary(prev, 3, 'paint')).toBe(true)
+    expect(continuesSummary(prev, 3, 'move')).toBe(false)
+    expect(continuesSummary(prev, 4, 'retreat')).toBe(false)
+    expect(continuesSummary(null, 3, 'paint')).toBe(false)
+  })
+})
+
+describe('розмір підсумку в мережі', () => {
+  it('найгірший підсумок (повний набір найдовших подій) менший за 20 КБ, а кадр реле 70 КБ', () => {
+    const unit = { id: 'u140', type: 'fleet' as const, name: 'Флот Північного моря №140 імені адмірала' }
+    const worst: SummaryEvent = {
+      kind: 'failed', power: 'P7', other: 'P6', unit, from: 'stp/sc', to: 'stp/nc', attackFrom: 'bar', reason: 'blocked', order: 'relocate'
+    }
+    const s = appendSummary(null, 999, 'form', Array.from({ length: MAX_SUMMARY_EVENTS * 3 }, () => worst))
+    const json = JSON.stringify({ id: 99999, ...s })
+    expect(s.events).toHaveLength(MAX_SUMMARY_EVENTS)
+    expect(json.length).toBeLessThan(20_000)
   })
 })

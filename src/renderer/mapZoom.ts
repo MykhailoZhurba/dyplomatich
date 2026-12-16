@@ -34,3 +34,24 @@ export function centerOn(box: Box, full: Box, at: [number, number], minZoom = FO
   const h = box.h * (w / box.w)
   return clampBox({ x: at[0] - w / 2, y: at[1] - h / 2, w, h }, full)
 }
+
+/** Відступ від крайніх точок до краю вікна, частка ширини карти */
+const FIT_PAD = 1 / 14
+
+/**
+ * Вікно, в якому видно всі точки (провінції події): не ближче за `minZoom`, у центрі їх середина.
+ * `shift`: частка ширини вікна, на яку цілі зсуваються праворуч від центру (ліворуч лежить панель підсумку).
+ */
+export function fitPoints(box: Box, full: Box, points: [number, number][], shift = 0, minZoom = FOCUS_ZOOM): Box {
+  if (points.length === 0) return box
+  const xs = points.map((p) => p[0])
+  const ys = points.map((p) => p[1])
+  const pad = full.w * FIT_PAD
+  const aspect = box.h / box.w
+  const need = Math.max(Math.max(...xs) - Math.min(...xs) + 2 * pad, (Math.max(...ys) - Math.min(...ys) + 2 * pad) / aspect)
+  const w = Math.min(full.w, Math.max(Math.min(box.w, full.w / minZoom), need))
+  const h = w * aspect
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2 - w * shift
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2
+  return clampBox({ x: cx - w / 2, y: cy - h / 2, w, h }, full)
+}
