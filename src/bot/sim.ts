@@ -1,6 +1,6 @@
-import type { GameMap, GameState, Order, PowerId, VictoryMode } from '../core'
+import type { GameMap, GameOptions, GameState, Order, PowerId, VictoryMode } from '../core'
 import {
-  applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, areFriends, createGame, validateOrder
+  applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, areFriends, createGame, fogged, validateOrder
 } from '../core'
 import { updateBotMemory } from './memory'
 import { createRng } from './rng'
@@ -11,6 +11,8 @@ export interface SimOptions {
   /** Стоп, коли хід гри досягне цього номера */
   maxTurns: number
   victoryMode?: VictoryMode
+  /** Налаштування партії (наприклад, туман: боти тоді бачать лише своє) */
+  options?: GameOptions
 }
 
 export interface SimResult {
@@ -27,14 +29,14 @@ type Out<P extends BotOutput['phase']> = Extract<BotOutput, { phase: P }>
 export function playBotGame(map: GameMap, botOf: Bot | ((power: PowerId) => Bot), opts: SimOptions): SimResult {
   const botFor = (power: PowerId): Bot => ('decide' in botOf ? botOf : botOf(power))
   const rng = createRng(opts.seed)
-  let state = createGame(map, opts.victoryMode ?? 'majority')
+  let state = createGame(map, opts.victoryMode ?? 'majority', opts.options)
   let invalidOrders = 0
   let memory: BotMemory = {}
   const decide = <P extends BotOutput['phase']>(phase: P): Out<P>[] =>
     map.powers
       .filter((p) => !state.eliminated.includes(p))
       .map((power, i) => {
-        const out = botFor(power).decide({ map, power, state, seed: (opts.seed * 7919 + state.turn * 131 + i * 17) >>> 0, ...(memory[power] ? { memory: memory[power] } : {}) })
+        const out = botFor(power).decide({ map, power, state: fogged(map, state, power), seed: (opts.seed * 7919 + state.turn * 131 + i * 17) >>> 0, ...(memory[power] ? { memory: memory[power] } : {}) })
         if (out.phase !== phase) throw new Error(`Бот ${power} повернув фазу ${out.phase}, а очікувалась ${phase}`)
         return out as Out<P>
       })

@@ -58,6 +58,11 @@ export function GameSetupPanel({ map, view, draft, onChange, unclaimed, keep = [
           onChange={(e) => set({ startWeek: toInt(e.target.value) ?? 1 })} />
       </label>
       <p className="hint">{t('setup.startWeek.note', { range: weekRange(1, Math.min(START_WEEK_MAX, Math.max(START_WEEK_MIN, draft.startWeek))) })}</p>
+      <label className="setup-check">
+        <input type="checkbox" checked={!!draft.fog} onChange={(e) => set({ fog: e.target.checked })} />
+        <span>{t('setup.fog')}</span>
+      </label>
+      <p className="hint">{t('setup.fog.note')}</p>
       {unclaimed && (
         <>
           <h4>{t('setup.unclaimed')}</h4>

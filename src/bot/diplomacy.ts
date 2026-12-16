@@ -2,7 +2,7 @@ import type { PowerId } from '../core'
 import { areAllied, neighborProvinces, provOf, scCount } from '../core'
 import { holdsGrudge } from './memory'
 import type { Rng } from './rng'
-import type { AllyAction, BotInput } from './types'
+import type { AllyAction, BotInput, TreatyAction } from './types'
 
 /** Як охоче бот укладає союзи й чи зраджує. Рівні відрізняються лише цими числами */
 export interface DiplomacyStyle {
@@ -25,6 +25,9 @@ const MAX_ALLIES = 2
 const THREAT_RATIO = 1.8
 const THREAT_MIN_SC = 8
 
+/** Чи прийме бот союз (чи договір) від держави з `theirs` ЦС, маючи `count` союзників і `mine` ЦС */
+const acceptable = (count: number, theirs: number, mine: number): boolean => count < MAX_ALLIES && theirs <= mine * 2.2 + 3
+
 const alive = ({ map, state }: BotInput, power: PowerId): PowerId[] => map.powers.filter((p) => p !== power && !state.eliminated.includes(p))
 
 /** Відповіді на пропозиції та, можливо, власна пропозиція сусіду */
@@ -36,7 +39,7 @@ export function decideAllyActions(input: BotInput, style: DiplomacyStyle, rng: R
   const actions: AllyAction[] = []
   let count = allies.length
   for (const pr of state.proposals.filter((x) => x.to === power)) {
-    const fine = count < MAX_ALLIES && sc(pr.from) <= mine * 2.2 + 3 && !holdsGrudge(input.memory, pr.from)
+    const fine = acceptable(count, sc(pr.from), mine) && !holdsGrudge(input.memory, pr.from)
     if (fine && rng() < style.accept) {
       actions.push({ action: 'accept', other: pr.from })
       count++
@@ -89,4 +92,18 @@ export function decideBetrayals(input: BotInput, style: DiplomacyStyle): PowerId
     const need = sc < mine ? style.calculating.minGainWeaker : style.calculating.minGain
     return betrayalGain(input, p) >= need
   })
+}
+
+/** Відповіді на пропозиції договорів: приймає, якщо прийняв би союз із цією державою (чинний союзник теж підходить) */
+export function decideTreatyActions(input: BotInput, style: DiplomacyStyle, rng: Rng): TreatyAction[] {
+  const { map, power, state } = input
+  const sc = (p: PowerId) => scCount(map, state.owners, p)
+  const count = alive(input, power).filter((p) => areAllied(state, power, p)).length
+  return (state.treaties ?? [])
+    .filter((t) => t.status === 'proposed' && t.proposedBy !== power && (t.a === power || t.b === power))
+    .map((t): TreatyAction => {
+      const from = t.proposedBy
+      const fine = !holdsGrudge(input.memory, from) && (areAllied(state, power, from) || acceptable(count, sc(from), sc(power)))
+      return { action: fine && rng() < style.accept ? 'accept' : 'decline', id: t.id }
+    })
 }

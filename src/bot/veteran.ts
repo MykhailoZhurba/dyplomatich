@@ -2,7 +2,7 @@ import type { GameMap, GameState, Order, PowerId } from '../core'
 import {
   applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, areFriends, breakAlliance, formStatus, neighborProvinces, provOf, scCount
 } from '../core'
-import { decideAllyActions, decideBetrayals, VETERAN_STYLE } from './diplomacy'
+import { decideAllyActions, decideBetrayals, decideTreatyActions, VETERAN_STYLE } from './diplomacy'
 import { candidateSets, FORECAST_SCENARIOS, HARD_CANDIDATES, forecast, makeEval, scoreSet, type Eval } from './hard'
 import { grudgeOf } from './memory'
 import { mediumBot, mediumMoveOrders } from './medium'
@@ -151,6 +151,8 @@ export function veteranOrders(input: BotInput, betray: PowerId[], budgetMs: numb
 export const veteranBot: Bot = {
   remembers: true,
   diplomacy: (input) => decideAllyActions(input, VETERAN_STYLE, createRng(input.seed)),
+  // Договори приймає за правилом союзів, але не від того, на кого тримає образу
+  treaties: (input) => decideTreatyActions(input, VETERAN_STYLE, createRng(input.seed)),
   decide(input: BotInput): BotOutput {
     if (input.state.phase !== 'move') return mediumBot.decide(input)
     const betray = decideBetrayals(input, VETERAN_STYLE)

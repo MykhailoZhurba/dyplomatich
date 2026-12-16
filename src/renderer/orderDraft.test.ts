@@ -3,7 +3,7 @@ import { buildMap, createGame, type MapDef } from '../core'
 import europeDef from '../../maps/europe/map.json'
 import { buildSlots, formStatus } from '../core'
 import { applyMovePhase } from '../core'
-import { convoyChain, buildDraftKey, buildsFromDraft, convoyDestinations, draftFromBuilds, moveOptions, relocateOptions, supportableUnits, withConvoys } from './orderDraft'
+import { convoyChain, buildDraftKey, buildsFromDraft, convoyDestinations, defaultOrder, draftFromBuilds, moveOptions, orderKinds, relocateOptions, supportableUnits, withConvoys } from './orderDraft'
 import { demoMap } from './mapData'
 
 describe('чернетка наказів', () => {
@@ -119,5 +119,29 @@ describe('чернетка наказів', () => {
       const { state: next } = applyMovePhase(demoMap, s, orders)
       expect(next.units.find((u) => u.id === 'a')?.at).toBe('c44')
     })
+  })
+})
+
+describe('доступні типи наказу', () => {
+  const state = createGame(demoMap)
+
+  it('конвой пропонується лише флоту в морі, переміщення лише коли є куди', () => {
+    const fleet = state.units.find((u) => u.type === 'fleet')!
+    const army = state.units.find((u) => u.type === 'army')!
+    expect(orderKinds(demoMap, state.units, army, 'hold')).not.toContain('convoy')
+    expect(orderKinds(demoMap, state.units, army, 'hold')).toContain('relocate')
+    const atSea = { ...fleet, at: 'c00' }
+    expect(orderKinds(demoMap, [atSea, army], atSea, 'hold')).toContain('convoy')
+    expect(orderKinds(demoMap, [atSea], atSea, 'hold')).not.toContain('convoy') // армії немає
+    // уже обраний тип лишається в списку
+    expect(orderKinds(demoMap, state.units, army, 'convoy')).toContain('convoy')
+  })
+
+  it('типовий наказ бере першу допустиму ціль', () => {
+    const army = state.units.find((u) => u.type === 'army')!
+    const order = defaultOrder(demoMap, state.units, army, 'move')
+    expect(order).toMatchObject({ type: 'move', unit: army.id })
+    expect(moveOptions(demoMap, army, state.units)).toContain((order as { to: string }).to)
+    expect(defaultOrder(demoMap, state.units, army, 'supportMove')).toEqual({ type: 'supportMove', unit: army.id, target: '' })
   })
 })

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from '../shared/protocol'
-import { CHAT_ALL, MAX_CHAT_TEXT } from '../shared/protocol'
-import { getLang, powerName, safe, t, useLang } from './i18n'
+import { CHAT_ALL, CHAT_SYSTEM, MAX_CHAT_TEXT } from '../shared/protocol'
+import { getLang, powerName, safe, t, tr, useLang } from './i18n'
 import { PowerIcon, type PowerLook } from './PowerIcon'
 
 const hhmm = (at: number) => new Date(at).toLocaleTimeString(getLang() === 'en' ? 'en-GB' : 'uk-UA', { hour: '2-digit', minute: '2-digit' })
 
 /** Канал повідомлення з погляду гравця: 'all' або держава співрозмовника */
-const channelOf = (m: ChatMessage, power: string | null) => (m.to === CHAT_ALL ? CHAT_ALL : m.from === power ? m.to : m.from)
+const channelOf = (m: ChatMessage, power: string | null) => (m.to === CHAT_ALL || m.from === CHAT_SYSTEM ? CHAT_ALL : m.from === power ? m.to : m.from)
 
 /** Стан чату живе над NetGame (той перемонтовується щохвилі фази), тому тут, а не в панелі */
 export function useChat(power: string | null) {
@@ -34,10 +34,12 @@ export function useChat(power: string | null) {
 const look = (looks: Record<string, PowerLook | undefined>, p: string): PowerLook => looks[p] ?? { name: p, color: '#888' }
 
 function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook | undefined> }) {
+  // Службове повідомлення хоста (напр. порушення таємного договору): його текст народився українською
+  if (m.from === CHAT_SYSTEM) return <li className="chat-msg system"><span className="time">{hhmm(m.at)}</span> <b>{t('chat.system')}</b>: {tr(m.text)}</li>
   const from = look(looks, m.from)
   return (
     <li className="chat-msg">
-      <PowerIcon look={looks[m.from]} id={m.from} size={16} />
+      <PowerIcon look={looks[m.from]} id={m.from} size={16} powers={looks} />
       <span className="time">{hhmm(m.at)}</span> <b style={{ color: from.color }}>{powerName(from, m.from)}</b>: {safe(m.text)}
     </li>
   )
@@ -89,7 +91,7 @@ export function ChatWindow({ open, setOpen, messages, looks, tabs, unread, onSen
         <div className="chat-tabs">
           {tabs.map((x) => (
             <button key={x.id} className={`small chat-tab${x.active ? ' active' : ''}`} onClick={x.onPick}>
-              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={14} />}
+              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={14} powers={looks} />}
               {x.label}{x.unread > 0 && <span className="unread">{x.unread}</span>}
             </button>
           ))}

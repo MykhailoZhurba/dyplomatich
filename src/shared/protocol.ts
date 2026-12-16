@@ -1,6 +1,6 @@
 import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
-import { MAX_UNIT_NAME, type AdminEdit, type Build, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice } from '../core'
+import { MAX_CLAUSES, MAX_UNIT_NAME, type AdminEdit, type Build, type Clause, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice, type TurnSummary } from '../core'
 
 /** Версія протоколу. Нові можливості позначаються прапорцями в join, щоб новий клієнт міг грати зі старим хостом */
 export const PROTOCOL_VERSION = 2
@@ -13,10 +13,14 @@ export const MAX_MESSAGE_BYTES = 64 * 1024
 export const MAX_CHAT_TEXT = 500
 /** Отримувач загального чату */
 export const CHAT_ALL = 'all'
+/** Відправник службових повідомлень хоста (напр. про порушення таємного договору): їх бачить лише адресат */
+export const CHAT_SYSTEM = 'host'
 
 export type ClientMsg =
-  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true }
+  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true; /** приєднатися глядачем: без держави, зі затримкою в один хід */ spectate?: true }
   | { t: 'claim'; power: PowerId }
+  /** Голос за нічию (`true`) чи його відкликання; діє в будь-якій фазі, поки гра йде */
+  | { t: 'draw'; vote: boolean }
   /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
   | { t: 'orders'; orders: Order[]; betray?: PowerId[] }
   | { t: 'retreats'; choices: RetreatChoice[] }
@@ -25,6 +29,8 @@ export type ClientMsg =
   /** Змінити власний нікнейм (видно всім у списку гравців) */
   | { t: 'setName'; name: string }
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
+  /** Договір з пунктами. `propose`: `other` і `clauses`; решта дій: `id` договору, `other` це друга сторона */
+  | { t: 'treaty'; action: 'propose' | 'accept' | 'decline' | 'cancel' | 'announce'; other: PowerId; clauses?: Clause[]; id?: number }
   /** `to`: 'all' (загальний чат) або держава (приватне повідомлення) */
   | { t: 'chat'; to: string; text: string }
   /** Прохання до бота `bot` підтримати атаку юніта `unit` на провінцію `to` або (без `to`) його оборону */
@@ -51,6 +57,8 @@ interface PlayerInfo {
   name: string
   power: PowerId | null
   connected: boolean
+  /** Глядач: без держави, бачить гру із затримкою */
+  spectator?: true
 }
 
 /** Що бачить гравець: чужих наказів і чужих таємних союзів тут немає */
@@ -59,6 +67,8 @@ export interface PlayerView {
   /** Id карти (src/shared/maps.ts): гравці беруть геометрію зі свого застосунку */
   mapId: string
   yourPower: PowerId | null
+  /** Ви глядач: стан затримано на хід, наказів і чату немає */
+  spectator?: true
   players: PlayerInfo[]
   started: boolean
   /** Держави, за які грає бот */
@@ -74,10 +84,16 @@ export interface PlayerView {
   /** Ваші прохання до ботів у цій фазі та їхні відповіді */
   myHelp?: HelpStatus[]
   log: string[]
+  /** Підсумок останнього розрахунку для вашої держави (чужі накази й причини невдач не розкриваються); `id` росте з кожним розрахунком */
+  lastSummary?: TurnSummary & { id: number }
   /** Запис усієї партії: лише для старих клієнтів (0.4.0), після кінця гри */
   replay?: ReplayFrame[]
   /** Гра скінчилась, запис можна попросити в хоста (`getReplay`) */
   replayReady?: true
+  /** Дедлайн поточної фази (мс від епохи за годинником хоста); старі клієнти поле ігнорують */
+  deadline?: { at: number; auto: boolean }
+  /** Годинник хоста в мить відправки (мс від епохи): клієнт рахує поправку до свого годинника для відліку й свіжості чату */
+  hostNow?: number
 }
 
 /** Прохання до бота про допомогу й відповідь на нього */
@@ -123,6 +139,13 @@ function parseOrder(o: unknown): Order | null {
   }
 }
 
+function parseClause(c: unknown): Clause | null {
+  if (!isObj(c)) return null
+  if (c['t'] === 'nonAggression') return Number.isInteger(c['until']) && (c['until'] as number) > 0 && (c['until'] as number) < 1_000_000 ? { t: 'nonAggression', until: c['until'] as number } : null
+  if (c['t'] === 'claim') return isStr(c['province']) && isStr(c['by']) ? { t: 'claim', province: c['province'], by: c['by'] } : null
+  return null
+}
+
 function parseList<T>(xs: unknown, one: (x: unknown) => T | null): T[] | null {
   if (!Array.isArray(xs) || xs.length > MAX_ORDERS) return null
   const out: T[] = []
@@ -142,9 +165,11 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
       if (!raw['name'].trim()) return null
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
-      return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}) }
+      return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}), ...(raw['spectate'] === true ? { spectate: true as const } : {}) }
     case 'claim':
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
+    case 'draw':
+      return typeof raw['vote'] === 'boolean' ? { t: 'draw', vote: raw['vote'] } : null
     case 'orders': {
       const orders = parseList(raw['orders'], parseOrder)
       const betray = raw['betray'] === undefined ? [] : parseList<string>(raw['betray'], (x) => (isStr(x) ? x : null))
@@ -173,6 +198,16 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const a = raw['action']
       if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'break' || a === 'announce')) return null
       return { t: 'ally', action: a, other: raw['other'] }
+    }
+    case 'treaty': {
+      const a = raw['action']
+      if (!isStr(raw['other']) || !(a === 'propose' || a === 'accept' || a === 'decline' || a === 'cancel' || a === 'announce')) return null
+      if (a === 'propose') {
+        const clauses = Array.isArray(raw['clauses']) && raw['clauses'].length >= 1 && raw['clauses'].length <= MAX_CLAUSES ? parseList(raw['clauses'], parseClause) : null
+        return clauses ? { t: 'treaty', action: a, other: raw['other'], clauses } : null
+      }
+      const id = raw['id']
+      return typeof id === 'number' && Number.isInteger(id) && id > 0 && id < 1_000_000 ? { t: 'treaty', action: a, other: raw['other'], id } : null
     }
     case 'chat': {
       const text = typeof raw['text'] === 'string' ? raw['text'].trim() : ''

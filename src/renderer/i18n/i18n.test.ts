@@ -130,6 +130,12 @@ describe('повідомлення рушія й хоста', () => {
     expect(translateMessage('Сусідство a-b несиметричне')).toBe('Adjacency a-b is not symmetric')
     expect(translateMessage('Щось невідоме')).toBe('Щось невідоме')
   })
+  it('рядки про порушення договорів і помилки договорів перекладаються', () => {
+    expect(translateMessage('Велика Британія порушила договір з Францією (ненапад)')).toBe('Велика Британія violated the treaty with Францією (non-aggression)')
+    expect(translateMessage('GBR порушила договір з FRA (провінція Париж)')).toBe('GBR violated the treaty with FRA (province Париж)')
+    expect(translateMessage('Такого договору немає')).toBe('No such treaty')
+    expect(translateMessage('У договорі не більше 5 пунктів')).toBe('A treaty has at most 5 clauses')
+  })
   it('tr() працює лише в англійському режимі', () => {
     expect(tr('Гра заповнена')).toBe('Гра заповнена')
     setLang('en')

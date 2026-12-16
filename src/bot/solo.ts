@@ -1,4 +1,5 @@
 import type { Build, GameMap, GameState, Order, PowerId, RetreatChoice } from '../core'
+import { fogged } from '../core'
 import { createBot } from './create'
 import type { BotLevel, BotMemory } from './types'
 
@@ -17,7 +18,7 @@ export function botDecisions(map: GameMap, state: GameState, humans: readonly Po
   const out: BotDecisions = { orders: [], choices: [], builds: [], disbands: [], betrayals: [] }
   const botPowers = map.powers.filter((p) => !humans.includes(p) && !state.eliminated.includes(p))
   botPowers.forEach((power, i) => {
-    const d = bot.decide({ map, power, state, seed: (seed + i * 17) >>> 0, ...(memory[power] ? { memory: memory[power] } : {}) })
+    const d = bot.decide({ map, power, state: fogged(map, state, power), seed: (seed + i * 17) >>> 0, ...(memory[power] ? { memory: memory[power] } : {}) })
     if (d.phase === 'move') {
       out.orders.push(...d.orders)
       out.betrayals.push(...d.betray.map((other): [PowerId, PowerId] => [power, other]))

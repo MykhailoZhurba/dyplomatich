@@ -36,10 +36,18 @@ export interface AllyAction {
   other: PowerId
 }
 
+/** Відповідь бота на пропозицію договору (за id договору) */
+export interface TreatyAction {
+  action: 'accept' | 'decline'
+  id: number
+}
+
 export interface Bot {
   /** Бот веде пам'ять образ: хост і одиночна гра оновлюють її після кожного ходу */
   readonly remembers?: boolean
   decide(input: BotInput): BotOutput
   /** Відповіді на пропозиції союзу й власні пропозиції. Рівень «Новачок» лише відповідає */
   diplomacy(input: BotInput): AllyAction[]
+  /** Відповіді на пропозиції договорів: боти приймають їх за тим самим правилом, що й союзи */
+  treaties(input: BotInput): TreatyAction[]
 }
