@@ -18,6 +18,12 @@ import { PowerIcon } from './PowerIcon'
 import { RetreatPanel } from './RetreatPanel'
 import { useSummaryLayer, useSummaryUi } from './useTurnSummary'
 import { Replay } from './replay/Replay'
+import { CheckDialog, useSubmitGuard } from './CheckDialog'
+import { emptyDraft, loadDraft, pruneDraft } from './draftStore'
+import { runHotkey } from './hotkeys'
+import { checkForm, checkOrders, type OrderWarning } from './orderCheck'
+import { useDraftSync } from './useDraftSync'
+import { useHotkeys } from './useHotkeys'
 import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
@@ -41,22 +47,30 @@ interface Props {
 }
 
 const newSeed = (): number => Math.floor(Math.random() * 4294967296)
+const newGameId = (): string => `${newSeed().toString(36)}${Date.now().toString(36)}`
 
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
 export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', initial, setup, onExit }: Props) {
   useLang()
+  const [gameId] = useState(() => initial?.gameId ?? newGameId())
   const [game, setGame] = useState<GameState>(() => initial?.game ?? createGame(map, setup?.victoryMode, setup?.options))
-  const [drafts, setDrafts] = useState<Record<string, Order>>({})
+  // Продовження партії: незздані накази цього ходу й фази повертаються зі сховища
+  const [restored] = useState(() => {
+    const g = initial?.game
+    const saved = g && loadDraft(localStorage, { game: `local:${gameId}`, turn: g.turn, phase: g.phase, power: human ?? '*' })
+    return g && saved ? pruneDraft(g, saved, human) : emptyDraft()
+  })
+  const [drafts, setDrafts] = useState<Record<string, Order>>(restored.orders)
   const [selected, setSelected] = useState<string | null>(null)
-  const [retreats, setRetreats] = useState<Record<string, string>>({})
-  const [builds, setBuilds] = useState<BuildDraft>({})
-  const [disbands, setDisbands] = useState<string[]>([])
+  const [retreats, setRetreats] = useState<Record<string, string>>(restored.retreats)
+  const [builds, setBuilds] = useState<BuildDraft>(restored.builds)
+  const [disbands, setDisbands] = useState<string[]>(restored.disbands)
   const [log, setLog] = useState<string[]>(() => initial?.log ?? [])
   // Одиночна гра: фрази ботів ідуть в окреме вікно чату, а не в журнал
   const [chat, setChat] = useState<ChatMessage[]>(() => initial?.chat ?? [])
   const [chatOpen, setChatOpen] = useState(true)
   const [chatUnread, setChatUnread] = useState(0)
-  const [betrayals, setBetrayals] = useState<string[]>([]) // "a|b": розірвати союз у цей хід
+  const [betrayals, setBetrayals] = useState<string[]>(restored.betray) // "a|b": розірвати союз у цей хід
   const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
   const ns = useNotes(() => initial?.notes ?? [])
@@ -77,8 +91,9 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
   useEffect(() => {
     if (!worthSaving(game)) return
-    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, ...(ns.notes.length ? { notes: ns.notes } : {}), savedAt: Date.now() })
-  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, customMap])
+    writeLocalSave(localStorage, { v: 1, mode: human ? 'solo' : 'local', mapId, gameId, ...(customMap ? { customMap } : {}), ...(human ? { human, botLevel } : {}), game, log, chat, frames, ...(ns.notes.length ? { notes: ns.notes } : {}), savedAt: Date.now() })
+  }, [game, log, chat, frames, ns.notes, human, botLevel, mapId, gameId, customMap])
+  useDraftSync(worthSaving(game) ? { game: `local:${gameId}`, turn: game.turn, phase: game.phase, power: human ?? '*' } : null, { orders: drafts, betray: betrayals, retreats, builds, disbands })
 
   const unitMap = new Map(game.units.map((u) => [u.id, u]))
   const note = (line: string) => setLog((l) => [line, ...l].slice(0, 30))
@@ -212,6 +227,32 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const totalSc = Object.values(map.provinces).filter((x) => x.supplyCenter).length
   const scOf = (p: string) => Object.values(map.provinces).filter((x) => x.supplyCenter && game.owners[x.id] === p).length
   const over = game.winners.length > 0
+  const friends = (x: string, y: string) => areFriends(game, x, y)
+  const { pending, guard, close } = useSubmitGuard()
+  // Локальна партія за всі держави: «без наказу» не попереджаємо, бо стояти хоче більшість юнітів
+  const moveWarnings = (): OrderWarning[] =>
+    myPowers.flatMap((p) => checkOrders(map, game, p, drafts, friends)).filter((w) => solo || w.kind !== 'noOrder')
+  const formWarnings = (): OrderWarning[] => myPowers.flatMap((p) => checkForm(map, game, p, builds, disbands))
+  const submitPhase = () => {
+    if (over) return
+    if (game.phase === 'move') guard(moveWarnings(), resolveMove)
+    else if (game.phase === 'retreat') resolveRetreat()
+    else if (game.phase === 'paint') resolvePaint()
+    else guard(formWarnings(), resolveForm)
+  }
+  const mineUnits = solo ? game.units.filter((u) => u.owner === human) : game.units
+  useHotkeys(!over && !replayOpen, (action) => {
+    if (action.type === 'submit') {
+      submitPhase()
+      return true
+    }
+    if (game.phase !== 'move') return false
+    const r = runHotkey(action, { map, units: game.units, mine: mineUnits, drafts, selected, friends })
+    if (!r) return false
+    if (r.drafts) setDrafts(r.drafts)
+    if (r.selected !== undefined) setSelected(r.selected)
+    return true
+  })
   // Одиночна гра: людина бачить лише свої союзи й пропозиції (боти між собою таємні)
   const shownAlliances = solo ? playerState(game, human).alliances : game.alliances
   const shownProposals = solo ? game.proposals.filter((p) => p.from === human || p.to === human) : game.proposals
@@ -264,7 +305,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           <section className="card">
             <h2>{t('game.orders')}</h2>
             {selectedUnit
-              ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={(a, b) => areFriends(game, a, b)}
+              ? <OrderPanel powerName={pname} map={map} units={game.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintLocal')}</p>}
@@ -346,13 +387,14 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         </div>
         {!over && (
           <div className="sidebar-action">
-            {game.phase === 'move' && <button className="primary" onClick={resolveMove}>{t('game.resolve')}</button>}
+            {game.phase === 'move' && <button className="primary" onClick={submitPhase}>{t('game.resolve')}</button>}
             {game.phase === 'retreat' && <button className="primary" onClick={resolveRetreat}>{t('game.doRetreat')}</button>}
             {game.phase === 'paint' && <button className="primary" onClick={resolvePaint}>{t('game.doPaint')}</button>}
-            {game.phase === 'form' && <button className="primary" onClick={resolveForm}>{t('game.doForm')}</button>}
+            {game.phase === 'form' && <button className="primary" onClick={submitPhase}>{t('game.doForm')}</button>}
           </div>
         )}
       </aside>
+      {pending && <CheckDialog map={map} units={game.units} warnings={pending.warnings} onSelect={setSelected} onSubmit={pending.run} onClose={close} />}
       {replayOpen && <Replay map={map} view={view} base={game} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>
   )

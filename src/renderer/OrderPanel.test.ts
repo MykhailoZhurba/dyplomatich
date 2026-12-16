@@ -36,4 +36,10 @@ describe('OrderPanel labels', () => {
     expect(english).toContain('boost an attack')
     expect(english).toContain('move without attacking')
   })
+
+  it('shows the hotkey letter on every order button', () => {
+    const html = renderPanel()
+    for (const key of ['M', 'R', 'S', 'D', 'H']) expect(html).toContain(`<kbd aria-hidden="true">${key}</kbd>`)
+    expect(html).not.toContain('<kbd aria-hidden="true">C</kbd>') // армія не конвоює
+  })
 })

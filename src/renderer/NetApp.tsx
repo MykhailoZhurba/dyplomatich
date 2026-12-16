@@ -21,7 +21,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   useLang()
   const [connected, setConnected] = useState(false)
   const [info, setInfo] = useState<HostInfo | null>(null)
-  /** Ключ партії для приватних міток: від хоста (слот збереження) чи з коду запрошення */
+  /** Ключ партії на цьому ПК: від хоста (слот збереження) чи з коду запрошення. До нього прив'язані приватні мітки й незздані чернетки */
   const [gameKey, setGameKey] = useState<string | undefined>()
   const [view, setView] = useState<PlayerView | null>(null)
   const [error, setError] = useState('')

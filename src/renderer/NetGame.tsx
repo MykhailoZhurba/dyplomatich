@@ -22,6 +22,12 @@ import { RetreatPanel } from './RetreatPanel'
 import type { SummaryBase } from './summaryBase'
 import { useSummaryLayer, type SummaryUi } from './useTurnSummary'
 import { Replay } from './replay/Replay'
+import { CheckDialog, useSubmitGuard } from './CheckDialog'
+import { loadDraft, pruneDraft } from './draftStore'
+import { runHotkey } from './hotkeys'
+import { checkForm, checkOrders } from './orderCheck'
+import { useDraftSync } from './useDraftSync'
+import { useHotkeys } from './useHotkeys'
 import { buildsFromDraft, draftFromBuilds, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { useDeadlineLeft } from './useDeadline'
@@ -31,7 +37,7 @@ interface Props {
   map: GameMap
   mapView: View
   isHost: boolean
-  /** Ключ партії для приватних міток; без нього міток немає */
+  /** Ключ партії на цьому ПК: до нього прив'язані приватні мітки й незздані чернетки; без нього їх немає */
   gameKey?: string
   chat: ReturnType<typeof useChat>
   admin: AdminUi
@@ -56,14 +62,20 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   // Власний вигляд хоста ховає чужі таємні союзи, адмін бачить усі
   const state = adminMode && info ? adminState(view.state, info) : view.state
   const power = view.yourPower
-  const [drafts, setDrafts] = useState<Record<string, Order>>(() => Object.fromEntries(view.myOrders.map((o) => [o.unit, o])))
+  const draftRef = gameKey && power ? { game: gameKey, turn: view.state.turn, phase: view.state.phase, power } : null
+  // Накази, здані хосту, сильніші за збережену чернетку; без них (перезапуск, перепідключення) повертаємо чернетку
+  const [stored] = useState(() => {
+    if (!draftRef || view.submitted.includes(draftRef.power)) return null
+    const saved = loadDraft(localStorage, draftRef)
+    return saved ? pruneDraft(view.state, saved, draftRef.power) : null
+  })
+  const [drafts, setDrafts] = useState<Record<string, Order>>(() => stored?.orders ?? Object.fromEntries(view.myOrders.map((o) => [o.unit, o])))
   const [selected, setSelected] = useState<string | null>(null)
-  const [betray, setBetray] = useState<string[]>(view.myBetray)
-  const [retreats, setRetreats] = useState<Record<string, string>>(() => Object.fromEntries(view.myRetreats.map((c) => [c.unit, c.to])))
-  const [builds, setBuilds] = useState<BuildDraft>(() =>
-    draftFromBuilds(view.myForm?.builds ?? [])
-  )
-  const [disbands, setDisbands] = useState<string[]>(view.myForm?.disbands ?? [])
+  const [betray, setBetray] = useState<string[]>(stored?.betray ?? view.myBetray)
+  const [retreats, setRetreats] = useState<Record<string, string>>(() => stored?.retreats ?? Object.fromEntries(view.myRetreats.map((c) => [c.unit, c.to])))
+  const [builds, setBuilds] = useState<BuildDraft>(() => stored?.builds ?? draftFromBuilds(view.myForm?.builds ?? []))
+  const [disbands, setDisbands] = useState<string[]>(stored?.disbands ?? view.myForm?.disbands ?? [])
+  useDraftSync(draftRef, { orders: drafts, betray, retreats, builds, disbands })
   const [replayOpen, setReplayOpen] = useState(false)
   // Підсумок ходу: відкривається сам у NetApp, коли хост надіслав новий; при вході в гру лишається закритим, кнопка поруч
   const summary = view.lastSummary
@@ -174,6 +186,30 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     net?.form(buildsFromDraft(map, builds), [...new Set(disbands)])
   }
 
+  // Перед здачею наказів і ФОРМУ перевіряємо чернетку; Ctrl+Enter іде тим самим шляхом, що й кнопка
+  const { pending, guard, close } = useSubmitGuard()
+  const friends = (a: string, b: string) => areFriends(state, a, b)
+  const canForm = !!st && (st.excess > 0 || slots.length > 0)
+  const askSubmitOrders = () => guard(power ? checkOrders(map, state, power, drafts, friends) : [], submitOrders)
+  const askSubmitForm = () => guard(power ? checkForm(map, state, power, builds, disbands) : [], submitForm)
+  const submitCurrent = (): boolean => {
+    if (!power || over) return false
+    if (state.phase === 'move') askSubmitOrders()
+    else if (state.phase === 'retreat' && myRetreats.length > 0) submitRetreats()
+    else if (state.phase === 'form' && canForm) askSubmitForm()
+    else return false
+    return true
+  }
+  useHotkeys(!adminMode && !!power && !over && !replayOpen, (action) => {
+    if (action.type === 'submit') return submitCurrent()
+    if (state.phase !== 'move') return false
+    const r = runHotkey(action, { map, units: state.units, mine, drafts, selected, friends })
+    if (!r) return false
+    if (r.drafts) setDrafts(r.drafts)
+    if (r.selected !== undefined) setSelected(r.selected)
+    return true
+  })
+
   const others = map.powers.filter((p) => p !== power && !state.eliminated.includes(p))
   const totalSc = Object.values(map.provinces).filter((x) => x.supplyCenter).length
   const scOf = (p: string) => Object.values(map.provinces).filter((x) => x.supplyCenter && state.owners[x.id] === p).length
@@ -238,7 +274,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           <section className="card">
             <h3>{t('game.orders')}</h3>
             {selectedUnit
-              ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={(a, b) => areFriends(state, a, b)}
+              ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}
                   onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintNet')}</p>}
@@ -248,7 +284,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
                 asked={view.myHelp?.find((h) => h.unit === selectedUnit.id)}
                 onAsk={(bot, to) => net?.help(bot, selectedUnit.id, to)} />
             )}
-            <button className="primary" onClick={submitOrders}>{done ? t('game.updateOrders') : t('game.submitOrders')}</button>
+            <button className="primary" onClick={askSubmitOrders}>{done ? t('game.updateOrders') : t('game.submitOrders')}</button>
             {done && <p className="hint" role="status">{t('game.submitted')}</p>}
           </section>
         )}
@@ -264,7 +300,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
             <h3>{t('game.form')}</h3>
             <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
             <FormPanel map={map} state={state} power={power} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChangesNet')} />
-            {(st.excess > 0 || slots.length > 0) && <button className="primary" onClick={submitForm}>{done ? t('game.update') : t('game.submitForm')}</button>}
+            {canForm && <button className="primary" onClick={askSubmitForm}>{done ? t('game.update') : t('game.submitForm')}</button>}
           </section>
         )}
 
@@ -316,6 +352,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{tr(l)}</li>)}</ul>
         </section>
       </aside>
+      {pending && <CheckDialog map={map} units={state.units} warnings={pending.warnings} onSelect={setSelected} onSubmit={pending.run} onClose={close} />}
       {replayOpen && frames && <Replay map={map} view={mapView} base={state} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>
   )

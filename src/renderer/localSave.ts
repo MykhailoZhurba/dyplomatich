@@ -14,6 +14,8 @@ export interface LocalSave {
   v: 1
   mode: 'local' | 'solo'
   mapId: string
+  /** Стабільний id партії: до нього прив'язані незздані чернетки наказів (`draftStore.ts`) */
+  gameId?: string
   /** Власна карта (`mapId` починається з `c-`) лежить у збереженні, тож партію можна продовжити без бібліотеки */
   customMap?: { title: string; map: MapDef; view: MapView }
   /** Одиночна гра: за кого грає людина і рівень ботів */
