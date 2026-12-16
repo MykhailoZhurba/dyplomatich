@@ -3,6 +3,8 @@ import type { BotLevel } from '../bot'
 import type { GameMap } from '../core'
 import type { HostInfo } from '../shared/api'
 import type { PlayerView } from '../shared/protocol'
+import { GameSetupPanel } from './GameSetup'
+import { DEFAULT_DRAFT, draftToSetup, type SetupDraft } from './setupDraft'
 import { powerName, safe, t, tr, useLang } from './i18n'
 import type { MapView } from './mapData'
 
@@ -20,6 +22,7 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
   useLang()
   const [copied, setCopied] = useState(false)
   const [level, setLevel] = useState<BotLevel>('easy')
+  const [draft, setDraft] = useState<SetupDraft>(DEFAULT_DRAFT)
   const taken = new Map(view.players.filter((p) => p.power).map((p) => [p.power as string, safe(p.name)]))
   const botPowers = new Set(view.bots.map((b) => b.power))
   const copy = async () => {
@@ -29,6 +32,12 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
     setTimeout(() => setCopied(false), 1500)
   }
   const ready = taken.size > 0 || botPowers.size > 0
+  // Налаштування діють у момент старту: лише тоді відомо, хто яку державу зайняв
+  const claimed = map.powers.filter((p) => taken.has(p) || botPowers.has(p))
+  // Прибрана, але вже зайнята держава лишається в списку, щоб хост міг повернути її в «нейтральну»
+  const listed = map.powers.filter((p) => !claimed.includes(p) || draft.removed.includes(p))
+  const clash = draft.removed.some((p) => claimed.includes(p))
+  const checked = draftToSetup(map, draft)
   return (
     <div className="menu">
       <section className="card form-card">
@@ -69,6 +78,10 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
             )
           })}
         </div>
+        {isHost
+          ? <GameSetupPanel map={map} view={mapView} draft={draft} onChange={setDraft} unclaimed={listed} keep={claimed} />
+          : <p className="hint">{t('room.neutralNote')}</p>}
+        {isHost && (clash || !checked.ok) && <p className="error" role="alert">{clash ? t('setup.claimedRemoved') : tr(checked.ok ? '' : checked.error)}</p>}
         <h3>{t('room.players')}</h3>
         <ul className="log">
           {view.players.map((p) => (
@@ -77,7 +90,7 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
         </ul>
         <div className="row">
           {isHost
-            ? <button className="primary" disabled={!ready} onClick={() => window.net?.start()}>{t('room.start')}</button>
+            ? <button className="primary" disabled={!ready || !checked.ok || clash} onClick={() => checked.ok && window.net?.start(checked.setup)}>{t('room.start')}</button>
             : <span className="hint">{t('room.waitHost')}</span>}
           <button className="ghost" onClick={onLeave}>{t('common.leave')}</button>
         </div>

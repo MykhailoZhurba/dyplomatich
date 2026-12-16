@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
 import { provOf } from '../core'
+import { useA11y } from './a11y'
+import { PatternDef } from './PatternDef'
+import { SMALL_PATTERN_SCALE } from './PowerIcon'
 import { fitLabel, powerName, provinceName, safe, t, unitName, useLang } from './i18n'
 import soldierImg from './assets/soldier.png?inline'
 import { cityImage } from './cityStyles'
@@ -81,6 +84,13 @@ export const STAR = (() => {
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
 export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
   useLang()
+  const { colourblind } = useA11y()
+  // Режим дальтоніка: візерунок держави за її номером у списку держав карти
+  const powerIds = Object.keys(view.powers)
+  const patOf = (power: string | null | undefined, small = false): string | undefined => {
+    const i = power ? powerIds.indexOf(power) : -1
+    return colourblind && i >= 0 ? `url(#${small ? 'patm' : 'pat'}-${i})` : undefined
+  }
   const ownerColor = (id: string): string | undefined => {
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
@@ -275,6 +285,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             </feComponentTransfer>
           </filter>
         ))}
+        {colourblind && powerIds.map((id, i) => (
+          <g key={`pat-${id}`}>
+            <PatternDef id={`pat-${i}`} index={i} />
+            <PatternDef id={`patm-${i}`} index={i} scale={SMALL_PATTERN_SCALE} />
+          </g>
+        ))}
         {Object.entries(ARROW_COLORS).map(([k, c]) => (
           <marker key={k} id={`arrow-${k}`} markerWidth="5" markerHeight="5" refX="3.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
             <path d="M0 0L5 2.5L0 5Z" fill={c} />
@@ -307,6 +323,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             <path d={g.path} fill={p.impassable ? IMPASSABLE : NEUTRAL} />
             {/* завжди в DOM, щоб перефарбування згасало плавно (CSS-перехід) */}
             <path className="owner-fill" d={g.path} style={{ fill: c ?? NEUTRAL, fillOpacity: c ? 0.78 : 0 }} />
+            {patOf(state.owners[p.id]) && <path d={g.path} fill={patOf(state.owners[p.id])} pointerEvents="none" />}
             <path d={g.path} fill="url(#paper)" />
             <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />
           </g>
@@ -361,6 +378,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 <g transform={`translate(${CITY_SIZE * 0.3} ${-CITY_SIZE * 0.45}) scale(0.9)`} filter="url(#shadow)">
                   <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
                   <polygon className="owner-fill" points={STAR} style={{ fill: ownerColor(p.id) ?? '#b9a57a' }} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
+                  {patOf(state.owners[p.id], true) && <polygon points={STAR} fill={patOf(state.owners[p.id], true)} />}
                 </g>
               </g>
             )}
@@ -423,6 +441,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 <g transform={`scale(${k})`}>
                   <ellipse cy={13} rx={TOKEN_R + 8} ry={15} fill="#000" fillOpacity={0.25} />
                   <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
+                  {patOf(u.owner, true) && <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={patOf(u.owner, true)} />}
                   {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
                   {squadSlots(facingOf(map, view, state, u)).map(([sx, sy], i) => (
                     <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 6} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
@@ -433,6 +452,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                 <>
                   <ellipse cy={14} rx={TOKEN_R + 6} ry={10} fill="#000" fillOpacity={0.3} />
                   <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={color} stroke="#f7efd8" strokeWidth={2.5} />
+                  {patOf(u.owner, true) && <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={patOf(u.owner, true)} />}
                   <image href={fleetImg} x={-UNIT_SIZE / 2} y={-UNIT_SIZE * 0.72} width={UNIT_SIZE} height={UNIT_SIZE} filter={`url(#tint-${u.owner})`} />
                 </>
               )}

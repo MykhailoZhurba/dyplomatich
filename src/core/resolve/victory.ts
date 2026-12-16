@@ -42,3 +42,26 @@ export function findWinner(
   const widest = top.reduce((a, b) => (b.length > a.length ? b : a))
   return top.every((g) => g.every((p) => widest.includes(p))) ? widest : []
 }
+
+/**
+ * Підсумок за лімітом ходів (`GameOptions.turnLimit`): викликається у ФОРМІ, коли `turn >= turnLimit`, а переможця за ЦС нема.
+ * Перемагає держава чи набір прямих союзників (як у режимі «більше половини») з найбільшою сумою ЦС.
+ * Однакова найбільша сума в різних наборів це нічия: `winners` усі, хто ділить перше місце.
+ * `null`, якщо ліміту нема чи він ще не вичерпався.
+ */
+export function findLimitResult(
+  map: GameMap,
+  state: Pick<GameState, 'owners' | 'eliminated' | 'alliances' | 'turn' | 'options'>
+): { winners: PowerId[]; drawn: boolean } | null {
+  const limit = state.options?.turnLimit
+  if (limit === undefined || state.turn < limit) return null
+  const alive = map.powers.filter((p) => !state.eliminated.includes(p))
+  if (!alive.length) return null
+  const sum = (g: PowerId[]) => g.reduce((n, p) => n + scCount(map, state.owners, p), 0)
+  const sets = alliedSets(alive, state.alliances)
+  const best = Math.max(...sets.map(sum))
+  const top = sets.filter((g) => sum(g) === best)
+  const widest = top.reduce((a, b) => (b.length > a.length ? b : a))
+  if (top.every((g) => g.every((p) => widest.includes(p)))) return { winners: widest, drawn: false }
+  return { winners: alive.filter((p) => top.some((g) => g.includes(p))), drawn: true }
+}
