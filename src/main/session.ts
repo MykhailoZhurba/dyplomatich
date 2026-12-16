@@ -492,9 +492,13 @@ export class NetSession {
   claim(power: PowerId): void {
     this.client?.claim(power)
   }
-  /** Лише хост: розпочати гру */
-  start(): void {
-    this.host?.start()
+  /** Лише хост: розпочати гру з налаштуваннями партії (перевіряє хост; помилку показуємо як інші) */
+  start(setup?: unknown): void {
+    try {
+      this.host?.start(setup)
+    } catch (e) {
+      this.emit('net:error', (e as Error).message)
+    }
   }
   /** Лише хост: порахувати поточну фазу, не чекаючи інших */
   force(): void {

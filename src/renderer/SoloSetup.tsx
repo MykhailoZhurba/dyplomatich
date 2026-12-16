@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import type { BotLevel } from '../bot'
-import { powerName, t, useLang } from './i18n'
+import type { GameSetup } from '../core'
+import { GameSetupPanel } from './GameSetup'
+import { DEFAULT_DRAFT, draftToSetup, type SetupDraft } from './setupDraft'
+import { powerName, t, tr, useLang } from './i18n'
 import { MapSelect } from './MapSelect'
 import { useMapPack } from './mapRegistry'
 
 interface Props {
   mapId: string
   onMap: (id: string) => void
-  onStart: (power: string, level: BotLevel) => void
+  onStart: (power: string, level: BotLevel, setup: GameSetup) => void
 }
 
-/** Налаштування одиночної гри: карта, своя держава, сила ботів */
+/** Налаштування одиночної гри: карта, своя держава, сила ботів, налаштування партії */
 export function SoloSetup({ mapId, onMap, onStart }: Props) {
   useLang()
   const found = useMapPack(mapId)
@@ -19,6 +22,12 @@ export function SoloSetup({ mapId, onMap, onStart }: Props) {
   const [chosen, setPower] = useState('')
   // Держава з іншої карти не підходить: беремо першу
   const power = pack?.map.powers.includes(chosen) ? chosen : (pack?.map.powers[0] ?? '')
+  // Налаштування прив'язані до карти: на іншій карті держави й сценарії інші, тож починаємо з типових
+  const [stored, setStored] = useState<{ mapId: string; draft: SetupDraft }>({ mapId, draft: DEFAULT_DRAFT })
+  const draft = stored.mapId === mapId ? stored.draft : DEFAULT_DRAFT
+  const checked = pack ? draftToSetup(pack.map, draft) : null
+  const conflict = draft.removed.includes(power)
+  const error = checked && !checked.ok ? checked.error : conflict ? t('setup.conflict') : ''
   return (
     <div className="menu">
       <section className="card form-card">
@@ -34,6 +43,8 @@ export function SoloSetup({ mapId, onMap, onStart }: Props) {
             </button>
           ))}
         </div>
+        {pack && <GameSetupPanel map={pack.map} view={pack.view} draft={draft} onChange={(d) => setStored({ mapId, draft: d })} keep={[power]} />}
+        {error && <p className="error" role="alert">{tr(error)}</p>}
         <label>{t('solo.level')}<select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
           <option value="easy">{t('solo.level.easy')}</option>
           <option value="medium">{t('solo.level.medium')}</option>
@@ -41,7 +52,7 @@ export function SoloSetup({ mapId, onMap, onStart }: Props) {
           <option value="veteran">{t('solo.level.veteran')}</option>
         </select></label>
         <div className="row">
-          <button className="primary" disabled={!power} onClick={() => onStart(power, level)}>{t('solo.start')}</button>
+          <button className="primary" disabled={!power || !checked?.ok || conflict} onClick={() => checked?.ok && onStart(power, level, checked.setup)}>{t('solo.start')}</button>
         </div>
       </section>
     </div>

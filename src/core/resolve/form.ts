@@ -1,7 +1,7 @@
 import type { GameMap, GameState, Node, PowerId, UnitType } from '../types'
 import { homeScs, provOf } from '../map'
 import type { Rng } from './retreat'
-import { findWinner, scCount } from './victory'
+import { findLimitResult, findWinner, scCount } from './victory'
 import { canStand } from '../formInfo'
 import { nextDefaultName } from '../unitNames'
 
@@ -78,5 +78,8 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
 
   const scSnapshot = Object.fromEntries(map.powers.map((p) => [p, scCount(map, owners, p)]))
   const next = { ...state, units, owners, eliminated, scSnapshot, nextUnitId, alliances, proposals }
-  return { ...next, winners: findWinner(map, next) }
+  const winners = findWinner(map, next)
+  if (winners.length) return { ...next, winners }
+  const limit = findLimitResult(map, next)
+  return limit ? { ...next, winners: limit.winners, ...(limit.drawn ? { drawn: true as const } : {}) } : { ...next, winners }
 }
