@@ -36,7 +36,8 @@ function botGame() {
   const host = new GameHost({ map: pack.map, mapId: 'europe', view: pack.view, password: 'pw', rng: () => 0.5, now: () => clock })
   for (const p of pack.map.powers) host.setBot(p, 'easy')
   const finish = () => {
-    host.start()
+    // союзники не захоплюють землю один одного, тож партія ботів може не завершитися сама: ліміт ходів гарантує кінець
+    host.start({ victoryMode: 'majority', options: { turnLimit: 30 } })
     for (let i = 0; i < 400 && !host.state.winners.length; i++) host.forceResolve()
     return host.state.winners.length > 0
   }

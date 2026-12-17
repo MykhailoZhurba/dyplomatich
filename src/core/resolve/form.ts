@@ -1,5 +1,6 @@
 import type { GameMap, GameState, Node, PowerId, UnitType } from '../types'
 import { homeScs, provOf } from '../map'
+import { areAllied } from '../alliance'
 import type { Rng } from './retreat'
 import { findLimitResult, findWinner, scCount } from './victory'
 import { canStand } from '../formInfo'
@@ -60,7 +61,9 @@ export function form(map: GameMap, state: GameState, input: FormInput, rng: Rng 
     const p = map.provinces[provOf(u.at)]
     // ЦС, де стоїть кілька держав (союзники), не захоплюється
     const alone = units.every((o) => o === u || provOf(o.at) !== provOf(u.at))
-    if (p?.supplyCenter && alone) owners[p.id] = u.owner
+    // ЦС союзника не захоплюється, доки союз чинний (рішення власника 2026-12-17)
+    const ally = !!p && !!owners[p.id] && areAllied(state, owners[p.id] as string, u.owner)
+    if (p?.supplyCenter && alone && !ally) owners[p.id] = u.owner
   }
 
   const eliminated = [...state.eliminated]
