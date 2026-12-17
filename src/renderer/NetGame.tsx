@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
+import { areFriends, nextPaintTurn, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
@@ -29,7 +29,7 @@ import { runHotkey } from './hotkeys'
 import { checkForm, checkOrders } from './orderCheck'
 import { useDraftSync } from './useDraftSync'
 import { useHotkeys } from './useHotkeys'
-import { buildsFromDraft, draftFromBuilds, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
+import { buildsFromDraft, draftFromBuilds, moveOptions, ownNeighbors, pickOwnProvince, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { useDeadlineLeft } from './useDeadline'
 
@@ -74,6 +74,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   })
   const [drafts, setDrafts] = useState<Record<string, Order>>(() => stored?.orders ?? Object.fromEntries(view.myOrders.map((o) => [o.unit, o])))
   const [selected, setSelected] = useState<string | null>(null)
+  const [ownNote, setOwnNote] = useState<{ unit: string; key: 'order.ownReplaced' | 'order.ownBlocked' } | null>(null)
   const [betray, setBetray] = useState<string[]>(stored?.betray ?? view.myBetray)
   const [retreats, setRetreats] = useState<Record<string, string>>(() => stored?.retreats ?? Object.fromEntries(view.myRetreats.map((c) => [c.unit, c.to])))
   const [builds, setBuilds] = useState<BuildDraft>(() => stored?.builds ?? draftFromBuilds(view.myForm?.builds ?? []))
@@ -140,6 +141,14 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const orders = withConvoys(map, state.units, validOrders)
   const showTargets = state.phase === 'move' && !over && !!selectedUnit && ['hold', 'move'].includes(drafts[selectedUnit.id]?.type ?? 'hold')
   const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, state.units, drafts) : []
+  const ownTargets = showTargets && selectedUnit ? ownNeighbors(map, selectedUnit, state.units) : []
+  const pickOwn = (to: string) => {
+    if (!selectedUnit) return
+    const r = pickOwnProvince(map, selectedUnit, to, state.units, drafts, (a, b) => areFriends(state, a, b))
+    if (!r) return
+    if (r.order) setDrafts({ ...drafts, [selectedUnit.id]: r.order })
+    setOwnNote({ unit: selectedUnit.id, key: r.notice })
+  }
 
   // Адмін-інструмент діє лише на вкладці «Правка»
   const ts: ToolState = admin.tab === 'edit' ? admin.ts : { ...admin.ts, tool: 'view' }
@@ -231,6 +240,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
         <MapView map={map} view={mapView} state={state} visible={visible} selected={toolActive ? (ts.unit ?? null) : selected}
           orders={state.phase === 'move' ? (adminMode && info ? [...orders, ...othersOrders(info, state.units, power)] : orders) : []}
           onSelectUnit={selectUnit} targets={toolActive ? adminTargets : targets} pickableUnits={toolActive ? [] : pickable}
+          ownTargets={ownTargets} onPickOwn={pickOwn} me={power ?? undefined}
           onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
           onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? ns.open : undefined}
           tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
@@ -245,6 +255,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
             {state.options?.fog && <span className="badge fog" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
           </div>
           <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
+          {!state.winners.length && <p className="paint-when">{t('phase.paintAfter', { turn: nextPaintTurn(state) })}</p>}
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
           {!over && draw.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: draw.votes.map(pname).join(', '), n: draw.votes.length, total: draw.total })}</p>}
           {spectator && !over && <p className="hint">{t('spectator.note')}</p>}
@@ -291,6 +302,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
                   onRename={(name) => net?.rename(selectedUnit.id, name)}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintNet')}</p>}
+            {selectedUnit && ownNote?.unit === selectedUnit.id && <p className="hint" role="status">{t(ownNote.key)}</p>}
             {selectedUnit && (
               <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
                 bots={view.bots.map((b) => b.power).filter((b) => b !== power && !state.eliminated.includes(b))}

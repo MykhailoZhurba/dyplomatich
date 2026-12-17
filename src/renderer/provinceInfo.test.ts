@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { stateWith, testMap } from '../core/testkit'
-import { provinceInfo } from './provinceInfo'
+import { provinceInfo, willBecomeMine } from './provinceInfo'
 
 const ids = (us: { id: string }[]) => us.map((u) => u.id).sort()
 
@@ -75,5 +75,23 @@ describe('підказка над провінцією', () => {
     const i = provinceInfo(testMap, state, 'p2', only)!
     expect(ids(i.reach)).toEqual(['a1'])
     expect(ids(provinceInfo(testMap, state, 'p1', only)!.units)).toEqual(['a1'])
+  })
+})
+
+describe('коли провінція стане моєю', () => {
+  const none = () => false
+  const s = (owners: Record<string, string | null>) => stateWith([['a1', 'P', 'army', 'p3'], ['a2', 'P', 'army', 'p1'], ['f1', 'P', 'fleet', 'sA']], { owners })
+
+  it('чужа чи нейтральна провінція без ТЦК зі своїм юнітом', () => {
+    expect(willBecomeMine(testMap, s({}), 'p3', 'P', none)).toBe(true)
+    expect(willBecomeMine(testMap, s({ p3: 'Q' }), 'p3', 'P', none)).toBe(true)
+  })
+
+  it('не для своєї, союзної, ТЦК, моря чи порожньої провінції', () => {
+    expect(willBecomeMine(testMap, s({ p3: 'P' }), 'p3', 'P', none)).toBe(false)
+    expect(willBecomeMine(testMap, s({ p3: 'Q' }), 'p3', 'P', () => true)).toBe(false)
+    expect(willBecomeMine(testMap, s({}), 'p1', 'P', none)).toBe(false)
+    expect(willBecomeMine(testMap, s({}), 'sA', 'P', none)).toBe(false)
+    expect(willBecomeMine(testMap, s({}), 'p6', 'P', none)).toBe(false)
   })
 })

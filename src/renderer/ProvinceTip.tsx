@@ -23,10 +23,12 @@ interface Props {
   y: number
   /** Ваша мітка на цій провінції */
   note?: string
+  /** Після якого ходу ця провінція стане вашою (якщо юніт лишиться) */
+  paintTurn?: number
 }
 
 /** Підказка над провінцією: власник, ТЦК, юніти й хто може дійти цього ходу. Не ловить мишу, тож не заважає кліку й перетягуванню */
-export function ProvinceTip({ info, view, x, y, note }: Props) {
+export function ProvinceTip({ info, view, x, y, note, paintTurn }: Props) {
   const pname = (p: string) => powerName(view.powers[p], p)
   const color = (p: string) => view.powers[p]?.color ?? '#888'
   const unitLabel = (u: Unit) => `${unitName(u)} (${pname(u.owner)})`
@@ -48,6 +50,7 @@ export function ProvinceTip({ info, view, x, y, note }: Props) {
           : t('tip.neutral')}</div>
       )}
       {p.supplyCenter && <div>{info.homeOf ? t('tip.scHome', { power: pname(info.homeOf) }) : t('tip.scFree')}</div>}
+      {paintTurn !== undefined && <div>{t('tip.willPaint', { turn: paintTurn })}</div>}
       {info.units.length > 0 && <div>{t('tip.units')} {list(info.units)}</div>}
       {info.reach.length > 0 && <div>{t('tip.reach')} {list(info.reach)}</div>}
       {info.convoy.length > 0 && <div>{t('tip.convoy')} {list(info.convoy)}</div>}
