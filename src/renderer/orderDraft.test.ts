@@ -3,7 +3,7 @@ import { buildMap, createGame, type MapDef } from '../core'
 import europeDef from '../../maps/europe/map.json'
 import { buildSlots, formStatus } from '../core'
 import { applyMovePhase } from '../core'
-import { convoyChain, buildDraftKey, buildsFromDraft, convoyDestinations, defaultOrder, draftFromBuilds, moveOptions, orderKinds, relocateOptions, supportableUnits, withConvoys } from './orderDraft'
+import { moveIntoOwn, ownNeighbors, pickOwnProvince, convoyChain, buildDraftKey, buildsFromDraft, convoyDestinations, defaultOrder, draftFromBuilds, moveOptions, orderKinds, relocateOptions, supportableUnits, withConvoys } from './orderDraft'
 import { demoMap } from './mapData'
 
 describe('чернетка наказів', () => {
@@ -31,6 +31,26 @@ describe('чернетка наказів', () => {
     expect(relocateOptions(demoMap, army, [army, own], { x1: { type: 'relocate', unit: 'x1', to: 'c01' } })).toContain('c11') // свій іде геть: ланцюг
     expect(relocateOptions(demoMap, army, [army, enemy])).not.toContain('c11')
     expect(relocateOptions(demoMap, army, [army, enemy], {}, () => true)).toContain('c11') // союзник
+  })
+
+  it('мув у свою провінцію: переміщення, якщо сусід іде геть, інакше підказка', () => {
+    const army = unit('u1') // у c01, сусід c11
+    const own = { ...army, id: 'x1', at: 'c11' }
+    const units = [army, own]
+    expect(moveIntoOwn(demoMap, army, 'c11', units)).toBe('blocked')
+    expect(moveIntoOwn(demoMap, army, 'c11', units, { x1: { type: 'move', unit: 'x1', to: 'c01' } })).toBe('relocate')
+    expect(moveIntoOwn(demoMap, army, 'c11', [army])).toBeNull() // там нікого
+    expect(ownNeighbors(demoMap, army, units)).toEqual(['c11'])
+    expect(ownNeighbors(demoMap, army, [army])).toEqual([])
+  })
+
+  it('клік по своїй провінції ніколи не дає мув', () => {
+    const army = unit('u1')
+    const own = { ...army, id: 'x1', at: 'c11' }
+    const blocked = pickOwnProvince(demoMap, army, 'c11', [army, own], {})
+    expect(blocked).toEqual({ order: null, notice: 'order.ownBlocked' })
+    const ok = pickOwnProvince(demoMap, army, 'c11', [army, own], { x1: { type: 'relocate', unit: 'x1', to: 'c01' } })
+    expect(ok).toEqual({ order: { type: 'relocate', unit: 'u1', to: 'c11' }, notice: 'order.ownReplaced' })
   })
 
   it('флот ходить лише в сусідні вузли', () => {

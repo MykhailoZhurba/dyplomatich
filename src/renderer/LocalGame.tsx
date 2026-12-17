@@ -6,7 +6,7 @@ import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import type { GameMap, GameSetup, GameState, MoveResult, Order, PowerId, RetreatChoice, TurnSummary as Summary } from '../core'
-import { acceptTreaty, announceTreaty, appendSummary, areFriends, cancelTreaty, checkTreaties, declineTreaty, proposeTreaty, recordViolations, type Clause, continuesSummary, drawTally, endInDraw, fogActive, fogged, recordFrame, summarizePhase, summaryVisibility, visibleProvinces, voteDraw, withdrawDraw, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import { acceptTreaty, announceTreaty, appendSummary, areFriends, cancelTreaty, checkTreaties, declineTreaty, proposeTreaty, recordViolations, type Clause, continuesSummary, drawTally, endInDraw, fogActive, fogged, recordFrame, summarizePhase, summaryVisibility, visibleProvinces, voteDraw, withdrawDraw, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, nextPaintTurn, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
 import { getLang, powerName, provinceName, t, tr, useLang } from './i18n'
 import { turnLabel, weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
@@ -26,7 +26,7 @@ import { runHotkey } from './hotkeys'
 import { checkForm, checkOrders, type OrderWarning } from './orderCheck'
 import { useDraftSync } from './useDraftSync'
 import { useHotkeys } from './useHotkeys'
-import { buildsFromDraft, moveOptions, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
+import { buildsFromDraft, moveOptions, ownNeighbors, pickOwnProvince, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { worthSaving, writeLocalSave, type LocalSave } from './localSave'
 import { Coach } from './tutorial/Coach'
@@ -73,6 +73,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   })
   const [drafts, setDrafts] = useState<Record<string, Order>>(restored.orders)
   const [selected, setSelected] = useState<string | null>(null)
+  const [ownNote, setOwnNote] = useState<{ unit: string; key: 'order.ownReplaced' | 'order.ownBlocked' } | null>(null)
   const [retreats, setRetreats] = useState<Record<string, string>>(restored.retreats)
   const [builds, setBuilds] = useState<BuildDraft>(restored.builds)
   const [disbands, setDisbands] = useState<string[]>(restored.disbands)
@@ -140,6 +141,16 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const targets = showTargets && selectedUnit ? moveOptions(map, selectedUnit, seen.units, drafts) : []
   const pickTarget = (to: string) => {
     if (selectedUnit) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } })
+  }
+  // Свої сусідні юніти: мув туди не віддається, натомість Переміщення чи пояснення
+  const friendsOf = (a: string, b: string) => areFriends(game, a, b)
+  const ownTargets = showTargets && selectedUnit ? ownNeighbors(map, selectedUnit, seen.units) : []
+  const pickOwn = (to: string) => {
+    if (!selectedUnit) return
+    const r = pickOwnProvince(map, selectedUnit, to, seen.units, drafts, friendsOf)
+    if (!r) return
+    if (r.order) setDrafts({ ...drafts, [selectedUnit.id]: r.order })
+    setOwnNote({ unit: selectedUnit.id, key: r.notice })
   }
   // Режим вибору підтримуваного: сапмув обрано, але юніта ще не названо
   const draftOfSelected = selectedUnit ? drafts[selectedUnit.id] : undefined
@@ -332,7 +343,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   return (
     <div className="game">
       <div className="board">
-        <MapView map={map} view={view} state={seen} visible={visible} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} pickableUnits={pickable}
+        <MapView map={map} view={view} state={seen} visible={visible} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} ownTargets={ownTargets} onPickOwn={pickOwn} me={human} pickableUnits={pickable}
           onPickProvince={ns.mode ? ns.open : undefined} tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} highlight={coach.highlight} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
@@ -348,6 +359,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
             {game.options?.fog && <span className="badge fog" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
           </div>
           <p className="week">{weekLabel(game.turn, game.options?.startWeek)}</p>
+          {!game.winners.length && <p className="paint-when">{t('phase.paintAfter', { turn: nextPaintTurn(game) })}</p>}
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && !game.winners.length && drawVotes.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: drawVotes.votes.map(pname).join(', '), n: drawVotes.votes.length, total: drawVotes.total })}</p>}
           {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
@@ -386,6 +398,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
                   onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
                   onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
               : <p>{t('game.orderHintLocal')}</p>}
+            {selectedUnit && ownNote?.unit === selectedUnit.id && <p className="hint" role="status">{t(ownNote.key)}</p>}
             {solo && selectedUnit && (
               <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
                 bots={powers.filter((p) => p !== human)} asked={help.find((h) => h.req.unit === selectedUnit.id)?.status}

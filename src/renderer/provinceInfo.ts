@@ -45,3 +45,18 @@ export function provinceInfo(map: GameMap, state: GameState, id: ProvinceId, vis
     convoy
   }
 }
+
+/** Чи фарбується ця провінція: суходіл чи узбережжя без ТЦК. Море й непрохідні не фарбуються */
+const paintable = (p: Province): boolean => p.type !== 'water' && !p.supplyCenter && !p.impassable
+
+/**
+ * Чи стане провінція вашою після ПОФАРБУВАННЯ: ваш юніт стоїть у провінції без ТЦК,
+ * а власник не ви й не ваш союзник. Тоді повертає true.
+ */
+export function willBecomeMine(map: GameMap, state: GameState, id: ProvinceId, me: PowerId, friends: (a: string, b: string) => boolean): boolean {
+  const p = map.provinces[id]
+  if (!p || !paintable(p)) return false
+  const owner = state.owners[id]
+  if (owner && (owner === me || friends(me, owner))) return false
+  return state.units.some((u) => u.owner === me && provOf(u.at) === id)
+}

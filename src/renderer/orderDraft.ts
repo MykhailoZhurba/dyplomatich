@@ -53,6 +53,28 @@ export function relocateOptions(map: GameMap, unit: Unit, units: Unit[], drafts:
   return neighborNodes(map, unit).filter(free)
 }
 
+/** Сусідні вузли, де стоїть інший свій юніт: мув туди не пропонується (рушій вважав би його атакою на себе) */
+export function ownNeighbors(map: GameMap, unit: Unit, units: Unit[]): Node[] {
+  const own = new Set(units.filter((u) => u.owner === unit.owner && u.id !== unit.id).map((u) => provOf(u.at)))
+  return neighborNodes(map, unit).filter((n) => own.has(provOf(n)))
+}
+
+/**
+ * Що буде, якщо гравець спробує зайти у свою провінцію: 'relocate', якщо свій юніт звідти йде геть
+ * (тоді можна Переміщенням), 'blocked', якщо стоїть, і null, якщо там нікого свого.
+ */
+export function moveIntoOwn(map: GameMap, unit: Unit, to: Node, units: Unit[], drafts: Record<string, Order> = {}, friends?: (a: string, b: string) => boolean): 'relocate' | 'blocked' | null {
+  if (!ownNeighbors(map, unit, units).some((n) => provOf(n) === provOf(to))) return null
+  return relocateOptions(map, unit, units, drafts, friends).some((n) => provOf(n) === provOf(to)) ? 'relocate' : 'blocked'
+}
+
+/** Клік по провінції зі своїм юнітом у режимі Мув: Переміщення (з поясненням) або лише підказка. Мув у свою провінцію не віддається ніколи */
+export function pickOwnProvince(map: GameMap, unit: Unit, to: Node, units: Unit[], drafts: Record<string, Order> = {}, friends?: (a: string, b: string) => boolean): { order: Order | null; notice: 'order.ownReplaced' | 'order.ownBlocked' } | null {
+  const kind = moveIntoOwn(map, unit, to, units, drafts, friends)
+  if (!kind) return null
+  return kind === 'relocate' ? { order: { type: 'relocate', unit: unit.id, to }, notice: 'order.ownReplaced' } : { order: null, notice: 'order.ownBlocked' }
+}
+
 /**
  * Додає накази Конвой для вільних флотів на шляху кожної армії, що йде морем.
  * Гравцю не треба віддавати їх вручну.

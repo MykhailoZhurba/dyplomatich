@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
-import { provOf } from '../core'
+import { areFriends, nextPaintTurn, provOf } from '../core'
 import { useA11y } from './a11y'
 import { PatternDef } from './PatternDef'
 import { SMALL_PATTERN_SCALE } from './PowerIcon'
@@ -14,7 +14,7 @@ import type { MapView as View } from './mapData'
 import type { UnitFx } from './eventReplay'
 import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 import type { Note } from './notes'
-import { provinceInfo } from './provinceInfo'
+import { provinceInfo, willBecomeMine } from './provinceInfo'
 import { ProvinceTip } from './ProvinceTip'
 
 const NEUTRAL = '#e9dcb4'
@@ -32,6 +32,11 @@ interface Props {
   /** Куди може піти вибраний юніт: ці провінції підсвічуються й клікаються */
   targets?: string[]
   onPickTarget?: (node: string) => void
+  /** Сусідні провінції зі своїми юнітами в режимі Мув: інший колір, клік дає Переміщення чи підказку */
+  ownTargets?: string[]
+  onPickOwn?: (node: string) => void
+  /** Ваша держава: у підказці показує, коли провінція стане вашою */
+  me?: string
   /** Юніти, яких можна обрати для сапмува: підсвічуються на карті */
   pickableUnits?: string[]
   /** Адмін: будь-яка провінція (і море) клікається, навіть без підсвітки */
@@ -91,7 +96,7 @@ export const STAR = (() => {
 })()
 
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
-export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, pickableUnits = [], onPickProvince, highlight = [], focus, fx, instant, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
+export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, ownTargets = [], onPickOwn, me, pickableUnits = [], onPickProvince, highlight = [], focus, fx, instant, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
   useLang()
   const { colourblind } = useA11y()
   // Режим дальтоніка: візерунок держави за її номером у списку держав карти
@@ -380,6 +385,15 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         ) : null
       })}
 
+      {[...new Map(ownTargets.map((n) => [provOf(n), n])).values()].map((n) => {
+        const g = view.geometry[provOf(n)]
+        return g ? (
+          <path key={`own-${n}`} className="target own" data-prov={provOf(n)} d={g.path} fill="#8fb4e8" fillOpacity={0.22} stroke="#8fb4e8" strokeWidth={3} strokeDasharray="3 6"
+            role="button" tabIndex={0} aria-label={t('map.ownProvince', { name: provName(n) })}
+            style={{ cursor: 'pointer' }} onClick={() => onPickOwn?.(n)} onKeyDown={onActivate(() => onPickOwn?.(n))} />
+        ) : null
+      })}
+
       {/* Підказка навчання: пульсуючий контур провінції */}
       {highlight.map((id) => {
         const g = view.geometry[id]
@@ -511,7 +525,8 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     </div>
     {tooltip && tip && (() => {
       const info = provinceInfo(map, state, tip.id, visible ? (id) => visible.has(id) : undefined)
-      return info ? <ProvinceTip info={info} view={view} x={tip.x} y={tip.y} note={notes.find((n) => n.prov === tip.id)?.text} /> : null
+      return info ? <ProvinceTip info={info} view={view} x={tip.x} y={tip.y} note={notes.find((n) => n.prov === tip.id)?.text}
+        paintTurn={me && willBecomeMine(map, state, tip.id, me, (a, b) => areFriends(state, a, b)) ? nextPaintTurn(state) : undefined} /> : null
     })()}
     {orders.some((o) => o.type !== 'hold') && (
       <ul className="map-legend" aria-label={t('map.legend')}>

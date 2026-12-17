@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame } from './game'
+import { applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, nextPaintTurn } from './game'
 import { acceptAlliance, breakAlliance, proposeAlliance } from './alliance'
 import { retreatOptions } from './resolve/retreat'
 import { findWinner } from './resolve/victory'
@@ -295,5 +295,23 @@ describe('ФОРМ', () => {
       expect(findWinner(testMap, { ...all3, alliances: [pact('P', 'Q'), pact('Q', 'R')] })).toEqual([])
       expect(findWinner(testMap, { ...all3, alliances: [pact('P', 'Q'), pact('Q', 'R'), pact('R', 'P')] }).sort()).toEqual(['P', 'Q', 'R'])
     })
+  })
+})
+
+describe('nextPaintTurn', () => {
+  it('фарбування йде після ходів 1, 3, 5, а форм після 2, 4 (за реальним циклом фаз)', () => {
+    let s = createGame(testMap)
+    const seen: number[] = []
+    for (let i = 0; i < 4; i++) {
+      seen.push(nextPaintTurn(s))
+      s = applyMovePhase(testMap, s, []).state
+      s = s.phase === 'paint' ? applyPaintPhase(testMap, s) : applyFormPhase(testMap, s, { builds: [], disbands: [] })
+    }
+    expect(seen).toEqual([1, 3, 3, 5])
+  })
+
+  it('у фазі пофарбування це поточний хід', () => {
+    expect(nextPaintTurn({ turn: 3, afterMove: 'paint' })).toBe(3)
+    expect(nextPaintTurn({ turn: 4, afterMove: 'form' })).toBe(5)
   })
 })
