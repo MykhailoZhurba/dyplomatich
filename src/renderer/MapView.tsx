@@ -446,6 +446,16 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         </g>
       ))}
 
+      {/* Флот у порту стоїть у воді, тож тонка пунктирна лінія веде від нього до міста порту */}
+      {state.units.map((u) => {
+        if (u.type !== 'fleet' || map.provinces[provOf(u.at)]?.type === 'water') return null
+        const pos = placeOf(u)
+        const city = view.geometry[provOf(u.at)]?.sc
+        if (!pos || !city || Math.hypot(pos[0] - city[0], pos[1] - city[1]) < 30) return null
+        return <line key={`port-${u.id}`} className="port-link" x1={city[0]} y1={city[1]} x2={pos[0]} y2={pos[1]} stroke={view.powers[u.owner]?.color ?? '#888'}
+          strokeWidth={2} strokeDasharray="5 4" strokeOpacity={0.85} pointerEvents="none" />
+      })}
+
       {/* Юніти */}
       {state.units.map((u) => {
         const pos = placeOf(u)

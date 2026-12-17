@@ -125,50 +125,141 @@ const MARGIN = 14
 /** Півширина значка флоту: перевіряємо, що по боках теж вода */
 const FLEET_HALF = 26
 
-/**
- * Куди малювати флот. У морі це звичайна точка провінції, а у прибережній провінції (порт)
- * найближча до порту точка у воді сусідніх морів: на воді біля берега, а не на суші.
- */
-const spotCache = new WeakMap<MapView, Map<string, Pt | null>>()
+/** Вага накладання на місто відносно накладання на інший флот: на тісних берегах (Ла-Манш, Адріатика) містом доводиться жертвувати, інакше флоти лягають один на одного */
+const CITY_WEIGHT = 1
 
-/** Місце флоту (див. `computeFleetSpot`) із кешем: сітка по морях дорога, а місце порту не змінюється */
+const fleetCache = new WeakMap<MapView, Map<string, Pt>>()
+
+/** Місце флоту (див. `computeFleetSpots`): усі вузли карти рахуються разом один раз на карту, бо місця різних портів не мають накладатися */
 export function fleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
-  const cache = spotCache.get(view) ?? new Map<string, Pt | null>()
-  spotCache.set(view, cache)
-  if (!cache.has(unit.at)) cache.set(unit.at, computeFleetSpot(map, view, unit))
-  return cache.get(unit.at) ?? null
+  let all = fleetCache.get(view)
+  if (!all) {
+    all = computeFleetSpots(map, view)
+    fleetCache.set(view, all)
+  }
+  return all.get(unit.at) ?? view.geometry[provOf(unit.at)]?.unit ?? null
 }
 
-function computeFleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
-  const home = view.geometry[provOf(unit.at)]
-  if (!home) return null
-  const cities = cityPoints(map, view)
-  const inSea = map.provinces[provOf(unit.at)]?.type === 'water'
-  if (inSea && !hitsCity(cities, home.unit, FLEET_BOX)) return home.unit
-  // У морі шукаємо вільне місце в тому ж морі, у порту в сусідніх морях
-  const seas = inSea ? [provOf(unit.at)] : [...new Set((map.fleetAdj[unit.at] ?? []).map(provOf))].filter((p) => map.provinces[p]?.type === 'water')
-  let best: { p: Pt; d: number } | null = null
-  let clear: { p: Pt; d: number } | null = null
-  let fallback: { p: Pt; d: number } | null = null
-  for (const sea of seas) {
-    const g = view.geometry[sea]
-    if (!g) continue
-    const polys = parsePolys(g.path)
-    const pts = polys.flat()
-    const xs = pts.map((p) => p[0])
-    const ys = pts.map((p) => p[1])
-    for (let x = Math.min(...xs); x <= Math.max(...xs); x += STEP) {
-      for (let y = Math.min(...ys); y <= Math.max(...ys); y += STEP) {
-        if (!inside(polys, [x, y])) continue
-        const d = Math.hypot(x - home.unit[0], y - home.unit[1])
-        if (!fallback || d < fallback.d) fallback = { p: [x, y], d }
-        const free = !hitsCity(cities, [x, y], FLEET_BOX)
-        if (free && (!clear || d < clear.d)) clear = { p: [x, y], d }
-        if ((!best || d < best.d) && free && [[FLEET_HALF, 0], [-FLEET_HALF, 0], [0, MARGIN], [0, -MARGIN]].every(([dx, dy]) => inside(polys, [x + (dx as number), y + (dy as number)]))) best = { p: [x, y], d }
-      }
+type Seg = [number, number, number, number]
+interface Outline { segs: Seg[]; minX: number; maxX: number; minY: number; maxY: number }
+
+const outlineOf = (path: string): Outline => {
+  const segs: Seg[] = []
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const poly of parsePolys(path)) {
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [x1, y1] = poly[j] as Pt
+      const [x2, y2] = poly[i] as Pt
+      segs.push([x1, y1, x2, y2])
+      minX = Math.min(minX, x1); maxX = Math.max(maxX, x1)
+      minY = Math.min(minY, y1); maxY = Math.max(maxY, y1)
     }
   }
-  return (best ?? clear ?? fallback)?.p ?? home.unit
+  return { segs, minX, maxX, minY, maxY }
+}
+
+/** Відстань від точки до контуру, не більша за `cap` (далі повертає cap): великі контури відсіюємо за описаним прямокутником */
+function distToOutline(o: Outline, x: number, y: number, cap: number): number {
+  const bx = Math.max(o.minX - x, 0, x - o.maxX)
+  const by = Math.max(o.minY - y, 0, y - o.maxY)
+  if (Math.hypot(bx, by) >= cap) return cap
+  let best = cap * cap
+  for (const [x1, y1, x2, y2] of o.segs) {
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const len2 = dx * dx + dy * dy
+    const t = len2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2)) : 0
+    const d2 = (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2
+    if (d2 < best) best = d2
+  }
+  return Math.sqrt(best)
+}
+
+/** Крок сітки пошуку місця флоту */
+const GRID = 8
+
+/** Точки сітки всередині моря (опис контурів кешуємо на час обчислення) */
+function seaGrid(polys: Poly[]): Pt[] {
+  const pts = polys.flat()
+  const xs = pts.map((p) => p[0])
+  const ys = pts.map((p) => p[1])
+  const out: Pt[] = []
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += GRID) {
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += GRID) if (inside(polys, [x, y])) out.push([x, y])
+  }
+  return out
+}
+
+/**
+ * Місця флотів для всіх вузлів `map.fleetAdj`. Флот у морі стоїть у звичайній точці моря (якщо вона не накриває місто). Флот у порту
+ * стоїть на воді сусідніх морів, але лише там, де цей порт ближчий за будь-яку іншу прибережну провінцію, тож сусідні порти
+ * (Лондон і Голландія) не ділять одну точку. Порти йдуть у порядку id, кожен жадібно обирає найближчу до свого міста точку без накладання
+ * на міста й уже вибрані місця; якщо такої нема, точку з найменшою кількістю накладань.
+ */
+function computeFleetSpots(map: GameMap, view: MapView): Map<string, Pt> {
+  const cities = cityPoints(map, view)
+  const nodes = Object.keys(map.fleetAdj).sort()
+  const isSea = (n: string) => map.provinces[provOf(n)]?.type === 'water'
+  const spots = new Map<string, Pt>()
+  const chosen: Pt[] = []
+  const take = (n: string, p: Pt) => { spots.set(n, p); chosen.push(p) }
+  const polysOf = new Map<string, Poly[]>()
+  const polysFor = (id: string): Poly[] => {
+    if (!polysOf.has(id)) polysOf.set(id, parsePolys(view.geometry[id]?.path ?? ''))
+    return polysOf.get(id) as Poly[]
+  }
+  const grids = new Map<string, Pt[]>()
+  const gridFor = (id: string): Pt[] => {
+    if (!grids.has(id)) grids.set(id, seaGrid(polysFor(id)))
+    return grids.get(id) as Pt[]
+  }
+  const seasOf = (n: string): string[] => [...new Set((map.fleetAdj[n] ?? []).map(provOf))].filter((p) => map.provinces[p]?.type === 'water' && view.geometry[p])
+  // Спершу порти (вони прив'язані до берега), потім моря: море зсувається від своєї точки, лише якщо вона накриває порт чи місто
+  const ports = [...nodes.filter((n) => !isSea(n) && view.geometry[provOf(n)]), ...nodes.filter((n) => isSea(n) && view.geometry[provOf(n)])]
+  const outlines = new Map<string, Outline>()
+  const outlineFor = (id: string): Outline => {
+    if (!outlines.has(id)) outlines.set(id, outlineOf(view.geometry[id]?.path ?? ''))
+    return outlines.get(id) as Outline
+  }
+  const coastal = [...new Set(nodes.filter((n) => !isSea(n)).map(provOf))].filter((id) => view.geometry[id])
+  for (const n of ports) {
+    const home = view.geometry[provOf(n)]!
+    const sea = isSea(n)
+    const seas = sea ? [provOf(n)] : seasOf(n)
+    const rivals = sea ? [] : coastal.filter((id) => id !== provOf(n) && seasOf(id).some((s) => seas.includes(s)))
+    const mine = sea ? null : outlineFor(provOf(n))
+    type Cand = { p: Pt; d: number }
+    let cands: Cand[] = []
+    const near: Cand[] = []
+    for (const sId of seas) {
+      for (const p of gridFor(sId)) {
+        const c = { p, d: Math.hypot(p[0] - home.unit[0], p[1] - home.unit[1]) }
+        near.push(c)
+        if (!mine) { cands.push(c); continue }
+        const dm = distToOutline(mine, p[0], p[1], Infinity)
+        if (rivals.every((r) => distToOutline(outlineFor(r), p[0], p[1], dm) >= dm)) cands.push(c)
+      }
+    }
+    if (!cands.length) cands = near
+    // Накладання на міста важливіші за накладання на вже вибрані флоти; якщо в зоні порту нема чистого місця, шукаємо в усіх сусідніх морях
+    const overOf = (p: Pt): number => cities.filter((o) => boxesOverlap(p, FLEET_BOX, o, CITY_BOX)).length * CITY_WEIGHT + chosen.filter((o) => boxesOverlap(p, FLEET_BOX, o, FLEET_BOX)).length
+    const pick = (list: Cand[]): { p: Pt; over: number } | null => {
+      const scored = list.map((c) => ({ c, over: overOf(c.p) }))
+      const min = Math.min(...scored.map((x) => x.over))
+      const top = scored.filter((x) => x.over === min).sort((x, y) => x.c.d - y.c.d)
+      // Найближча з рівних за накладанням точка, довкола якої є вода; якщо такої нема, найближча взагалі
+      const wet = (p: Pt) => [[FLEET_HALF, 0], [-FLEET_HALF, 0], [0, MARGIN], [0, -MARGIN]].every(([dx, dy]) => seas.some((sId) => inside(polysFor(sId), [p[0] + (dx as number), p[1] + (dy as number)])))
+      const chosenOne = top.find((x) => wet(x.c.p)) ?? top[0]
+      return chosenOne ? { p: chosenOne.c.p, over: min } : null
+    }
+    let best = pick(cands)
+    if (best && best.over > 0 && cands !== near) {
+      const wide = pick(near)
+      if (wide && wide.over < best.over) best = wide
+    }
+    take(n, best?.p ?? home.unit)
+  }
+  return spots
 }
 
 /**
