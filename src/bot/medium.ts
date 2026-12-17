@@ -1,5 +1,5 @@
-import type { Build, Order, ProvinceId, RetreatChoice, Unit } from '../core'
-import { areFriends, buildSlots, formStatus, neighborNodes, neighborProvinces, provOf, retreatOptions, validateOrder } from '../core'
+import type { Build, Order, PowerId, ProvinceId, RetreatChoice, Unit } from '../core'
+import { areAllied, areFriends, buildSlots, formStatus, neighborNodes, neighborProvinces, provOf, retreatOptions, validateOrder } from '../core'
 import { fleetNode, targetScs, treatyBlock } from './common'
 import { grudgeOf } from './memory'
 import { decideAllyActions, decideBetrayals, decideTreatyActions, MEDIUM_STYLE } from './diplomacy'
@@ -22,7 +22,9 @@ const W = {
   retreatOwnSc: 3,
   /** Помста: надбавка за кожну одиницю образи на державу, що володіє ЦС чи стоїть у провінції */
   revengeSc: 1.2,
-  revengeUnit: 0.6
+  revengeUnit: 0.6,
+  /** Стати на землю союзника, яку рушій усе одно не віддасть: марно, тож лише дрібний штраф */
+  allyLand: 1
 }
 
 /** Скільки чужих (не союзних) юнітів можуть зайти в кожну провінцію наступного ходу */
@@ -42,6 +44,8 @@ interface Ctx {
   threat: Map<ProvinceId, number>
   /** Вхід заборонено договором про ненапад (крім партнерів, яких зраджуємо цього ходу) */
   blocked(to: string): boolean
+  /** Союзники, яких бот зраджує цього ходу: їхні ЦС знову ціль */
+  betraying: PowerId[]
   /** Цінність провінції для держави: чужий чи нейтральний ЦС */
   scValue(p: ProvinceId): number
 }
@@ -54,7 +58,8 @@ function context(input: BotInput, noise = W.noise): Ctx {
     if (owner === power || (owner && areFriends(state, power, owner))) return 0
     return owner ? W.enemySc + grudgeOf(input.memory, owner) * W.revengeSc : W.neutralSc
   }
-  return { input, noise, threat: threatMap(input), blocked: treatyBlock(state, power, state.treaties?.length ? decideBetrayals(input, MEDIUM_STYLE) : []), scValue }
+  const betraying = decideBetrayals(input, MEDIUM_STYLE)
+  return { input, noise, threat: threatMap(input), blocked: treatyBlock(state, power, state.treaties?.length ? betraying : []), betraying, scValue }
 }
 
 interface Candidate {
@@ -69,7 +74,7 @@ function moveOrders(ctx: Ctx, rng: Rng): Order[] {
   const friends = (a: string, b: string) => areFriends(state, a, b)
   const mine = state.units.filter((u) => u.owner === power)
   const byId = new Map(state.units.map((u) => [u.id, u]))
-  const targets = targetScs(map, state, power)
+  const targets = targetScs(map, state, power, ctx.betraying)
   const dist = { army: distanceToProvinces(map, 'army', targets), fleet: distanceToProvinces(map, 'fleet', targets) }
   const defenderAt = (p: ProvinceId): boolean => state.units.some((x) => provOf(x.at) === p && !friends(power, x.owner))
   const borders = (u: Unit, p: ProvinceId): boolean => neighborProvinces(map, u).includes(p)
@@ -90,7 +95,9 @@ function moveOrders(ctx: Ctx, rng: Rng): Order[] {
       const supporters = mine.filter((o) => o !== u && borders(o, toP)).length
       const attackPenalty = defenderAt(toP) && supporters === 0 ? W.noSupportAttack : 0
       const revenge = state.units.reduce((sum, x) => (provOf(x.at) === toP ? sum + grudgeOf(ctx.input.memory, x.owner) * W.revengeUnit : sum), 0)
-      const score = ctx.scValue(toP) + revenge + closer - (ctx.threat.get(toP) ?? 0) * W.threat - attackPenalty - stayCost + rng() * ctx.noise
+      const toOwner = state.owners[toP]
+      const onAllyLand = !!toOwner && toOwner !== power && areAllied(state, power, toOwner) && !ctx.betraying.includes(toOwner) ? W.allyLand : 0
+      const score = ctx.scValue(toP) - onAllyLand + revenge + closer - (ctx.threat.get(toP) ?? 0) * W.threat - attackPenalty - stayCost + rng() * ctx.noise
       return [{ unit: u, order, to: toP, score }]
     })
   })
@@ -149,7 +156,7 @@ function formChoices(ctx: Ctx, rng: Rng): { builds: Build[]; disbands: string[] 
   const { map, power, state } = ctx.input
   const { excess, room } = formStatus(state, power)
   const own = state.units.filter((u) => u.owner === power)
-  const targets = targetScs(map, state, power)
+  const targets = targetScs(map, state, power, ctx.betraying)
   const dist = { army: distanceToProvinces(map, 'army', targets), fleet: distanceToProvinces(map, 'fleet', targets) }
   const far = (u: Unit): number => dist[u.type].get(u.at) ?? 1000
   // Прибираємо найдальших від цілей (і недосяжних, напр. армії на острові)

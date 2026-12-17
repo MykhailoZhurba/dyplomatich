@@ -26,6 +26,10 @@ export interface BugReport {
   orders?: AdminInfo | Order[]
   /** Гравець: власний вигляд без стану, журналу й запису (вони вище) */
   view?: Omit<PlayerView, 'state' | 'log' | 'replay'>
+  /** Одиночна гра: хто людина й рівень ботів */
+  solo?: { human: PowerId; botLevel: BotLevel }
+  /** Накази всіх держав за останні фази ХІД (лише одиночна гра) */
+  recentOrders?: { turn: number; orders: Order[] }[]
   host?: { started: boolean; players: HostDebug['players']; bots: [PowerId, BotLevel][] }
   env: { userAgent: string }
 }
@@ -40,6 +44,8 @@ export interface ReportInput {
   orders?: AdminInfo | Order[]
   view?: PlayerView
   host?: BugReport['host']
+  solo?: BugReport['solo']
+  recentOrders?: BugReport['recentOrders']
   now?: Date
 }
 
@@ -62,6 +68,8 @@ export function buildBugReport(i: ReportInput): BugReport {
     ...(i.orders ? { orders: i.orders } : {}),
     ...(view ? { view } : {}),
     ...(i.host ? { host: i.host } : {}),
+    ...(i.solo ? { solo: i.solo } : {}),
+    ...(i.recentOrders ? { recentOrders: i.recentOrders } : {}),
     env: { userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent }
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { answerHelp, applyBotDiplomacy, applyPledges, botDecisions, botReactions, createBot, createRng, phraseFor, playerState, sanitizeBotMemory, syncDraw, updateBotMemory, type BotLevel, type BotMemory, type HelpRequest, type Pledge, type Reaction } from '../bot'
 import type { HelpStatus } from '../shared/protocol'
+import { allianceControls, betrayalPairs } from './allianceControls'
 import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
@@ -57,6 +58,8 @@ interface Props {
 const newSeed = (): number => Math.floor(Math.random() * 4294967296)
 const newGameId = (): string => `${newSeed().toString(36)}${Date.now().toString(36)}`
 
+const RECENT_ORDERS_MAX = 4
+
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
 export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', tutorial = false, initial, setup, onExit }: Props) {
   useLang()
@@ -82,6 +85,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [betrayals, setBetrayals] = useState<string[]>(restored.betray) // "a|b": розірвати союз у цей хід
   // Образи ботів «Ветеран»: змінюються синхронно під час розрахунку ходу, тож тримаємо їх у ref
   const botMemory = useRef<BotMemory>(sanitizeBotMemory(initial?.botMemory))
+  const recentOrders = useRef<{ turn: number; orders: Order[] }[]>([]) // для звіту про помилку, не зберігається
   const [frames, setFrames] = useState<ReplayFrame[]>(() => initial?.frames ?? [])
   const [replayOpen, setReplayOpen] = useState(false)
   const ns = useNotes(() => initial?.notes ?? [])
@@ -178,13 +182,14 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
 
   const resolveMove = () => {
     // Пара [той, хто зраджує, кого зраджують]: у одиночній грі зраджує людина
-    const pairs = betrayals.map((k) => k.split('|') as [string, string]).map(([a, b]): [string, string] => (solo && b === human ? [b, a] : [a, b]))
+    const pairs = betrayalPairs(human, betrayals.map((k) => k.split('|') as [string, string]).map(([a, b]): [string, string] => (solo && b === human ? [b, a] : [a, b])))
     const bots = solo ? botDecisions(map, game, [human], botLevel, planSeed(), botMemory.current) : null
     const allPairs = [...pairs, ...(bots?.betrayals ?? [])]
     const botOrders = tutorial && human && bots ? calmBotOrders(game, human, bots.orders) : (bots?.orders ?? [])
     const pledges = help.flatMap((h) => (h.pledge ? [h.pledge] : []))
     const all = applyPledges([...orders, ...botOrders], pledges)
     const { state, result } = applyMovePhase(map, game, all, allPairs)
+    recentOrders.current = [...recentOrders.current, { turn: game.turn, orders: all }].slice(-RECENT_ORDERS_MAX)
     moveSeed.current = null
     if (solo) botMemory.current = updateBotMemory(botMemory.current, game, state, allPairs, (p) => p !== human && createBot(botLevel).remembers === true)
     setHelp([])
@@ -361,7 +366,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           {over && <div className="winner" role="status">{game.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {game.winners.map(pname).join(', ')}</div>}
           <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
             draw={over || (solo && game.eliminated.includes(human)) ? undefined : { voted: solo && !!game.drawVotes?.includes(human), local: !solo, onToggle: toggleDraw }}
-            onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts) }))} />
+            onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts), ...(human ? { solo: { human, botLevel }, recentOrders: recentOrders.current } : {}) }))} />
           {sum && !summaryUi.open && <button className="small ghost" onClick={summaryUi.show}>{t('summary.open')}</button>}
           {frames.length > 1 && !visible && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
         </section>
@@ -452,12 +457,12 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           {shownAlliances.map((s) => (
             <div className="alliance" key={`${s.a}-${s.b}`}>
               <div className="who">{icon(s.a, 16)} {pname(s.a)} ⇄ {icon(s.b, 16)} {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
-              <div className="row">
+              {allianceControls(human, s) && <div className="row">
                 {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), t('log.announced'))}>{t('ally.announce')}</button>}
                 <button className="small danger" onClick={() => { act(() => breakAlliance(game, s.a, s.b), t('log.broken')); if (solo) say({ from: s.a === human ? s.b : s.a, to: human, trigger: 'allyBroken', other: human }) }}>{t('ally.breakNow')}</button>
                 <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
                   onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} />{t('ally.betrayThisTurn')}</label>
-              </div>
+              </div>}
             </div>
           ))}
           {!shownProposals.length && !shownAlliances.length && <p className="empty">{t('ally.none')}</p>}

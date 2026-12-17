@@ -807,7 +807,12 @@ export class GameHost {
 
   /** Стан так, як його бачить держава: без чужих таємних союзів і пропозицій, а з туманом війни ще й без чужих юнітів поза зором */
   private stateFor(power: PowerId | null): GameState {
-    return playerState(this.state, power, this.opts.map)
+    return this.blind(playerState(this.state, power, this.opts.map), power === null)
+  }
+
+  /** У тумані без держави (учасник без неї, глядач) юнітів не видно взагалі: `fogState(…, null)` у core лишається «бачить усе» */
+  private blind(shown: GameState, nobody: boolean): GameState {
+    return nobody && fogActive(this.state) ? { ...shown, units: [], retreats: [] } : shown
   }
 
   private nextSeed(): number {
@@ -917,7 +922,7 @@ export class GameHost {
       players: this.playerInfos(),
       started: this.started,
       bots: [...this.bots].map(([bp, level]) => ({ power: bp, level })),
-      state: delayed ? spectatorState(this.opts.map, this.state, this.checkpoints) : this.stateFor(null),
+      state: delayed ? this.blind(spectatorState(this.opts.map, this.state, this.checkpoints), true) : this.stateFor(null),
       submitted: [],
       myOrders: [],
       myBetray: [],
