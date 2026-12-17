@@ -1,6 +1,7 @@
 import type { GameMap, GameState, Order, PowerId, Unit } from '../core'
 import { applyMovePhase, areFriends, provOf } from '../core'
 import { targetScs } from './common'
+import { decideBetrayals, MEDIUM_STYLE } from './diplomacy'
 import { distanceToProvinces } from './graph'
 import { mediumBot, mediumMoveOrders } from './medium'
 import type { Bot, BotInput, BotOutput } from './types'
@@ -57,9 +58,9 @@ export function forecast(input: BotInput, scenario: number): Order[] {
 }
 
 /** Контекст оцінки ходу: цінності ЦС і відстані до цілей. Помста («Ветеран») збільшує цінність ЦС ворога, на якого є образа */
-export function makeEval(input: BotInput, scBonus: (owner: PowerId) => number = () => 0): Eval {
+export function makeEval(input: BotInput, scBonus: (owner: PowerId) => number = () => 0, betraying: readonly PowerId[] = []): Eval {
   const { map, power, state } = input
-  const targets = targetScs(map, state, power)
+  const targets = targetScs(map, state, power, betraying)
   return {
     map,
     state,
@@ -89,7 +90,7 @@ export function scoreSet(ev: Eval, orders: Order[], scenarios: Order[][]): numbe
 
 function chooseOrders(input: BotInput): Order[] {
   const candidates = candidateSets(input)
-  const ev = makeEval(input)
+  const ev = makeEval(input, undefined, decideBetrayals(input, MEDIUM_STYLE))
   const scenarios = Array.from({ length: SCENARIOS }, (_, s) => forecast(input, s))
   let best = candidates[1] ?? candidates[0] ?? []
   let bestScore = -Infinity

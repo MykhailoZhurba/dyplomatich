@@ -47,7 +47,7 @@ describe('союзи', () => {
   })
 
   it('вибула держава втрачає союзи й пропозиції', () => {
-    const base = allied(stateWith([['q1', 'Q', 'army', 'p1'], ['q2', 'Q', 'army', 'p2'], ['p', 'P', 'army', 'p0']], { phase: 'form', afterMove: 'form' }), 'P', 'Q')
+    const base = allied(stateWith([['r1', 'R', 'army', 'p1'], ['r2', 'R', 'army', 'p2'], ['p', 'P', 'army', 'p0']], { phase: 'form', afterMove: 'form', scSnapshot: { P: 2, Q: 2, R: 2 } }), 'P', 'Q')
     const s = proposeAlliance(base, 'P', 'R')
     const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
     expect(n.eliminated).toEqual(['P'])

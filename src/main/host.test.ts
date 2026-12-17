@@ -588,7 +588,8 @@ describe('прохання до ботів', () => {
     const b2 = p.view.state.units.find((u) => u.id === 'b2')?.at
     host.handle(p, { t: 'orders', orders: [{ type: 'move', unit: 'a', to: 'p6' }] })
     expect(p.view.state.units.find((u) => u.id === 'b2')?.at).toBe(b2)
-    expect(p.view.state.units.find((u) => u.id === 'c')?.at).toBe('p0')
+    // людина пішла в p6, а не в p0, тож обіцяної підтримки нема, а свій план бота (хід b у p0) вже не залежить від прохання
+    expect(p.view.state.units.find((u) => u.id === 'a')?.at).toBe('p6')
   })
 
   it('просити можна лише бота, лише для свого юніта й один раз на юніт', () => {

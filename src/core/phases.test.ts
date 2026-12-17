@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyFormPhase, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame } from './game'
+import { acceptAlliance, breakAlliance, proposeAlliance } from './alliance'
 import { retreatOptions } from './resolve/retreat'
 import { findWinner } from './resolve/victory'
 import { validateMap } from './map'
@@ -75,6 +76,19 @@ describe('ПОФАРБУВАННЯ', () => {
     expect(n.owners['p6']).toBeNull()
     expect(n.owners['sA']).toBeNull()
     expect(n.phase).toBe('move')
+  })
+
+  const allied = (s: GameState): GameState => acceptAlliance(proposeAlliance(s, 'P', 'Q'), 'Q', 'P')
+
+  it('союзник не перефарбовує землю союзника, а після розриву союзу перефарбовує', () => {
+    const s = stateWith([['a1', 'P', 'army', 'p3']], { phase: 'paint', afterMove: 'form' })
+    const q = { ...s, owners: { ...s.owners, p3: 'Q' } }
+    expect(applyPaintPhase(testMap, allied(q)).owners['p3']).toBe('Q')
+    expect(applyPaintPhase(testMap, breakAlliance(allied(q), 'P', 'Q')).owners['p3']).toBe('P')
+    // нейтральну й чужу не союзну землю фарбує як завжди
+    expect(applyPaintPhase(testMap, allied(s)).owners['p3']).toBe('P')
+    const r = { ...s, owners: { ...s.owners, p3: 'R' } }
+    expect(applyPaintPhase(testMap, allied(r)).owners['p3']).toBe('P')
   })
 })
 
@@ -176,6 +190,15 @@ describe('ФОРМ', () => {
     const n = applyFormPhase(testMap, s, { builds: [], disbands: [] })
     expect(n.owners['p6']).toBe('P')
     expect(n.scSnapshot['P']).toBe(3)
+  })
+
+  it('союзник не захоплює ЦС союзника, а після розриву союзу захоплює', () => {
+    const base = formState([['a1', 'P', 'army', 'p4']], { scSnapshot: { P: 2, Q: 2, R: 1 } })
+    const al = acceptAlliance(proposeAlliance(base, 'P', 'Q'), 'Q', 'P')
+    expect(applyFormPhase(testMap, al, { builds: [], disbands: [] }).owners['p4']).toBe('Q')
+    expect(applyFormPhase(testMap, breakAlliance(al, 'Q', 'P'), { builds: [], disbands: [] }).owners['p4']).toBe('P')
+    // ЦС ворога, не союзника, захоплюється
+    expect(applyFormPhase(testMap, acceptAlliance(proposeAlliance(base, 'P', 'R'), 'R', 'P'), { builds: [], disbands: [] }).owners['p4']).toBe('P')
   })
 
   it('зайві юніти прибирає власник за своїм вибором', () => {
