@@ -36,4 +36,14 @@ describe('звіт про помилку', () => {
     expect(json).not.toMatch(/token|password|chat/i)
     expect(json).not.toContain('"unit":"u2"')
   })
+
+  it('одиночна гра: solo і recentOrders потрапляють у звіт, без них поля відсутні', () => {
+    const recentOrders = [{ turn: 1, orders: [{ type: 'hold' as const, unit: 'u1' }] }]
+    const r = buildBugReport({ mode: 'solo', mapId: 'demo', description: '', state, log: [], replay: [], solo: { human: 'P', botLevel: 'easy' }, recentOrders })
+    expect(r.solo).toEqual({ human: 'P', botLevel: 'easy' })
+    expect(r.recentOrders).toEqual(recentOrders)
+    const plain = buildBugReport({ mode: 'local', mapId: 'demo', description: '', state, log: [], replay: [] })
+    expect(plain).not.toHaveProperty('solo')
+    expect(plain).not.toHaveProperty('recentOrders')
+  })
 })
