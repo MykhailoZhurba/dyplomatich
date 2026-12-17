@@ -85,4 +85,46 @@ describe('туман війни на хості', () => {
     host.handle(p, { t: 'orders', orders: [{ type: 'hold', unit: unitOf(host, 'P').id }] })
     expect(host.state.turn).toBe(2)
   })
+
+  describe('учасник без держави й глядач', () => {
+    const late = (host: GameHost, name: string, spectate = false) => {
+      const c = new FakeConn()
+      host.handle(c, { t: 'join', v: PROTOCOL_VERSION, name, password: 'pw', ...(spectate ? { spectate: true as const } : {}) })
+      return c
+    }
+    const ids = (host: GameHost) => host.state.units.map((u) => u.id)
+
+    it('учасник без держави, що зайшов після старту, не бачить жодного юніта', () => {
+      const { host } = fogGame(true)
+      const c = late(host, 'Пізній')
+      expect(c.view.yourPower).toBeNull()
+      expect(c.view.state.units).toEqual([])
+      expect(c.view.state.retreats).toEqual([])
+      const json = JSON.stringify(c.view)
+      for (const id of ids(host)) expect(json).not.toContain(id)
+    })
+
+    it('глядач у тумані не бачить жодного юніта', () => {
+      const { host } = fogGame(true)
+      const c = late(host, 'Глядач', true)
+      expect(c.view.spectator).toBe(true)
+      expect(c.view.state.units).toEqual([])
+      expect(c.view.state.retreats).toEqual([])
+      const json = JSON.stringify(c.view)
+      for (const id of ids(host)) expect(json).not.toContain(id)
+    })
+
+    it('без туману обидва бачать юніти', () => {
+      const { host } = fogGame(false)
+      expect(late(host, 'Пізній').view.state.units).toHaveLength(3)
+      expect(late(host, 'Глядач', true).view.state.units).toHaveLength(3)
+    })
+
+    it('після кінця гри обидва бачать усе', () => {
+      const { host } = fogGame(true)
+      host.state = { ...host.state, winners: ['P'] }
+      expect(late(host, 'Пізній').view.state.units).toHaveLength(3)
+      expect(late(host, 'Глядач', true).view.state.units).toHaveLength(3)
+    })
+  })
 })
