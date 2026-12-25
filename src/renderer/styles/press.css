@@ -78,6 +78,11 @@
 .paper-author { text-align: right; color: var(--muted); font-size: 15px; }
 .card .paper-article .paper-verdict { margin: 0; padding-top: 8px; border-top: 1px dashed var(--line-strong); font-size: 15px; }
 @media (max-width: 700px) { .card .paper-masthead h2 { font-size: 24px; } }
+/* Єдина стаття випуску: текст обтікає фото, щоб праворуч не було порожньо */
+@media (min-width: 900px) {
+  .paper-article:only-child .paper-photo { float: left; width: 480px; margin: 4px 24px 8px 0; }
+  .card .paper-article:only-child .paper-verdict { clear: both; }
+}
 
 /* Чат: ведучий */
 .chat-msg .icon { margin-right: 4px; }
