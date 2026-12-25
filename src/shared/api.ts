@@ -1,6 +1,6 @@
 import type { AdminEdit, Alliance, AllianceProposal, Build, Clause, GameSetup, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice, Treaty } from '../core'
 import type { BotLevel } from '../bot'
-import type { Paper, Verdict } from './press'
+import type { Paper, PaperBody, Verdict } from './press'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
 import type { MapIssue } from './mapCheck'
@@ -131,7 +131,7 @@ export interface NetApi {
   /** Лише хост: відкат до початку фази */
   rollback(turn: number, phase: Phase): Promise<Result>
   /** Газета своєї держави (гра з ведучим); null забирає її */
-  paper(o: { title: string; text: string } | null): void
+  paper(o: PaperBody | null): void
   /** Лише ведучий: оцінка газети держави; null знімає оцінку */
   reviewPaper(power: PowerId, verdict: Verdict | null): Promise<Result>
   /** Лише ведучий: стабільність держави 0..100; причина йде в журнал */

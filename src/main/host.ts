@@ -497,7 +497,7 @@ export class GameHost {
         if (!this.press) throw new Error('Газети є лише в грі з ведучим')
         const power = this.needPower(p, 'move', 'press')
         if (s.eliminated.includes(power)) throw new Error('Держава вибула')
-        this.press = 'withdraw' in msg ? withdrawPaper(this.press, power) : submitPaper(this.press, { turn: s.turn, power, title: msg.title, text: msg.text, author: p.name })
+        this.press = 'withdraw' in msg ? withdrawPaper(this.press, power) : submitPaper(this.press, { turn: s.turn, power, title: msg.title, text: msg.text, author: p.name, ...(msg.photo ? { photo: msg.photo } : {}) })
         return
       }
     }

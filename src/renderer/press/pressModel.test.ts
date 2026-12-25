@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Paper } from '../../shared/press'
+import { PRESS_PHOTOS } from '../../shared/pressPhotos'
+import { photoOrder } from './photos'
 import {
   addPapers, canForce, canHandIn, editDraft, EMPTY_PAPERS, hasUnread, issueOf, issueTurns, settleDraft, shownText, stabilityRows, unratedPowers
 } from './pressModel'
@@ -62,6 +64,33 @@ describe('чернетка газети', () => {
     expect(canHandIn(mine, undefined)).toBe(true)
     expect(canHandIn(mine, mine)).toBe(false)
     expect(canHandIn({ title: ' ', text: 'Текст' }, undefined)).toBe(false)
+  })
+})
+
+describe('фото газети', () => {
+  const photo = Object.keys(PRESS_PHOTOS)[0]!
+
+  it('саме лише інше фото вже є правкою, яку можна здати', () => {
+    expect(editDraft({ power: 'FRA', ...mine, photo }, mine)).not.toBeNull()
+    expect(editDraft({ power: 'FRA', ...mine, photo: undefined }, mine)).toBeNull()
+    expect(editDraft({ power: 'FRA', title: '', text: '', photo }, undefined)).not.toBeNull()
+    expect(canHandIn({ ...mine, photo }, mine)).toBe(true)
+    expect(canHandIn({ ...mine, photo }, { ...mine, photo })).toBe(false)
+    const draft = { power: 'FRA', ...mine, photo }
+    expect(settleDraft(draft, mine)).toBe(draft)
+    expect(settleDraft(draft, { ...mine, photo })).toBeNull()
+  })
+
+  it('пропонує кожне фото один раз, свої через одне', () => {
+    const own = Object.values(PRESS_PHOTOS).filter((p) => p === 'FRA').length
+    const order = photoOrder('FRA')
+    expect([...order].sort()).toEqual(Object.keys(PRESS_PHOTOS).sort())
+    expect(order.slice(0, own * 2).map((id) => PRESS_PHOTOS[id] === 'FRA')).toEqual(Array.from({ length: own * 2 }, (_, i) => i % 2 === 0))
+  })
+
+  it('порядок залежить від випадку, а держава власної карти теж бачить усі', () => {
+    expect(photoOrder('FRA', () => 0)).not.toEqual(photoOrder('FRA', () => 0.99))
+    expect(photoOrder('m1')).toHaveLength(Object.keys(PRESS_PHOTOS).length)
   })
 })
 

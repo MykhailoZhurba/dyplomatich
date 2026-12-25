@@ -256,6 +256,26 @@ describe('газети й стабільність', () => {
     expect(join(host, 'Пізній').papers[0]?.text).toBe('')
   })
 
+  it('фото видно своїй державі до друку, усім після нього, а в прихованій газеті лише своїм і ведучому', () => {
+    const { host, leader, head, culture, q } = setup()
+    host.start()
+    host.handle(head, { t: 'paper', title: 'Новини', text: 'Ми сильні', photo: 'trench' })
+    expect(culture.view.press?.mine?.photo).toBe('trench')
+    expect(host.adminOrders().press?.drafts[0]?.photo).toBe('trench')
+    expect(JSON.stringify(q.msgs)).not.toContain('trench')
+    host.reviewPaper('P', { points: 5 })
+    host.handle(head, { t: 'paper', title: 'Новини', text: 'Ми сильні', photo: 'newsboys' })
+    expect(host.adminOrders().press?.drafts[0]?.verdict).toBeUndefined()
+    host.forceResolve()
+    expect(q.papers[0]?.photo).toBe('newsboys')
+    host.rollback(1, 'move')
+    host.reviewPaper('P', { points: 0, hidden: true })
+    host.forceResolve()
+    for (const c of [leader, head, culture]) expect(c.papers.at(-1)?.photo).toBe('newsboys')
+    expect(q.papers).toHaveLength(1)
+    expect(q.papers[0]).not.toHaveProperty('photo')
+  })
+
   it('історія при вході йде пачками по 10 з reset, навіть порожня', () => {
     const { host, q } = setup()
     expect(q.paperMsgs).toEqual([{ t: 'papers', papers: [], reset: true }])

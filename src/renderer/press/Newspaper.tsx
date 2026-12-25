@@ -7,6 +7,7 @@ import { ICON } from '../icon'
 import { PowerIcon, type PowerLook } from '../PowerIcon'
 import { trapTab, useDialogFocus } from '../TurnSummary'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { PaperPhoto } from './PhotoPicker'
 import { issueOf, issueTurns } from './pressModel'
 import type { Press } from './usePress'
 
@@ -28,8 +29,9 @@ function Article({ paper, looks }: { paper: Paper; looks: Props['looks'] }) {
         {powerName(looks[paper.power], paper.power)}
       </header>
       {hidden && <p className="paper-hidden">{t('press.hidden')}</p>}
-      {/* Прихований текст хост надсилає лише своїй державі й ведучому */}
+      {/* Прихований зміст хост надсилає лише своїй державі й ведучому */}
       {paper.title && <h3>{safe(paper.title)}</h3>}
+      <PaperPhoto id={paper.photo} />
       {paper.text && <p className="paper-text">{safe(paper.text)}</p>}
       <p className="paper-author">{safe(paper.author)}</p>
       {paper.verdict && (

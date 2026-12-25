@@ -18,7 +18,7 @@ export function usePress(view: PlayerView | null) {
 
   // Здану газету підтверджено хостом: правки, що в неї ввійшли, більше не тримаємо
   const mine = view?.press?.mine
-  useEffect(() => setDraft((d) => settleDraft(d, mine)), [mine?.title, mine?.text])
+  useEffect(() => setDraft((d) => settleDraft(d, mine)), [mine?.title, mine?.text, mine?.photo])
 
   const latest = latestTurn(store.papers)
   useEffect(() => {

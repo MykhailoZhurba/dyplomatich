@@ -1,9 +1,11 @@
 import type { Key } from './uk'
+import { photosEn } from './photos.en'
 import { versionsEn } from './versions.en'
 
 /** Англійський словник: той самий набір ключів, що в українському */
 export const en: Record<Key, string> = {
   ...versionsEn,
+  ...photosEn,
   'common.back': 'Back',
   'common.leave': 'Leave',
   'lang.label': 'Language',
@@ -956,6 +958,12 @@ export const en: Record<Key, string> = {
   'press.own': 'Your country’s newspaper',
   'press.headline': 'Headline',
   'press.text': 'Text',
+  'press.photo': 'Photo',
+  'press.photoAdd': 'Add an archive photo',
+  'press.photoChange': 'Choose another photo',
+  'press.photoRemove': 'Remove photo',
+  'press.photoMore': 'Show others',
+  'press.photoCredit': 'Photo: Library of Congress',
   'press.submit': 'Submit the newspaper',
   'press.update': 'Update the newspaper',
   'press.withdraw': 'Withdraw',
@@ -981,7 +989,7 @@ export const en: Record<Key, string> = {
   'guide.title.led': 'Host-led game and newspapers',
   'guide.led.1': 'When creating a game, choose **Host-led game** on the “Mode” tab: the host holds no power and sees all orders and chats.',
   'guide.led.2': 'Only the host resolves phases (except Paint), with a button, even once all orders are in.',
-  'guide.led.3': 'In the MOVE phase the culture minister or president submits **one newspaper** per country. Everyone sees it after resolution.',
+  'guide.led.3': 'In the MOVE phase the culture minister or president submits **one newspaper** per country, optionally with an archive photo of the time. Everyone sees it after resolution.',
   'guide.led.4': 'The host gives each newspaper 0 to 20 **stability** points and may keep it out of print. Stability drops every turn.',
   'guide.led.5': 'Stability is just a number for now: it has no effect on the game.',
   'side.tabs': 'Side panel sections',

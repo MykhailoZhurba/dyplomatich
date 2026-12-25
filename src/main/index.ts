@@ -152,8 +152,11 @@ function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore)
   })
   ipcMain.on('net:paper', (_e, o: unknown) => {
     const rec = typeof o === 'object' && o !== null ? (o as Record<string, unknown>) : {}
-    const m = parseClientMsg(o === null ? { t: 'paper', withdraw: true } : { t: 'paper', title: rec['title'], text: rec['text'] })
-    if (m?.t === 'paper') s.paper('withdraw' in m ? null : { title: m.title, text: m.text })
+    const m = parseClientMsg(o === null ? { t: 'paper', withdraw: true } : { t: 'paper', title: rec['title'], text: rec['text'], photo: rec['photo'] })
+    if (m?.t !== 'paper') return
+    if ('withdraw' in m) return s.paper(null)
+    const { title, text, photo } = m
+    s.paper({ title, text, ...(photo ? { photo } : {}) })
   })
   const badRequest = { ok: false, error: 'Некоректне повідомлення' } as const
   ipcMain.handle('net:reviewPaper', (_e, power: unknown, raw: unknown) => {

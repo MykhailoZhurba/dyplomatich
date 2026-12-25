@@ -3,9 +3,11 @@ import {
   cleanText, DECAY_DEFAULT, newPress, PAPERS_CAP, parseVerdict, publicPaper, publish, reviewPaper, rollbackPress, sanitizePress, setDecay,
   setStability, STABILITY_START, submitPaper, withdrawPaper, type Paper, type PressState
 } from './press'
+import { PRESS_PHOTOS } from './pressPhotos'
 
 const paper = (power: string, turn = 1, text = 'Текст'): Paper => ({ turn, power, title: 'Заголовок', text, author: 'Кіра' })
 const start = () => newPress(['P', 'Q'])
+const PHOTO = Object.keys(PRESS_PHOTOS)[0]!
 
 describe('чернетки газет', () => {
   it('новий стан дає кожній державі стабільність 50 і не міняється на місці', () => {
@@ -20,6 +22,7 @@ describe('чернетки газет', () => {
     expect(submitPaper(rated, paper('P')).drafts).toEqual([{ ...paper('P'), verdict: { points: 7 } }])
     expect(submitPaper(rated, paper('P', 1, 'Інший')).drafts).toEqual([paper('P', 1, 'Інший')])
     expect(submitPaper(rated, { ...paper('P'), title: 'Інший' }).drafts[0]?.verdict).toBeUndefined()
+    expect(submitPaper(rated, { ...paper('P'), photo: PHOTO }).drafts[0]?.verdict).toBeUndefined()
     // оцінку від автора не приймаємо
     expect(submitPaper(start(), { ...paper('P'), verdict: { points: 20 } }).drafts[0]?.verdict).toBeUndefined()
   })
@@ -93,10 +96,10 @@ describe('відкат', () => {
 })
 
 describe('перевірка даних', () => {
-  it('прихована газета втрачає заголовок і текст, а оцінка лишається', () => {
+  it('прихована газета втрачає заголовок, текст і фото, а оцінка лишається', () => {
     const hidden: Paper = { ...paper('P'), verdict: { points: 1, hidden: true, note: 'ні' } }
-    expect(publicPaper(hidden)).toEqual({ ...hidden, title: '', text: '' })
-    expect(publicPaper(paper('P'))).toEqual(paper('P'))
+    expect(publicPaper({ ...hidden, photo: PHOTO })).toEqual({ ...hidden, title: '', text: '' })
+    expect(publicPaper({ ...paper('P'), photo: PHOTO })).toEqual({ ...paper('P'), photo: PHOTO })
   })
 
   it('оцінка: бали 0..20, нотатка обрізається від пробілів і не довша за 300', () => {
@@ -129,7 +132,9 @@ describe('перевірка даних', () => {
     expect(press.drafts).toEqual([{ ...paper('P'), text: 'я'.repeat(1500), verdict: { points: 20 } }])
     expect(press.published).toEqual([paper('Q')])
     expect(press.starts).toEqual({ 1: { P: 0, Q: 50 } })
-    const good = publish(submitPaper(start(), paper('P')), 1, ['P'])
+    const good = publish(submitPaper(start(), { ...paper('P'), photo: PHOTO }), 1, ['P'])
+    expect(good.published[0]?.photo).toBe(PHOTO)
     expect(sanitizePress(structuredClone(good), ['P', 'Q'])).toEqual(good)
+    expect(sanitizePress({ ...start(), drafts: [{ ...paper('P'), photo: '../нема' }] }, ['P', 'Q']).drafts).toEqual([paper('P')])
   })
 })

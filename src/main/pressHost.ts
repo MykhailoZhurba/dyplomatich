@@ -30,6 +30,6 @@ export function pressView(press: PressState, powers: readonly PowerId[], power: 
   return {
     decay: press.decay,
     stability: Object.fromEntries(powers.map((p) => [p, press.stability[p] as number])),
-    ...(draft ? { mine: { title: draft.title, text: draft.text, author: draft.author } } : {})
+    ...(draft ? { mine: { title: draft.title, text: draft.text, author: draft.author, ...(draft.photo ? { photo: draft.photo } : {}) } } : {})
   }
 }

@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
 import type { Build, Clause, Order, PowerId, RetreatChoice } from '../core'
-import type { Paper } from '../shared/press'
+import type { Paper, PaperBody } from '../shared/press'
 import type { Role } from '../shared/roles'
 import { PROTOCOL_VERSION, parseMapPart, parsePapers, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
 
@@ -150,8 +150,8 @@ export class GameClient {
     this.send({ t: 'chat', to, text })
   }
   /** Газета своєї держави; null забирає її */
-  paper(o: { title: string; text: string } | null): void {
-    this.send(o ? { t: 'paper', title: o.title, text: o.text } : { t: 'paper', withdraw: true })
+  paper(o: PaperBody | null): void {
+    this.send(o ? { t: 'paper', ...o } : { t: 'paper', withdraw: true })
   }
   /** Покинути гру: більше не перепідключатися */
   close(): void {

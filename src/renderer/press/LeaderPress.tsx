@@ -3,8 +3,9 @@ import type { PowerId } from '../../core'
 import type { Result } from '../../shared/api'
 import { DECAY_MAX, PAPER_NOTE_MAX, POINTS_MAX, STABILITY_MAX, type Paper } from '../../shared/press'
 import type { PlayerView } from '../../shared/protocol'
-import { safe, t, tr, useLang } from '../i18n'
+import { t, tr, useLang } from '../i18n'
 import { verdictText } from './Newspaper'
+import { PaperPreview } from './PaperPreview'
 import { ReadButton } from './ReadButton'
 import type { Press } from './usePress'
 
@@ -41,7 +42,7 @@ function useAction(onDone: () => void): [string, (job: Promise<Result> | undefin
 
 /**
  * Газета на оцінку. Поля тримають те, що набирає ведучий, і не перезаписуються опитуванням:
- * компонент створюється наново лише коли автор змінив текст (тоді й оцінка зникає).
+ * компонент створюється наново лише коли автор змінив газету (тоді й оцінка зникає).
  */
 function Review({ paper, pname, icon, onDone }: { paper: Paper } & Pick<Props, 'pname' | 'icon' | 'onDone'>) {
   const { verdict } = paper
@@ -57,11 +58,7 @@ function Review({ paper, pname, icon, onDone }: { paper: Paper } & Pick<Props, '
   return (
     <section className="card review">
       <h3>{icon(paper.power)} {pname(paper.power)}</h3>
-      <div className="paper-preview">
-        <h4>{safe(paper.title)}</h4>
-        <p>{safe(paper.text)}</p>
-        <small>{safe(paper.author)}</small>
-      </div>
+      <PaperPreview paper={paper} />
       <p className={`review-state${verdict ? ' rated' : ''}`} role="status">
         {verdict ? `${verdictText(verdict.points)}${verdict.hidden ? ` · ${t('press.notPrinted')}` : ''}` : t('press.unrated')}
       </p>
@@ -138,7 +135,7 @@ export function LeaderPress({ view, drafts, press, order, pname, icon, onDone }:
     <>
       <section className="card"><ReadButton press={press} /></section>
       {!over && sorted.length === 0 && <section className="card"><p className="empty">{t('press.noDrafts')}</p></section>}
-      {!over && sorted.map((p) => <Review key={`${p.power}\n${p.title}\n${p.text}`} paper={p} pname={pname} icon={icon} onDone={onDone} />)}
+      {!over && sorted.map((p) => <Review key={`${p.power}\n${p.title}\n${p.text}\n${p.photo ?? ''}`} paper={p} pname={pname} icon={icon} onDone={onDone} />)}
       {data && (
         <section className="card">
           <h3>{t('press.stability')}</h3>

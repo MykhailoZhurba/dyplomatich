@@ -1,6 +1,7 @@
 import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
-import { cleanText, PAPER_TEXT_MAX, PAPER_TITLE_MAX, PAPERS_CAP, parseVerdict, type Paper } from './press'
+import { cleanText, PAPER_TEXT_MAX, PAPER_TITLE_MAX, PAPERS_CAP, parseVerdict, type Paper, type PaperBody } from './press'
+import { isPhoto } from './pressPhotos'
 import { isRole, type Role } from './roles'
 import { MAX_CLAUSES, MAX_UNIT_NAME, type AdminEdit, type Build, type Clause, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice, type TurnSummary } from '../core'
 
@@ -39,7 +40,7 @@ export type ClientMsg =
   /** Прохання до бота `bot` підтримати атаку юніта `unit` на провінцію `to` або (без `to`) його оборону */
   | { t: 'help'; bot: PowerId; unit: string; to?: string }
   /** Газета своєї держави (гра з ведучим, фаза ХІД); `withdraw` забирає її */
-  | { t: 'paper'; title: string; text: string }
+  | ({ t: 'paper' } & PaperBody)
   | { t: 'paper'; withdraw: true }
   /** Попросити в хоста власну карту гри (відповідь: шматки `mapPart`) */
   | { t: 'getMap' }
@@ -86,7 +87,7 @@ export interface PlayerView {
   /** Гра з ведучим: фази рахує він */
   led?: true
   /** Гра з ведучим: стабільність держав із людьми й чернетка власної газети (без оцінки) */
-  press?: { decay: number; stability: Record<PowerId, number>; mine?: { title: string; text: string; author: string } }
+  press?: { decay: number; stability: Record<PowerId, number>; mine?: PaperBody & { author: string } }
   players: PlayerInfo[]
   started: boolean
   /** Держави, за які грає бот */
@@ -244,7 +245,9 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (raw['withdraw'] === true) return { t: 'paper', withdraw: true }
       const title = cleanText(raw['title'], PAPER_TITLE_MAX)
       const text = cleanText(raw['text'], PAPER_TEXT_MAX, true)
-      return title && text ? { t: 'paper', title, text } : null
+      const photo = raw['photo']
+      if (!title || !text || (photo !== undefined && !isPhoto(photo))) return null
+      return { t: 'paper', title, text, ...(photo !== undefined ? { photo } : {}) }
     }
     case 'getMap':
       return { t: 'getMap' }
@@ -283,7 +286,7 @@ export function parsePapers(raw: unknown): Extract<HostMsg, { t: 'papers' }> | n
   const ok = raw['papers'].every(
     (p: unknown) =>
       isObj(p) && Number.isInteger(p['turn']) && isStr(p['power']) && typeof p['title'] === 'string' && typeof p['text'] === 'string' &&
-      typeof p['author'] === 'string' && (p['verdict'] === undefined || parseVerdict(p['verdict']) !== null)
+      typeof p['author'] === 'string' && (p['photo'] === undefined || typeof p['photo'] === 'string') && (p['verdict'] === undefined || parseVerdict(p['verdict']) !== null)
   )
   return ok ? { t: 'papers', papers: raw['papers'] as Paper[], ...(raw['reset'] === true ? { reset: true as const } : {}), ...(raw['old'] === true ? { old: true as const } : {}) } : null
 }

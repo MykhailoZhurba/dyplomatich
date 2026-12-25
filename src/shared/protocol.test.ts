@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAP_PART_BYTES, MAX_CHAT_TEXT, MAX_MAP_PARTS, MAX_MESSAGE_BYTES, MAX_ORDERS, parseAdminEdit, parseClientMsg, parseClientText, parseMapPart, parsePapers } from './protocol'
+import { PRESS_PHOTOS } from './pressPhotos'
 
 describe('розбір повідомлень клієнта', () => {
   it('draw: лише булевий vote', () => {
@@ -191,11 +192,20 @@ describe('гра з ведучим у протоколі', () => {
     }
   })
 
+  it('фото газети: лише з добірки', () => {
+    const photo = Object.keys(PRESS_PHOTOS)[0]!
+    expect(parseClientMsg({ t: 'paper', title: 'A', text: 'x', photo })).toEqual({ t: 'paper', title: 'A', text: 'x', photo })
+    for (const bad of ['нема', 'https://example.com/a.jpg', 'toString', 5, null]) expect(parseClientMsg({ t: 'paper', title: 'A', text: 'x', photo: bad })).toBeNull()
+  })
+
   it('газети від хоста перевіряються за формою', () => {
     const p = { turn: 1, power: 'P', title: '', text: '', author: 'а' }
     expect(parsePapers({ t: 'papers', papers: [p], reset: true })).toEqual({ t: 'papers', papers: [p], reset: true })
     expect(parsePapers({ t: 'papers', papers: [{ ...p, turn: 'x' }] })).toBeNull()
     expect(parsePapers({ t: 'papers', papers: [{ ...p, verdict: { points: 99 } }] })).toBeNull()
+    expect(parsePapers({ t: 'papers', papers: [{ ...p, photo: 5 }] })).toBeNull()
+    // фото з новішої версії хоста не ламає газету: його просто не видно
+    expect(parsePapers({ t: 'papers', papers: [{ ...p, photo: 'new-photo' }] })).not.toBeNull()
     expect(parsePapers({ t: 'papers', papers: 'x' })).toBeNull()
   })
 })

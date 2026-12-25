@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import type { PowerId } from '../../core'
 import type { PlayerView } from '../../shared/protocol'
-import { PAPER_TEXT_MAX, PAPER_TITLE_MAX } from '../../shared/press'
+import { PAPER_TEXT_MAX, PAPER_TITLE_MAX, type PaperBody } from '../../shared/press'
 import { can } from '../../shared/roles'
-import { safe, t, useLang } from '../i18n'
+import { t, useLang } from '../i18n'
 import { Seal } from '../Seal'
-import { canHandIn, editDraft, shownText, stabilityRows, type PaperText } from './pressModel'
+import { PaperPreview } from './PaperPreview'
+import { PhotoPicker } from './PhotoPicker'
+import { canHandIn, editDraft, shownText, stabilityRows } from './pressModel'
 import { ReadButton } from './ReadButton'
 import type { Press } from './usePress'
 
@@ -41,16 +43,6 @@ function Stability({ view, order, pname, pcolor, icon }: Omit<Props, 'press'>) {
   )
 }
 
-function ReadOnly({ paper }: { paper: PaperText & { author: string } }) {
-  return (
-    <div className="paper-preview">
-      <h4>{safe(paper.title)}</h4>
-      <p>{safe(paper.text)}</p>
-      <small>{safe(paper.author)}</small>
-    </div>
-  )
-}
-
 /** Газета своєї держави: форма для президента й міністра культури, решті лише перегляд */
 function Editor({ view, press, power }: { view: PlayerView; press: Press; power: PowerId }) {
   const me = view.players.find((p) => p.id === view.you)
@@ -62,17 +54,18 @@ function Editor({ view, press, power }: { view: PlayerView; press: Press; power:
     return (
       <section className="card">
         <h3>{t('press.own')}</h3>
-        {mine && <ReadOnly paper={mine} />}
+        {mine && <PaperPreview paper={mine} />}
         <p className="hint">{phase ? t('press.whoWrites') : t('press.movePhase')}</p>
       </section>
     )
   }
   const value = shownText(press.draft, power, mine)
   const dirty = press.draft?.power === power
-  const edit = (patch: Partial<PaperText>) => press.setDraft(editDraft({ power, title: value.title, text: value.text, ...patch }, mine))
+  const body: PaperBody = { title: value.title, text: value.text, photo: value.photo }
+  const edit = (patch: Partial<PaperBody>) => press.setDraft(editDraft({ power, ...body, ...patch }, mine))
   const withdraw = () => {
-    // текст лишається у формі, щоб його можна було виправити й здати знову
-    press.setDraft({ power, title: value.title, text: value.text })
+    // зміст лишається у формі, щоб його можна було виправити й здати знову
+    press.setDraft({ power, ...body })
     window.net?.paper(null)
   }
   return (
@@ -81,7 +74,8 @@ function Editor({ view, press, power }: { view: PlayerView; press: Press; power:
       <label>{t('press.headline')}<input value={value.title} maxLength={PAPER_TITLE_MAX} onChange={(e) => edit({ title: e.target.value })} /></label>
       <label>{t('press.text')}<textarea value={value.text} rows={8} maxLength={PAPER_TEXT_MAX} onChange={(e) => edit({ text: e.target.value })} /></label>
       <p className="hint paper-count">{value.text.length} / {PAPER_TEXT_MAX}</p>
-      <button type="button" className="primary" disabled={!canHandIn(value, mine)} onClick={() => window.net?.paper({ title: value.title, text: value.text })}>
+      <PhotoPicker photo={value.photo} power={power} onChange={(photo) => edit({ photo })} />
+      <button type="button" className="primary" disabled={!canHandIn(value, mine)} onClick={() => window.net?.paper(body)}>
         <Seal size={28} /> {mine ? t('press.update') : t('press.submit')}
       </button>
       {mine && <p className="hint" role="status">{dirty ? t('press.unsent') : t('press.submitted')}</p>}

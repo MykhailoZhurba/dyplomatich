@@ -7,7 +7,7 @@ import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
 import { crewOf, type Role } from '../shared/roles'
 import { findBanword } from '../shared/banwords'
-import type { Paper, Verdict } from '../shared/press'
+import type { Paper, PaperBody, Verdict } from '../shared/press'
 import type { GameRecord } from '../shared/stats'
 import { DEFAULT_MAP_ID, isMapId, MAPS, type MapView } from '../shared/maps'
 import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
@@ -595,7 +595,7 @@ export class NetSession {
     this.client?.chat(to, text)
   }
   /** Газета своєї держави; null забирає її */
-  paper(o: { title: string; text: string } | null): void {
+  paper(o: PaperBody | null): void {
     this.client?.paper(o)
   }
   /** Лише хост (ведучий): оцінка газети держави; null знімає оцінку */

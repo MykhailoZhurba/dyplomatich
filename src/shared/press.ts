@@ -3,6 +3,7 @@
  * Стабільність це лише число: на правила рушія вона не впливає.
  */
 import type { PowerId } from '../core'
+import { isPhoto } from './pressPhotos'
 
 export const PAPER_TITLE_MAX = 80
 export const PAPER_TEXT_MAX = 1500
@@ -24,11 +25,17 @@ export interface Verdict {
   note?: string
 }
 
-export interface Paper {
-  turn: number
-  power: PowerId
+/** Те, що пише автор */
+export interface PaperBody {
   title: string
   text: string
+  /** id архівного фото (`pressPhotos.ts`) */
+  photo?: string
+}
+
+export interface Paper extends PaperBody {
+  turn: number
+  power: PowerId
   /** нікнейм автора */
   author: string
   verdict?: Verdict
@@ -82,11 +89,14 @@ function withoutVerdict(paper: Paper): Paper {
   return bare
 }
 
-/** Нова чи замінена газета держави. Оцінка лишається, лише якщо заголовок і текст ті самі */
+/** Чи однаковий зміст двох газет: заголовок, текст і фото */
+export const sameBody = (a: PaperBody, b: PaperBody): boolean => a.title === b.title && a.text === b.text && a.photo === b.photo
+
+/** Нова чи замінена газета держави. Оцінка лишається, лише якщо зміст той самий */
 export function submitPaper(press: PressState, paper: Paper): PressState {
   const old = press.drafts.find((d) => d.power === paper.power)
   const fresh = withoutVerdict(paper)
-  const keep = old?.verdict && old.title === paper.title && old.text === paper.text ? { verdict: old.verdict } : {}
+  const keep = old?.verdict && sameBody(old, paper) ? { verdict: old.verdict } : {}
   return { ...press, drafts: [...press.drafts.filter((d) => d.power !== paper.power), { ...fresh, ...keep }] }
 }
 
@@ -142,8 +152,13 @@ export function rollbackPress(press: PressState, turn: number, phase: string): P
   }
 }
 
-/** Прихована газета без заголовка й тексту (оцінка лишається) */
-export const publicPaper = (p: Paper): Paper => (p.verdict?.hidden ? { ...p, title: '', text: '' } : p)
+/** Прихована газета без заголовка, тексту й фото (оцінка лишається) */
+export function publicPaper(p: Paper): Paper {
+  if (!p.verdict?.hidden) return p
+  const bare = { ...p, title: '', text: '' }
+  delete bare.photo
+  return bare
+}
 
 const cut = (x: unknown, max: number): string => (typeof x === 'string' ? x.slice(0, max) : '')
 
@@ -161,6 +176,7 @@ function sanitizePaper(raw: unknown, powers: readonly PowerId[]): Paper | null {
     title: cut(raw['title'], PAPER_TITLE_MAX),
     text: cut(raw['text'], PAPER_TEXT_MAX),
     author: cut(raw['author'], AUTHOR_MAX),
+    ...(isPhoto(raw['photo']) ? { photo: raw['photo'] } : {}),
     ...(verdict ? { verdict } : {})
   }
 }

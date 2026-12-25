@@ -24,6 +24,17 @@
 .paper-preview p { margin: 4px 0; white-space: pre-line; max-height: 240px; overflow-y: auto; }
 .paper-preview small { color: var(--muted); }
 
+/* Архівне фото: друк на папері, тому множиться на його колір */
+.paper-photo { max-width: 480px; margin: 8px 0; }
+.paper-photo img, .photo-grid img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; mix-blend-mode: multiply; }
+.paper-photo img { border: 1px solid var(--line-strong); }
+.paper-photo figcaption { margin-top: 4px; text-align: right; font-size: 14px; color: var(--muted); }
+.photo-field { margin: 12px 0; }
+.photo-field .paper-photo { margin-top: 0; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.photo-grid button { min-height: 0; padding: 3px; background: transparent; box-shadow: none; }
+.photo-grid button[aria-pressed='true'] { background: var(--pick); }
+
 .review h3 { display: flex; align-items: center; gap: 8px; }
 .review-state { margin: 8px 0 !important; color: var(--danger); }
 .review-state.rated { color: var(--ok); font-weight: 600; }
