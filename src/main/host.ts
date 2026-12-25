@@ -13,9 +13,11 @@ import {
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { addBetrayals, buildGameRecord, cleanCounts, type GameRecord, type Holder } from '../shared/stats'
 import { MAPS, type MapView } from '../shared/maps'
+import { cleanText, newPress, publish, reviewPaper, rollbackPress, sanitizePress, setDecay, setStability, submitPaper, withdrawPaper, type PressState, type Verdict } from '../shared/press'
 import { can, crewOf, isRole, powersWith, roleFree, roleOf, type Right, type Role } from '../shared/roles'
 import { DeadlineClock, deadlineLine, type DeadlineSave, type Timers } from './deadline'
 import { MAX_SPECTATORS, spectatorState } from './hostSpectate'
+import { humanPowers, paperMessages, pressView } from './pressHost'
 import { applyTreatyMsg, violationReports } from './treatyHost'
 import { CHAT_ALL, CHAT_SYSTEM, MAP_PART_BYTES, PROTOCOL_VERSION, parseClientMsg, type ChatMessage, type ClientMsg, type ErrorCode, type HelpStatus, type HostMsg, type PlayerView } from '../shared/protocol'
 
@@ -45,6 +47,8 @@ const MAP_REQUEST_MS = 10_000
 const REPLAY_REQUEST_MS = 10_000
 /** Історія чату йде пачками, щоб кадр через реле лишався коротшим за ліміт */
 export const CHAT_HISTORY_BATCH = 50
+/** Причина зміни стабільності в журналі не довша за це */
+const REASON_MAX = 100
 
 interface Player {
   id: string
@@ -55,6 +59,8 @@ interface Player {
   role?: Role
   /** Глядач: без держави, бачить гру із затримкою в один хід, нічого не здає й не пише */
   spectator?: true
+  /** Ведучий: без держави, бачить усе */
+  leader?: true
   conn: Conn | null
 }
 
@@ -76,6 +82,8 @@ export interface HostOptions {
   customMap?: { title: string; map: MapDef; view: MapView }
   password: string
   victoryMode?: VictoryMode
+  /** Гра з ведучим: фази (крім ПОФАРБУВАННЯ) рахує лише він, є газети й стабільність */
+  led?: true
   maxPlayers?: number
   /** Мова основних фраз ботів у чаті (мова інтерфейсу хоста) */
   lang?: Lang
@@ -100,7 +108,10 @@ export interface HostSave {
   frames: ReplayFrame[]
   log: string[]
   chatLog: ChatMessage[]
-  players: { id: string; name: string; token: string; power: PowerId | null; role?: Role; spectator?: true }[]
+  players: { id: string; name: string; token: string; power: PowerId | null; role?: Role; spectator?: true; leader?: true }[]
+  /** Гра з ведучим */
+  led?: true
+  press?: PressState
   bots: [PowerId, BotLevel][]
   /** Пам'ять ботів «Ветеран» (образи); у старих збереженнях немає */
   botMemory?: BotMemory
@@ -169,9 +180,14 @@ export class GameHost {
   private resolvedSeq = 0
   /** Підсумок для кожної держави, лічений один раз на розрахунок */
   private summaryCache = new Map<PowerId, TurnSummary | null>()
+  /** Газети й стабільність: лише в грі з ведучим */
+  private press: PressState | null
+  /** Чи була гра завершена після останньої зміни: тоді глядачам уже віддано газети */
+  private wasOver = false
 
   constructor(private opts: HostOptions) {
     this.state = createGame(opts.map, opts.victoryMode ?? 'majority')
+    this.press = opts.led ? newPress(opts.map.powers) : null
     this.deadline = new DeadlineClock({ now: () => this.now(), onExpire: () => this.expireDeadline(), timers: opts.timers })
   }
 
@@ -187,7 +203,8 @@ export class GameHost {
       frames: this.frames,
       log: this.log,
       chatLog: this.chatLog,
-      players: [...this.players.values()].map(({ id, name, token, power, role, spectator }) => ({ id, name, token, power, ...(role ? { role } : {}), ...(spectator ? { spectator } : {}) })),
+      players: [...this.players.values()].map(({ id, name, token, power, role, spectator, leader }) => ({ id, name, token, power, ...(role ? { role } : {}), ...(spectator ? { spectator } : {}), ...(leader ? { leader } : {}) })),
+      ...(this.press ? { led: true as const, press: this.press } : {}),
       bots: [...this.bots],
       botMemory: this.botMemory,
       checkpoints: this.checkpoints,
@@ -198,14 +215,16 @@ export class GameHost {
 
   /** Відновлює партію зі збереження. Усі гравці спершу офлайн і повертаються за своїми токенами */
   static restore(save: HostSave, opts: Omit<HostOptions, 'password' | 'mapId' | 'customMap'>): GameHost {
-    const host = new GameHost({ ...opts, password: save.password, mapId: save.mapId, customMap: save.customMap })
+    const led = save.led === true ? (true as const) : undefined
+    const host = new GameHost({ ...opts, led, password: save.password, mapId: save.mapId, customMap: save.customMap })
+    if (led) host.press = sanitizePress(save.press, opts.map.powers)
     host.started = save.started
     host.state = save.state
     host.frames = save.frames
     host.log = [...save.log, 'Гру відновлено зі збереження']
     host.chatLog = save.chatLog
     host.chatSeq = save.chatLog.reduce((m, c) => Math.max(m, c.id), 0)
-    host.players = new Map(save.players.map(({ role, ...p }) => [p.id, { ...p, ...(isRole(role) ? { role } : {}), conn: null }]))
+    host.players = new Map(save.players.map(({ role, leader, ...p }) => [p.id, { ...p, ...(isRole(role) ? { role } : {}), ...(led && leader === true ? { leader } : {}), conn: null }]))
     host.bots = new Map(save.bots)
     host.botMemory = sanitizeBotMemory(save.botMemory)
     host.checkpoints = save.checkpoints ?? []
@@ -268,6 +287,7 @@ export class GameHost {
     if (this.throttled(conn)) return this.fail(conn, 'bad_password', 'Забагато невдалих спроб, зачекайте хвилину')
     if (msg.v !== PROTOCOL_VERSION) return this.fail(conn, 'bad_version', 'Версії програми не збігаються, оновіть застосунок')
     if (this.opts.mapBundle && !msg.maps) return this.fail(conn, 'bad_version', 'Гра на власній карті: оновіть застосунок')
+    if (this.opts.led && !msg.led) return this.fail(conn, 'bad_version', 'Гра з ведучим: оновіть застосунок')
     if (!same(msg.password, this.opts.password)) {
       if (conn.ip) this.fails.set(conn.ip, [...(this.fails.get(conn.ip) ?? []), this.now()])
       return this.fail(conn, 'bad_password', 'Неправильний пароль гри')
@@ -295,6 +315,7 @@ export class GameHost {
     conn.send({ t: 'welcome', playerId: p.id, token: p.token })
     this.broadcast()
     this.sendHistory(p)
+    this.sendPapers(p)
   }
 
   /** Чи вичерпано місця: гравців не більше `maxPlayers`, глядачів не більше `MAX_SPECTATORS` (окремий ліміт) */
@@ -336,19 +357,26 @@ export class GameHost {
     return (this.opts.now ?? Date.now)()
   }
 
-  /** Чи може гравець з цією державою бачити повідомлення: загальні всі, приватні лише відправник і отримувач */
-  private canSee(power: PowerId | null, m: ChatMessage): boolean {
-    return m.to === CHAT_ALL || (power !== null && (m.from === power || m.to === power))
+  /**
+   * Чи може гравець бачити повідомлення: загальні всі, приватні лише відправник і отримувач.
+   * Ведучий (його адреса `CHAT_SYSTEM`) бачить своє листування, але не службові повідомлення хоста.
+   */
+  private canSee({ power, leader }: Player, m: ChatMessage): boolean {
+    if (m.to === CHAT_ALL) return true
+    if (leader) return m.leader === true || m.to === CHAT_SYSTEM
+    return power !== null && (m.from === power || m.to === power)
   }
 
   private chat(p: Player, msg: Extract<ClientMsg, { t: 'chat' }>): void {
     const conn = p.conn
     if (!conn) return
     if (p.spectator) return this.fail(conn, 'not_allowed', 'Глядачі не можуть писати в чат')
-    if (!p.power) return this.fail(conn, 'not_allowed', 'Писати в чат можна після вибору держави')
-    if (msg.to !== CHAT_ALL && !this.opts.map.powers.includes(msg.to)) return this.fail(conn, 'not_allowed', 'Такого отримувача немає')
+    if (!p.power && !p.leader) return this.fail(conn, 'not_allowed', 'Писати в чат можна після вибору держави')
+    const toLeader = msg.to === CHAT_SYSTEM && !!this.opts.led && !p.leader
+    if (msg.to !== CHAT_ALL && !toLeader && !this.opts.map.powers.includes(msg.to)) return this.fail(conn, 'not_allowed', 'Такого отримувача немає')
     if (!this.allow(this.chatTimes, p.id, CHAT_BURST, CHAT_WINDOW_MS)) return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
     const now = this.now()
+    if (!p.power) return this.deliver({ id: ++this.chatSeq, from: CHAT_SYSTEM, to: msg.to, at: now, text: msg.text, leader: true })
     const shared = crewOf([...this.players.values()], p.power).length > 1
     const by = { id: p.id, name: p.name, role: roleOf(p) as Role }
     const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: msg.text, ...(shared ? { by } : {}) }
@@ -366,19 +394,19 @@ export class GameHost {
 
   private deliver(m: ChatMessage): void {
     this.chatLog = [...this.chatLog, m].slice(-CHAT_LOG_CAP)
-    for (const x of this.players.values()) if (!x.spectator && this.canSee(x.power, m)) x.conn?.send({ t: 'chat', messages: [m] })
+    for (const x of this.players.values()) if (!x.spectator && this.canSee(x, m)) x.conn?.send({ t: 'chat', messages: [m] })
     this.opts.onChange?.(this)
   }
 
   private sendHistory(p: Player): void {
     if (p.spectator) return
-    const messages = this.chatLog.filter((m) => this.canSee(p.power, m))
+    const messages = this.chatLog.filter((m) => this.canSee(p, m))
     for (let i = 0; i < messages.length; i += CHAT_HISTORY_BATCH) p.conn?.send({ t: 'chat', messages: messages.slice(i, i + CHAT_HISTORY_BATCH) })
   }
 
   /** Усі приватні розмови, для адмін-панелі хоста. Гравці цього не бачать. */
   adminChats(): ChatMessage[] {
-    return this.chatLog.filter((m) => m.to !== CHAT_ALL && m.from !== CHAT_SYSTEM)
+    return this.chatLog.filter((m) => m.to !== CHAT_ALL && (m.from !== CHAT_SYSTEM || m.leader))
   }
 
   private throttled(conn: Conn): boolean {
@@ -407,6 +435,7 @@ export class GameHost {
         return
       }
       case 'claim': {
+        if (p.leader) throw new Error('Ведучий не має держави')
         if (this.started) throw new Error('Гру вже розпочато')
         this.takeSeat(p, msg.power, msg.role ?? 'head')
         return
@@ -464,6 +493,13 @@ export class GameHost {
       }
       case 'help':
         return this.askBot(this.needPower(p, 'move', 'army'), msg)
+      case 'paper': {
+        if (!this.press) throw new Error('Газети є лише в грі з ведучим')
+        const power = this.needPower(p, 'move', 'press')
+        if (s.eliminated.includes(power)) throw new Error('Держава вибула')
+        this.press = 'withdraw' in msg ? withdrawPaper(this.press, power) : submitPaper(this.press, { turn: s.turn, power, title: msg.title, text: msg.text, author: p.name })
+        return
+      }
     }
   }
 
@@ -533,6 +569,69 @@ export class GameHost {
     if (options?.startWeek) this.note(`Старт із тижня ${options.startWeek}`)
   }
 
+  /** Призначає ведучим гравця з цим токеном (хост сам себе): держави в нього нема. Поза грою з ведучим нічого не робить */
+  lead(token: string): void {
+    const p = [...this.players.values()].find((x) => x.token === token)
+    if (!this.opts.led || !p) return
+    const fresh = !p.leader
+    for (const x of this.players.values()) delete x.leader
+    p.leader = true
+    p.power = null
+    delete p.role
+    delete p.spectator
+    this.broadcast()
+    if (fresh) {
+      this.sendHistory(p)
+      this.sendPapers(p)
+    }
+    this.opts.onChange?.(this)
+  }
+
+  /** Оцінка ведучого для чернетки газети; null знімає її */
+  reviewPaper(power: PowerId, verdict: Verdict | null): void {
+    this.press = reviewPaper(this.needPress(), power, verdict)
+    this.afterChange()
+  }
+
+  setStability(power: PowerId, value: number, reason?: string): void {
+    const press = this.needPress()
+    if (!this.opts.map.powers.includes(power)) throw new Error('Такої держави немає')
+    this.press = setStability(press, power, value)
+    const why = cleanText(reason?.trim().slice(0, REASON_MAX), REASON_MAX)
+    this.note(`Ведучий змінив стабільність ${this.powerLabel(power)}: ${press.stability[power]} → ${value}${why ? ` (${why})` : ''}`)
+    this.afterChange()
+  }
+
+  setDecay(n: number): void {
+    this.press = setDecay(this.needPress(), n)
+    this.note(`Стабільність щоходу зменшується на ${n}`)
+    this.afterChange()
+  }
+
+  private needPress(): PressState {
+    if (!this.press) throw new Error('Газети є лише в грі з ведучим')
+    return this.press
+  }
+
+  /** Після розрахунку ХОДУ: газети виходять, стабільність держав із людьми міняється */
+  private publishPapers(before: GameState): void {
+    if (!this.press) return
+    const count = this.press.drafts.length
+    this.press = publish(this.press, before.turn, humanPowers([...this.players.values()], before.eliminated))
+    if (!count) return
+    const fresh = this.press.published.slice(-count)
+    this.note(`Вийшли газети ходу ${before.turn}: ${fresh.map((x) => this.powerLabel(x.power)).join(', ')}`)
+    for (const p of this.players.values()) {
+      if (!p.spectator) for (const m of paperMessages(fresh, p, false)) p.conn?.send(m)
+    }
+  }
+
+  /** Уся історія газет. Глядач, поки гра йде, не отримує нічого */
+  private sendPapers(p: Player): void {
+    if (!this.press || (p.spectator && this.started && !this.state.winners.length)) return
+    for (const m of paperMessages(this.press.published, p, true)) p.conn?.send(m)
+  }
+
   /** Накази всіх, повні союзи й точки відкату, для адмін-панелі хоста. Гравці цього не бачать. */
   adminOrders(withState = false): AdminInfo {
     const rollback = this.checkpoints
@@ -548,6 +647,7 @@ export class GameHost {
       proposals: this.state.proposals,
       treaties: this.state.treaties ?? [],
       rollback,
+      ...(this.press ? { press: { drafts: this.press.drafts } } : {}),
       // власний вигляд хоста затуманений, а адмін-панель бачить усе
       ...(withState && fogActive(this.state) ? { state: this.state } : {})
     }
@@ -603,6 +703,10 @@ export class GameHost {
     this.forgetSummary()
     this.resetSubmissions()
     this.note(`Адмін відкотив гру до початку фази ${phase} ходу ${turn}`)
+    if (this.press) {
+      this.press = rollbackPress(this.press, turn, phase)
+      for (const p of this.players.values()) this.sendPapers(p)
+    }
     this.afterChange()
   }
 
@@ -715,6 +819,7 @@ export class GameHost {
       this.state = state
       this.botMemory = updateBotMemory(this.botMemory, s, state, betrayals, (p) => this.remembers(p))
       moved = { orders, result }
+      this.publishPapers(s)
     } else if (s.phase === 'retreat') {
       this.state = applyRetreatPhase(map, s, [...this.sub.retreats.values()].flat(), rng)
       this.note('Відступ виконано')
@@ -801,7 +906,8 @@ export class GameHost {
         this.botsAct()
         const need = this.required()
         const done = this.submittedPowers()
-        const ready = this.state.phase === 'paint' || need.every((pw) => done.includes(pw))
+        // з ведучим самі минають лише фази без вводу, решту рахує він (forceResolve чи дедлайн)
+        const ready = this.state.phase === 'paint' || (!this.opts.led && need.every((pw) => done.includes(pw)))
         // у фазі ХІД без жодної держави з гравцем ніхто не здасть накази, тож чекаємо на force
         const waiting = this.state.phase === 'move' && need.length === 0
         if (!ready || waiting) break
@@ -811,6 +917,9 @@ export class GameHost {
       this.checkpoints = recordCheckpoint(this.checkpoints, this.state)
       this.deadline.sync(phaseKeyOf(this.state), this.state.winners.length > 0)
     }
+    const over = this.state.winners.length > 0
+    if (over && !this.wasOver) for (const p of this.players.values()) if (p.spectator) this.sendPapers(p)
+    this.wasOver = over
     this.broadcast()
     this.opts.onChange?.(this)
   }
@@ -838,6 +947,7 @@ export class GameHost {
   setSeat(playerId: string, power: PowerId | null, role: Role = 'citizen'): void {
     const p = this.players.get(playerId)
     if (!p || p.spectator) throw new Error('Такого гравця немає')
+    if (p.leader) throw new Error('Ведучий не має держави')
     const before = p.power
     if (power === null) {
       p.power = null
@@ -846,6 +956,7 @@ export class GameHost {
     if (this.started) for (const pw of new Set([before, power])) if (pw) this.note(`Хост змінив склад держави ${pw}`)
     this.afterChange()
     if (p.power && p.power !== before) this.sendHistory(p)
+    if (p.power !== before) this.sendPapers(p)
   }
 
   /** Бот полишає державу. До старту вона знову вільна, у грі лишається без гравця */
@@ -959,7 +1070,7 @@ export class GameHost {
   // ---------- вигляд для гравців ----------
 
   private playerInfos(): PlayerView['players'] {
-    return [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, ...(x.power ? { role: roleOf(x) as Role } : {}), connected: x.conn !== null, ...(x.spectator ? { spectator: true as const } : {}) }))
+    return [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, ...(x.power ? { role: roleOf(x) as Role } : {}), connected: x.conn !== null, ...(x.spectator ? { spectator: true as const } : {}), ...(x.leader ? { leader: true as const } : {}) }))
   }
 
   /** Повідомлення про кінець гри: запис партії або, для старих клієнтів, одразу кадри */
@@ -979,6 +1090,8 @@ export class GameHost {
       mapId: this.opts.mapId ?? 'demo',
       yourPower: null,
       spectator: true,
+      ...(this.opts.led ? { led: true as const } : {}),
+      ...(this.press && !delayed ? { press: pressView(this.press, this.pressPowers(), null) } : {}),
       players: this.playerInfos(),
       started: this.started,
       bots: [...this.bots].map(([bp, level]) => ({ power: bp, level })),
@@ -993,6 +1106,10 @@ export class GameHost {
     }
   }
 
+  private pressPowers(): PowerId[] {
+    return humanPowers([...this.players.values()], this.state.eliminated)
+  }
+
   viewFor(p: Player): PlayerView {
     if (p.spectator) return this.spectatorView(p)
     const power = p.power
@@ -1005,10 +1122,13 @@ export class GameHost {
       you: p.id,
       mapId: this.opts.mapId ?? 'demo',
       yourPower: power,
+      ...(this.opts.led ? { led: true as const } : {}),
+      ...(this.press ? { press: pressView(this.press, this.pressPowers(), power) } : {}),
       players: this.playerInfos(),
       started: this.started,
       bots: [...this.bots].map(([bp, level]) => ({ power: bp, level })),
-      state: this.stateFor(power),
+      // ведучий бачить усе: без туману й з таємними союзами та договорами
+      state: p.leader ? this.state : this.stateFor(power),
       submitted: this.submittedPowers(),
       ...(submittedBy ? { submittedBy } : {}),
       myOrders: power ? (phaseMap.orders.get(power) ?? []) : [],

@@ -1,0 +1,72 @@
+/* Газети, стабільність і ведучий. Кольори лише зі змінних матеріалу (styles.css) */
+
+.read-papers { width: 100%; min-height: 44px; }
+.paper-new { font-weight: 600; color: var(--danger); }
+
+.stability, .stability-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.stability li, .stability-list li { border-bottom: 1px solid var(--line); }
+.stability li { display: grid; grid-template-columns: 22px minmax(0, 1fr) 64px 72px; align-items: center; gap: 8px; min-height: 40px; }
+.stability .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* У ведучого назва держави не обрізається, а переноситься: поруч поле й кнопка */
+.stability-edit .name { min-width: 0; line-height: 1.2; overflow-wrap: break-word; }
+.stability li.mine { font-weight: 600; background: var(--panel-2); }
+.stability .bar { height: 6px; border: 1px solid var(--line-strong); }
+.stability .bar > span { display: block; height: 100%; }
+.stability .num { text-align: right; white-space: nowrap; }
+.stability .num small { color: var(--muted); font-weight: 400; }
+
+.paper-form input, .paper-form textarea, .review input:not([type='checkbox']):not([type='number']) { display: block; width: 100%; }
+.paper-form textarea { min-height: 120px; }
+.paper-count { margin: -4px 0 0 !important; text-align: right; }
+.paper-form .primary + .hint { margin: 8px 0 !important; }
+.paper-preview { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line-strong); overflow-wrap: anywhere; }
+.paper-preview h4 { font: 400 19px/1.25 var(--serif); }
+.paper-preview p { margin: 4px 0; white-space: pre-line; max-height: 240px; overflow-y: auto; }
+.paper-preview small { color: var(--muted); }
+
+.review h3 { display: flex; align-items: center; gap: 8px; }
+.review-state { margin: 8px 0 !important; color: var(--danger); }
+.review-state.rated { color: var(--ok); font-weight: 600; }
+.review-points { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.review-points .seg button { min-width: 48px; }
+.review-points input { width: 80px; }
+
+.stability-list li { padding: 4px 0; }
+.stability-list input { min-width: 0; }
+.stability-edit { display: grid; grid-template-columns: 22px minmax(0, 1fr) 28px 48px auto; align-items: center; gap: 6px; }
+.stability-edit b { text-align: right; }
+.stability-edit input { width: 48px; }
+.stability-edit button.small { padding: 2px 6px; font-size: 14px; }
+.stability-reason { width: 100%; margin: 4px 0; }
+.decay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.sidebar .decay label { margin: 0; }
+.decay input { width: 72px; }
+
+/* Вкладок шість: підпис лишається тільки на відкритій (назви решти в підказці) */
+.side-tabs.crowded button { flex: 1 1 40px; min-width: 0; justify-content: center; }
+.side-tabs.crowded button[aria-selected='true'] { flex: 0 0 auto; padding: 4px 12px; }
+.side-tabs.crowded button:not([aria-selected='true']) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.side-mark { position: absolute; top: 8px; left: calc(50% + 8px); width: 8px; height: 8px; background: var(--wax); border-radius: 50%; }
+
+/* Газета 1914 року */
+.newspaper { width: min(900px, 100%); max-height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 16px 24px 24px; animation: rise 0.24s var(--ease); }
+.newspaper:focus { outline: none; }
+.paper-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; margin-bottom: 0 !important; padding-bottom: 8px; border-bottom: 3px double var(--line-strong); }
+.paper-masthead { text-align: center; }
+.card .paper-masthead h2 { margin: 0; font-size: 32px; letter-spacing: 0.04em; }
+.paper-masthead small { color: var(--muted); }
+.paper-close { margin-left: 8px; }
+.paper-body { min-height: 0; overflow-y: auto; padding-right: 4px; }
+.paper-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); column-gap: 32px; }
+.paper-article { min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--line-strong); overflow-wrap: anywhere; }
+.paper-country { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.card .paper-article h3 { margin: 8px 0; font: 400 26px/1.15 var(--serif); }
+.card .paper-article p { margin: 0 0 8px; }
+.paper-text { white-space: pre-line; line-height: 1.5; }
+.paper-hidden { font-style: italic; }
+.paper-author { text-align: right; color: var(--muted); font-size: 15px; }
+.card .paper-article .paper-verdict { margin: 0; padding-top: 8px; border-top: 1px dashed var(--line-strong); font-size: 15px; }
+@media (max-width: 700px) { .card .paper-masthead h2 { font-size: 24px; } }
+
+/* Чат: ведучий */
+.chat-msg .icon { margin-right: 4px; }

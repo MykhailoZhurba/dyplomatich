@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_PART_BYTES, MAX_CHAT_TEXT, MAX_MAP_PARTS, MAX_MESSAGE_BYTES, MAX_ORDERS, parseAdminEdit, parseClientMsg, parseClientText, parseMapPart } from './protocol'
+import { MAP_PART_BYTES, MAX_CHAT_TEXT, MAX_MAP_PARTS, MAX_MESSAGE_BYTES, MAX_ORDERS, parseAdminEdit, parseClientMsg, parseClientText, parseMapPart, parsePapers } from './protocol'
 
 describe('розбір повідомлень клієнта', () => {
   it('draw: лише булевий vote', () => {
@@ -173,5 +173,29 @@ describe('join: нікнейм', () => {
   })
   it('відкидає ім’я з самих пробілів', () => {
     expect(join('   ')).toBeNull()
+  })
+})
+
+describe('гра з ведучим у протоколі', () => {
+  it('join передає led лише як true', () => {
+    const base = { t: 'join', v: 2, name: 'а', password: '' }
+    expect(parseClientMsg({ ...base, led: true })).toMatchObject({ led: true })
+    expect(parseClientMsg({ ...base, led: 'так' })).not.toHaveProperty('led')
+  })
+
+  it('газета: заголовок і текст очищені й не порожні, або відкликання', () => {
+    expect(parseClientMsg({ t: 'paper', title: ' A\u0001B ', text: 'x\ny' })).toEqual({ t: 'paper', title: 'AB', text: 'x\ny' })
+    expect(parseClientMsg({ t: 'paper', withdraw: true, title: 'x' })).toEqual({ t: 'paper', withdraw: true })
+    for (const bad of [{ title: '', text: 'x' }, { title: 'x', text: '  ' }, { title: 'x'.repeat(81), text: 'x' }, { title: 'x', text: 'x'.repeat(1501) }, { title: 1, text: 'x' }]) {
+      expect(parseClientMsg({ t: 'paper', ...bad })).toBeNull()
+    }
+  })
+
+  it('газети від хоста перевіряються за формою', () => {
+    const p = { turn: 1, power: 'P', title: '', text: '', author: 'а' }
+    expect(parsePapers({ t: 'papers', papers: [p], reset: true })).toEqual({ t: 'papers', papers: [p], reset: true })
+    expect(parsePapers({ t: 'papers', papers: [{ ...p, turn: 'x' }] })).toBeNull()
+    expect(parsePapers({ t: 'papers', papers: [{ ...p, verdict: { points: 99 } }] })).toBeNull()
+    expect(parsePapers({ t: 'papers', papers: 'x' })).toBeNull()
   })
 })

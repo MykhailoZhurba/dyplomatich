@@ -30,7 +30,7 @@ const STAGGER_ROWS = 14
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 
 /** Tab не виходить за межі вікна */
-function trapTab(e: React.KeyboardEvent<HTMLElement>): void {
+export function trapTab(e: React.KeyboardEvent<HTMLElement>): void {
   if (e.key !== 'Tab') return
   const items = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)]
   const first = items[0]
@@ -60,7 +60,7 @@ export function TurnSummary(props: Props) {
 }
 
 /** Повертає фокус туди, де він був до відкриття вікна, і ставить його у вікно */
-function useDialogFocus(ref: React.RefObject<HTMLElement | null>, key: unknown): void {
+export function useDialogFocus(ref: React.RefObject<HTMLElement | null>, key: unknown): void {
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
     ref.current?.focus({ preventScroll: true })

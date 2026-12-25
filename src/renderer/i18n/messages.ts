@@ -58,6 +58,18 @@ const RULES: [RegExp, string][] = [
   [/^Некоректна правка$/, 'Invalid edit'],
   [/^Некоректна точка відкату$/, 'Invalid rollback point'],
   [/^Некоректний дедлайн$/, 'Invalid deadline'],
+  // Гра з ведучим
+  [/^Гра з ведучим: оновіть застосунок$/, 'This is a host-led game: please update the app'],
+  [/^Ведучий не має держави$/, 'The game master has no power'],
+  [/^Газети є лише в грі з ведучим$/, 'Newspapers exist only in a host-led game'],
+  [/^Газети немає$/, 'There is no newspaper'],
+  [/^Некоректна оцінка газети$/, 'Invalid newspaper verdict'],
+  [/^Стабільність: ціле число від (\d+) до (\d+)$/, 'Stability: a whole number from $1 to $2'],
+  [/^Зменшення стабільності: ціле число від (\d+) до (\d+)$/, 'Stability decay: a whole number from $1 to $2'],
+  [/^Вийшли газети ходу (\d+): (.+)$/, 'Newspapers of turn $1 are out: $2'],
+  [/^Ведучий змінив стабільність (.+?): (\d+) → (\d+)$/, 'The game master changed the stability of $1: $2 → $3'],
+  [/^Ведучий змінив стабільність (.+?): (\d+) → (\d+) \((.+)\)$/, 'The game master changed the stability of $1: $2 → $3 ($4)'],
+  [/^Стабільність щоходу зменшується на (\d+)$/, 'Stability now drops by $1 every turn'],
   // Журнал хоста
   [/^Гру розпочато$/, 'Game started'],
   [/^Нічия за згодою$/, 'Draw by agreement'],

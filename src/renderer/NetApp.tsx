@@ -8,7 +8,10 @@ import { NetGame } from './NetGame'
 import { WaitingRoom } from './WaitingRoom'
 import { powerName, t, tr, useLang } from './i18n'
 import { nextSummaryBase, type SummaryBase } from './summaryBase'
-import { useNotifications } from './useNotifications'
+import { LEADER_NAME, useNotifications } from './useNotifications'
+import { Newspaper } from './press/Newspaper'
+import { usePress } from './press/usePress'
+import { CHAT_SYSTEM } from '../shared/protocol'
 import { useSummaryUi } from './useTurnSummary'
 import { isCustomMapId } from '../shared/customMap'
 import { makeCustomPack, registerPack, useMapPack } from './mapRegistry'
@@ -28,7 +31,10 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const [gameKey, setGameKey] = useState<string | undefined>()
   const [view, setView] = useState<PlayerView | null>(null)
   const [error, setError] = useState('')
-  const chat = useChat(view?.yourPower ?? null, view?.you)
+  const leader = !!view?.players.some((p) => p.id === view.you && p.leader)
+  const chat = useChat(view?.yourPower ?? null, view?.you, leader)
+  // Газети й чернетка живуть тут з тієї ж причини, що й чат
+  const press = usePress(view)
   const admin = useAdminUi()
   // Підсумок ходу живе тут, бо NetGame перемонтовується щофази: дошка до розрахунку й вікно підсумку не губляться
   const summaryUi = useSummaryUi()
@@ -37,7 +43,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const seenSummary = useRef<number | null | 'init'>('init')
   const pack = useMapPack(view?.mapId ?? '')
   const readyPack = pack && pack !== 'loading' ? pack : null
-  useNotifications(view, readyPack?.map ?? null, chat.messages, (p) => powerName(readyPack?.view.powers[p], p))
+  useNotifications(view, readyPack?.map ?? null, chat.messages, (p) => (p === LEADER_NAME ? t('leader.name') : p === CHAT_SYSTEM ? t('chat.system') : powerName(readyPack?.view.powers[p], p)))
   const toast = error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <X {...ICON} /></button>
 
   useEffect(() => {
@@ -69,6 +75,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     setInfo(null)
     setGameKey(undefined)
     chat.reset()
+    press.reset()
     admin.setOpen(false)
     lastView.current = null
     seenSummary.current = 'init'
@@ -102,8 +109,9 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     <>
       {toast}
       {view.started
-        ? <NetGame key={`${view.state.turn}-${view.state.phase}-${view.yourPower}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} gameKey={gameKey} chat={chat} admin={admin} summaryUi={summaryUi} summaryBase={summaryBase} onLeave={leave} />
+        ? <NetGame key={`${view.state.turn}-${view.state.phase}-${view.yourPower}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} gameKey={gameKey} chat={chat} admin={admin} summaryUi={summaryUi} summaryBase={summaryBase} press={press} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}
+      {view.started && view.led && <Newspaper press={press} looks={pack.view.powers} order={pack.map.powers} startWeek={view.state.options?.startWeek} />}
     </>
   )
 }

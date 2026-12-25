@@ -7,6 +7,7 @@ import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
 import { crewOf, type Role } from '../shared/roles'
 import { findBanword } from '../shared/banwords'
+import type { Paper, Verdict } from '../shared/press'
 import type { GameRecord } from '../shared/stats'
 import { DEFAULT_MAP_ID, isMapId, MAPS, type MapView } from '../shared/maps'
 import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
@@ -24,7 +25,7 @@ const DEFAULT_PORT = 38250
 const SAVE_INTERVAL_MS = 1000
 
 /** `net:replay`: кадри запису партії, null означає, що отримати запис не вдалося */
-type Emit = (channel: 'net:view' | 'net:error' | 'net:chat' | 'net:map' | 'net:replay', payload: PlayerView | null | string | ChatMessage[] | NetMap | ReplayFrame[]) => void
+type Emit = (channel: 'net:view' | 'net:error' | 'net:chat' | 'net:map' | 'net:replay' | 'net:papers', payload: PlayerView | null | string | ChatMessage[] | NetMap | ReplayFrame[] | { papers: Paper[]; reset?: true; old?: true }) => void
 
 /** Звідки сесія бере власні карти: бібліотека гравця й кеш карт, отриманих від хоста */
 export interface SessionMaps {
@@ -139,9 +140,9 @@ export function parseSavedGame(raw: unknown): SavedGame | null {
   if (raw['hostToken'] !== undefined && typeof raw['hostToken'] !== 'string') return null
   const label = checkLabel(raw['label'])
   const game = raw as unknown as SavedGame
-  const { deadline: rawDeadline, ...hostRest } = game.host
+  const { deadline: rawDeadline, led, ...hostRest } = game.host
   const deadline = validDeadline(rawDeadline)
-  return { ...game, host: { ...hostRest, ...(deadline ? { deadline } : {}), ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
+  return { ...game, host: { ...hostRest, ...(led === true ? { led: true as const } : {}), ...(deadline ? { deadline } : {}), ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
 }
 
 /** Дедлайн зі збереження: зіпсований просто відкидаємо, гра від цього не псується */
@@ -232,6 +233,7 @@ export class NetSession {
       onMapPart: (p) => this.onMapPart(p),
       onReplayPart: (p) => this.onReplayPart(p),
       onChat: (m) => this.emit('net:chat', m),
+      onPapers: (m) => this.emit('net:papers', m),
       onError: (_code, message) => this.emit('net:error', message),
       onReconnecting: () => this.emit('net:error', 'Зв’язок із грою втрачено, перепідключаюся…'),
       onClose: () => this.emit('net:view', null)
@@ -258,7 +260,7 @@ export class NetSession {
     return pack ? { map: this.map ?? pack.map, view: pack.view } : null
   }
 
-  private newHost(opts: { mapId: string; password: string; lang?: 'uk' | 'en' }, hm: HostMap, save?: HostSave): GameHost {
+  private newHost(opts: { mapId: string; password: string; lang?: 'uk' | 'en'; led?: true }, hm: HostMap, save?: HostSave): GameHost {
     const onChange = (h: GameHost) => this.persist(h)
     this.hostCustom = hm.customMap ? { id: opts.mapId, ...hm.customMap } : null
     const { map, view, mapBundle } = hm
@@ -395,6 +397,7 @@ export class NetSession {
         savedAt: g.savedAt,
         over: g.host.state.winners.length > 0,
         relay: !!g.relay,
+        ...(g.host.led ? { led: true as const } : {}),
         seats: [
           ...[...new Set(g.host.players.flatMap((p) => (p.power ? [p.power] : [])))].map((power) => ({ power, player: crewOf(g.host.players, power).map((p) => p.name).join(', ') })),
           ...g.host.bots.map(([power, bot]) => ({ power, bot }))
@@ -449,7 +452,7 @@ export class NetSession {
     return { ok: true, id: g.id }
   }
 
-  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }, resume?: SavedGame): Promise<Result<HostInfo>> {
+  async hostGame(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string; led?: boolean }, resume?: SavedGame): Promise<Result<HostInfo>> {
     await this.leave()
     const password = o.password || randomBytes(4).toString('hex')
     const port = o.port ?? DEFAULT_PORT
@@ -459,16 +462,18 @@ export class NetSession {
     const checked = checkLabel(o.label)
     if (!checked.ok) return checked
     const slot = { id: resume?.id ?? newSaveId(), label: resume ? resume.label : checked.label }
-    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, mapId, hm, slot, o.lang, resume)
+    const led = (resume ? resume.host.led : o.led) ? (true as const) : undefined
+    if (o.relay) return this.hostViaRelay(o.name, password, o.relay, mapId, hm, slot, o.lang, resume, led)
     try {
-      this.host = this.newHost({ mapId, password, lang: o.lang }, hm, resume?.host)
+      this.host = this.newHost({ mapId, password, lang: o.lang, led }, hm, resume?.host)
       this.srv = await listen(this.host, port)
       this.saveMeta = { ...slot, name: o.name, port: this.srv.port, lang: o.lang, hostToken: resume?.hostToken }
       const up = await this.open(this.srv.port)
       this.release = up.release
       const found = up.publicIp ?? (await this.lookupIp())
       const invite = encodeInvite({ host: found ?? lanIp(), port: this.srv.port, password })
-      await this.connectClient({ host: '127.0.0.1', port: this.srv.port, password }, invite, o.name, resume?.hostToken)
+      const own = await this.connectClient({ host: '127.0.0.1', port: this.srv.port, password }, invite, o.name, resume?.hostToken)
+      if (led && own.token) this.host.lead(own.token)
       this.persist(this.host)
       return {
         ok: true,
@@ -488,10 +493,10 @@ export class NetSession {
   }
 
   /** Гра через реле: ні UPnP, ні проброс портів не потрібні, хост і гравці лише підключаються назовні */
-  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, hm: HostMap, slot: { id: string; label?: string }, lang?: 'uk' | 'en', resume?: SavedGame): Promise<Result<HostInfo>> {
+  private async hostViaRelay(name: string, password: string, relayUrl: string, mapId: string, hm: HostMap, slot: { id: string; label?: string }, lang?: 'uk' | 'en', resume?: SavedGame, led?: true): Promise<Result<HostInfo>> {
     if (!isRelayUrl(relayUrl)) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
     try {
-      this.host = this.newHost({ mapId, password, lang }, hm, resume?.host)
+      this.host = this.newHost({ mapId, password, lang, led }, hm, resume?.host)
       // Та сама кімната й ключ, що й до збереження: код запрошення не змінюється
       const room = resume?.relay?.room ?? randomBytes(9).toString('base64url')
       const key = resume?.relay?.key ?? randomBytes(24).toString('base64url')
@@ -499,7 +504,8 @@ export class NetSession {
       this.saveMeta = { ...slot, name, lang, relay: { url: relayUrl, room, key }, hostToken: resume?.hostToken }
       const invite = { host: '', port: 0, password, relay: { url: relayUrl, room } }
       const code = encodeInvite(invite)
-      await this.connectClient(invite, code, name, resume?.hostToken)
+      const own = await this.connectClient(invite, code, name, resume?.hostToken)
+      if (led && own.token) this.host.lead(own.token)
       this.persist(this.host)
       return { ok: true, invite: code, gameKey: hostGameKey(slot.id), upnp: false }
     } catch (e) {
@@ -537,8 +543,10 @@ export class NetSession {
       this.emit('net:error', (e as Error).message)
     }
   }
-  /** Лише хост: порахувати поточну фазу, не чекаючи інших */
-  force(): void {
+  /** Лише хост: порахувати поточну фазу, не чекаючи інших. `at`: фаза, яку бачив хост; якщо вона вже минула, нічого не робимо */
+  force(at?: { turn: number; phase: Phase }): void {
+    const s = this.host?.state
+    if (at && s && (s.turn !== at.turn || s.phase !== at.phase)) return
     this.host?.forceResolve()
   }
   /** Лише хост: віддати державу боту. Помилку (напр. рівень ще не готовий) показуємо як будь-яку іншу */
@@ -585,6 +593,20 @@ export class NetSession {
 
   chat(to: string, text: string): void {
     this.client?.chat(to, text)
+  }
+  /** Газета своєї держави; null забирає її */
+  paper(o: { title: string; text: string } | null): void {
+    this.client?.paper(o)
+  }
+  /** Лише хост (ведучий): оцінка газети держави; null знімає оцінку */
+  reviewPaper(power: PowerId, verdict: Verdict | null): Result {
+    return this.hostCall((h) => h.reviewPaper(power, verdict))
+  }
+  setStability(power: PowerId, value: number, reason?: string): Result {
+    return this.hostCall((h) => h.setStability(power, value, reason))
+  }
+  setDecay(n: number): Result {
+    return this.hostCall((h) => h.setDecay(n))
   }
   /** Лише хост: усі приватні розмови для адмін-панелі */
   adminChats(): ChatMessage[] {
