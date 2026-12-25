@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
 import { areFriends, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
 import type { PlayerView } from '../shared/protocol'
+import { can, crewOf, powersWith } from '../shared/roles'
 import { BotSeats } from './BotSeats'
+import { CrewCard, crewLine, SeatsCard } from './Crew'
+import { byUnit, mergeTeamDraft, mergeTeamList } from './teamSync'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
 import { adminState, othersOrders, pickProvince, pickUnit, toolTargets, type ToolState } from './admin/adminTools'
 import { ChatPanel, type useChat } from './Chat'
@@ -68,7 +71,12 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const power = view.yourPower
   // Туман війни: затінюємо провінції поза зором (адмін-панель хоста показує все)
   const visible = power && !adminMode && fogActive(state) ? visibleProvinces(map, state, power) : undefined
-  const draftRef = gameKey && power ? { game: gameKey, turn: view.state.turn, phase: view.state.phase, power } : null
+  // Роль у державі: накази здають президент і маршал, союзи ведуть президент і міністр закордонних справ
+  const me = view.players.find((x) => x.id === view.you)
+  const canArmy = !!me && can(me, 'army')
+  const canTalk = !!me && can(me, 'diplomacy')
+  const crew = power ? crewOf(view.players, power) : []
+  const draftRef = gameKey && power && canArmy ? { game: gameKey, turn: view.state.turn, phase: view.state.phase, power } : null
   // Накази, здані хосту, сильніші за збережену чернетку; без них (перезапуск, перепідключення) повертаємо чернетку
   const [stored] = useState(() => {
     if (!draftRef || view.submitted.includes(draftRef.power)) return null
@@ -82,6 +90,20 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const [retreats, setRetreats] = useState<Record<string, string>>(() => stored?.retreats ?? Object.fromEntries(view.myRetreats.map((c) => [c.unit, c.to])))
   const [builds, setBuilds] = useState<BuildDraft>(() => stored?.builds ?? draftFromBuilds(view.myForm?.builds ?? []))
   const [disbands, setDisbands] = useState<string[]>(stored?.disbands ?? view.myForm?.disbands ?? [])
+  // Товариш по державі здав накази чи змінив зраду: чернетка бере нове, крім того, що ви вже поміняли самі
+  const team = { orders: byUnit(view.myOrders), betray: view.myBetray, retreats: Object.fromEntries(view.myRetreats.map((c) => [c.unit, c.to])), builds: draftFromBuilds(view.myForm?.builds ?? []), disbands: view.myForm?.disbands ?? [] }
+  const seenTeam = useRef(team)
+  const teamKey = JSON.stringify(team)
+  useEffect(() => {
+    const prev = seenTeam.current
+    seenTeam.current = team
+    setBetray((x) => mergeTeamList(x, prev.betray, team.betray))
+    if (view.submittedBy === undefined || view.submittedBy === view.you) return
+    setDrafts((x) => mergeTeamDraft(x, prev.orders, team.orders))
+    setRetreats((x) => mergeTeamDraft(x, prev.retreats, team.retreats))
+    setBuilds((x) => mergeTeamDraft(x, prev.builds, team.builds) as BuildDraft)
+    setDisbands((x) => mergeTeamList(x, prev.disbands, team.disbands))
+  }, [teamKey])
   useDraftSync(draftRef, { orders: drafts, betray, retreats, builds, disbands })
   const [replayOpen, setReplayOpen] = useState(false)
   // Підсумок ходу: відкривається сам у NetApp, коли хост надіслав новий; при вході в гру лишається закритим, кнопка поруч
@@ -119,9 +141,9 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const pcolor = (p: string) => mapView.powers[p]?.color ?? '#888'
   const icon = (p: string, size?: number) => <PowerIcon look={mapView.powers[p]} id={p} size={size} powers={mapView.powers} />
   /** Хто грає за державу: ім'я гравця (і чи він у мережі) або бот */
-  const holder = (p: string): { label: string; offline?: boolean } | null => {
-    const pl = view.players.find((x) => x.power === p)
-    if (pl) return { label: safe(pl.name), offline: !pl.connected }
+  const holder = (p: string): { label: string; title?: string; offline?: boolean } | null => {
+    const people = crewOf(view.players, p)
+    if (people.length) return { label: people.map((x) => safe(x.name)).join(', '), title: crewLine(view.players, p), offline: people.every((x) => !x.connected) }
     return view.bots.some((b) => b.power === p) ? { label: t('bots.tag') } : null
   }
   const unitMap = new Map(state.units.map((u) => [u.id, u]))
@@ -131,9 +153,9 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const over = state.winners.length > 0
   const spectator = view.spectator === true
   const spectators = view.players.filter((x) => x.spectator)
-  // Голосують живі держави, за які грає людина чи бот
-  const draw = drawTally(map, state, [...view.players.flatMap((x) => (x.power ? [x.power] : [])), ...view.bots.map((b) => b.power)])
-  const canDraw = !!power && !over && !spectator && !state.eliminated.includes(power)
+  // Голосують живі держави, за які грає бот чи людина, що веде дипломатію
+  const draw = drawTally(map, state, [...powersWith(view.players, 'diplomacy'), ...view.bots.map((b) => b.power)])
+  const canDraw = canTalk && !!power && !over && !spectator && !state.eliminated.includes(power)
   const deadlineLeft = useDeadlineLeft(view)
   const due = deadlineLeft !== null && deadlineLeft <= 0
 
@@ -189,10 +211,19 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
       else if (r) admin.setTs({ ...admin.ts, unit: r.select, coast: undefined })
       return
     }
+    if (!canArmy) return
     if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
     else setSelected(mine.some((u) => u.id === id) ? id : null)
   }
 
+  /** Без права на накази зрада йде хосту одразу, бо кнопки «Здати накази» немає */
+  const toggleBetray = (o: string, on: boolean) => {
+    const next = on ? [...betray, o] : betray.filter((x) => x !== o)
+    setBetray(next)
+    if (!canArmy) net?.orders([], next)
+  }
+  const submitter = view.submittedBy && view.submittedBy !== view.you ? view.players.find((x) => x.id === view.submittedBy) : undefined
+  const submitterLine = submitter && <p className="hint" role="status">{t('crew.submittedBy', { name: safe(submitter.name) })}</p>
   const submitOrders = () => net?.orders(orders, betray as string[])
   const myRetreats = state.retreats.filter((r) => r.unit.owner === power)
   const submitRetreats = () => {
@@ -213,7 +244,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const askSubmitOrders = () => guard(power ? checkOrders(map, state, power, drafts, friends) : [], submitOrders)
   const askSubmitForm = () => guard(power ? checkForm(map, state, power, builds, disbands) : [], submitForm)
   const submitCurrent = (): boolean => {
-    if (!power || over) return false
+    if (!power || !canArmy || over) return false
     if (state.phase === 'move') askSubmitOrders()
     else if (state.phase === 'retreat' && myRetreats.length > 0) submitRetreats()
     else if (state.phase === 'form' && canForm) askSubmitForm()
@@ -221,12 +252,12 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     return true
   }
   // Здача наказів унизу аркуша: одна кнопка на фазу, лише коли є що здавати
-  const action = adminMode || !power || over ? null
+  const action = adminMode || !power || !canArmy || over ? null
     : state.phase === 'move' ? { run: askSubmitOrders, text: done ? t('game.updateOrders') : t('game.submitOrders') }
     : state.phase === 'retreat' && myRetreats.length > 0 ? { run: submitRetreats, text: done ? t('game.update') : t('game.submitRetreat') }
     : state.phase === 'form' && canForm ? { run: askSubmitForm, text: done ? t('game.update') : t('game.submitForm') }
     : null
-  useHotkeys(!adminMode && !!power && !over && !replayOpen, (action) => {
+  useHotkeys(!adminMode && !!power && canArmy && !over && !replayOpen, (action) => {
     if (action.type === 'submit') return submitCurrent()
     if (state.phase !== 'move') return false
     const r = runHotkey(action, { map, units: state.units, mine, drafts, selected, friends })
@@ -258,7 +289,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? ns.open : undefined}
           tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
-        {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />}
+        {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} crewed={crew.length > 1} />}
       </div>
       <aside className="sidebar">
         <div className="sidebar-scroll">
@@ -278,6 +309,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           </div>
         </section>
 
+        {!adminMode && power && <CrewCard view={view} power={power} />}
         {adminMode && <AdminPanel map={map} mapView={mapView} view={view} state={state} info={info} ui={admin} message={adminMsg} onEdit={runEdit} onRollback={runRollback} />}
 
         <section className="card">
@@ -289,7 +321,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
               <div className={`score${p === power ? ' mine' : ''}`} key={p}>
                 {icon(p)}
                 <span className="name">{pname(p)}
-                  {who && <small className={`player${who.offline ? ' offline' : ''}`}>{who.label}{who.offline && ` ${t('room.offline')}`}</small>}
+                  {who && <small className={`player${who.offline ? ' offline' : ''}`} title={who.title}>{who.label}{who.offline && ` ${t('room.offline')}`}</small>}
                 </span>
                 <span className="bar" aria-hidden="true"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
                 <span className="num">{view.submitted.includes(p) && <span role="img" title={t('game.done')} aria-label={t('game.done')}><Seal size={22} /></span>}{scOf(p)} / {totalSc}</span>
@@ -300,7 +332,14 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           {spectators.length > 0 && <p className="hint">{t('room.spectators', { n: spectators.length })}: {spectators.map((x) => safe(x.name)).join(', ')}</p>}
         </section>
 
-        {!adminMode && power && !over && state.phase === 'move' && (
+        {!adminMode && power && !over && !canArmy && (
+          <section className="card">
+            <h3>{t('game.orders')}</h3>
+            <p>{done ? t('crew.ordersIn') : t('crew.ordersWait')}</p>
+            {submitterLine}
+          </section>
+        )}
+        {!adminMode && power && canArmy && !over && state.phase === 'move' && (
           <section className="card">
             <h3>{t('game.orders')}</h3>
             {selectedUnit
@@ -317,13 +356,13 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
             )}
           </section>
         )}
-        {!adminMode && power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
+        {!adminMode && power && canArmy && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
           <section className="card">
             <h3>{t('game.retreat')}</h3>
             <RetreatPanel map={map} state={state} retreats={myRetreats} choices={retreats} onChange={setRetreats} />
           </section>
         )}
-        {!adminMode && power && !over && state.phase === 'form' && st && (
+        {!adminMode && power && canArmy && !over && state.phase === 'form' && st && (
           <section className="card">
             <h3>{t('game.form')}</h3>
             <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
@@ -334,20 +373,21 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
         {!adminMode && power && (
           <section className="card">
             <h3>{t('ally.title')}</h3>
-            <div className="row">
+            {!canTalk && <p className="hint">{t('crew.noDiplomacy')}</p>}
+            {canTalk && <div className="row">
               {others.filter((o) => !myAlliances.some((a) => a.a === o || a.b === o)).map((o) => (
                 <button key={o} className="small" disabled={outgoing.some((p) => p.to === o)} onClick={() => net?.ally('propose', o)}>
                   {t('ally.proposeTo', { power: pname(o) })}
                 </button>
               ))}
-            </div>
+            </div>}
             {incoming.map((p) => (
               <div className="alliance" key={p.from}>
                 <div className="who">{icon(p.from, 16)} {t('ally.proposesAlliance', { power: pname(p.from) })}</div>
-                <div className="row">
+                {canTalk && <div className="row">
                   <button className="small" onClick={() => net?.ally('accept', p.from)}>{t('ally.accept')}</button>
                   <button className="small danger" onClick={() => net?.ally('decline', p.from)}>{t('ally.decline')}</button>
-                </div>
+                </div>}
               </div>
             ))}
             {myAlliances.map((a) => {
@@ -356,18 +396,18 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
                 <div className="alliance" key={o}>
                   <div className="who">{icon(o, 16)} {pname(o)} <span className="tag">{a.announced ? t('ally.announced') : t('ally.secret')}</span></div>
                   <div className="row">
-                    {!a.announced && <button className="small" onClick={() => net?.ally('announce', o)}>{t('ally.announce')}</button>}
-                    <button className="small danger" onClick={() => net?.ally('break', o)}>{t('ally.breakNow')}</button>
+                    {canTalk && !a.announced && <button className="small" onClick={() => net?.ally('announce', o)}>{t('ally.announce')}</button>}
+                    {canTalk && <button className="small danger" onClick={() => net?.ally('break', o)}>{t('ally.breakNow')}</button>}
                     {state.phase === 'move' && (
-                      <label><input type="checkbox" checked={betray.includes(o)}
-                        onChange={(e) => setBetray(e.target.checked ? [...betray, o] : betray.filter((x) => x !== o))} /> {t('ally.betrayThisTurn')}</label>
+                      <label><input type="checkbox" checked={betray.includes(o)} disabled={!canTalk}
+                        onChange={(e) => toggleBetray(o, e.target.checked)} /> {t('ally.betrayThisTurn')}</label>
                     )}
                   </div>
                 </div>
               )
             })}
             {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">{t('ally.noneDot')}</p>}
-            <TreatyPanel map={map} state={state} power={power} others={others} pname={pname} icon={icon}
+            <TreatyPanel map={map} state={state} power={power} others={others} pname={pname} icon={icon} readOnly={!canTalk}
               onPropose={(_from, to, clauses) => net?.treaty('propose', to, { clauses })}
               onAccept={(_me, x) => net?.treaty('accept', x.proposedBy, { id: x.id })}
               onDecline={(_me, x) => net?.treaty('decline', x.proposedBy, { id: x.id })}
@@ -376,6 +416,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           </section>
         )}
 
+        {isHost && !over && <SeatsCard view={view} map={map} mapView={mapView} />}
         {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
 
         {gameKey && <NotesCard map={map} ns={ns} />}
@@ -389,6 +430,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           <div className="sidebar-action">
             <button className="primary" onClick={action.run}><Seal />{action.text}</button>
             {done && state.phase === 'move' && <p className="hint" role="status">{t('game.submitted')}</p>}
+            {submitterLine}
           </div>
         )}
       </aside>

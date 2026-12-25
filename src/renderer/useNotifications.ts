@@ -32,7 +32,7 @@ export function useNotifications(view: PlayerView | null, map: GameMap | null, m
 
   useEffect(() => {
     if (!view) return
-    const fresh = freshPrivateMessages(messages, view.yourPower, seen.current, Date.now() + offset.current)
+    const fresh = freshPrivateMessages(messages, view.yourPower, seen.current, Date.now() + offset.current, view.you)
     for (const m of messages) seen.current.add(m.id)
     alertEvents(fresh.map((m): NotifyEvent => ({ kind: 'chat', from: m.from, text: m.text })), nameRef.current)
   }, [messages, view])

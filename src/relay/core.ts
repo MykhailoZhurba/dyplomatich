@@ -13,7 +13,7 @@ export type FromHost = { c: string; m: string } | { c: string; close: true }
 export type ToHost = { c: string; open: true; ip?: string } | { c: string; close: true } | { c: string; m: string }
 
 export const MAX_FRAME = 70 * 1024
-export const MAX_GUESTS = 16
+export const MAX_GUESTS = 64
 export const CLOSE_HOST_OFFLINE = 4001
 export const CLOSE_ROOM_FULL = 4002
 

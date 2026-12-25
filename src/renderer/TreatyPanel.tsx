@@ -22,6 +22,8 @@ interface Props {
   /** Локальна гра на одному ПК: можна вибрати, від чийого імені діємо */
   actors?: PowerId[]
   onActor?: (p: PowerId) => void
+  /** Лише перегляд: роль гравця не веде дипломатії */
+  readOnly?: boolean
   onPropose: (from: PowerId, to: PowerId, clauses: Clause[]) => void
   onAccept: (me: PowerId, t: Treaty) => void
   onDecline: (me: PowerId, t: Treaty) => void
@@ -37,7 +39,7 @@ export function clauseLabel(map: GameMap, c: Clause, pname: (p: PowerId) => stri
 }
 
 /** Договори з пунктами: форма пропозиції, вхідні пропозиції та список чинних договорів. Лежить у панелі союзів */
-export function TreatyPanel({ map, state, power, others, pname, icon, actors, onActor, onPropose, onAccept, onDecline, onCancel, onAnnounce }: Props) {
+export function TreatyPanel({ map, state, power, others, pname, icon, actors, onActor, readOnly, onPropose, onAccept, onDecline, onCancel, onAnnounce }: Props) {
   useLang()
   const partners = others.filter((o) => o !== power)
   const [partner, setPartner] = useState<PowerId>(partners[0] ?? '')
@@ -71,7 +73,7 @@ export function TreatyPanel({ map, state, power, others, pname, icon, actors, on
           <ul className="log">{x.violations.map((v, i) => <li key={i}>{t('treaty.violation', { turn: v.turn, power: pname(v.by), clause: clauseLabel(map, v.clause, pname) })}</li>)}</ul>
         </>
       )}
-      <div className="row">{controls}</div>
+      {!readOnly && <div className="row">{controls}</div>}
     </div>
   )
 
@@ -86,7 +88,7 @@ export function TreatyPanel({ map, state, power, others, pname, icon, actors, on
           </select>
         </div>
       )}
-      {partners.length > 0 && (
+      {!readOnly && partners.length > 0 && (
         <div className="treaty-form">
           <div className="row">
             <label>{t('treaty.with')} <select value={to} onChange={(e) => setPartner(e.target.value)}>
