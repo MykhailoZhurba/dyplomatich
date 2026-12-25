@@ -1346,6 +1346,10 @@
    "petersburg/wc"
   ],
   [
+   "north_sea",
+   "skagerrak"
+  ],
+  [
    "highlands",
    "edinburgh/ec"
   ],
@@ -1366,14 +1370,6 @@
    "liverpool/wc"
   ],
   [
-   "north_sea",
-   "skagerrak"
-  ],
-  [
-   "north_sea",
-   "baltic_s"
-  ],
-  [
    "atlantic_n",
    "irish_sea"
   ],
@@ -1388,6 +1384,10 @@
   [
    "north_sea",
    "heligoland"
+  ],
+  [
+   "skagerrak",
+   "baltic_s"
   ],
   [
    "liverpool/wc",
@@ -1910,8 +1910,12 @@
    "north_sea"
   ],
   [
+   "norway",
+   "skagerrak"
+  ],
+  [
    "sweden",
-   "north_sea"
+   "skagerrak"
   ],
   [
    "sweden",
@@ -1924,6 +1928,10 @@
   [
    "sweden",
    "bothnia"
+  ],
+  [
+   "copenhagen",
+   "skagerrak"
   ],
   [
    "copenhagen",
