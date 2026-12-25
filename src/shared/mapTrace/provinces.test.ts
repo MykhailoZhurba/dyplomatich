@@ -7,7 +7,7 @@ import { rasterWalls } from './walls'
 const fallback = (n: number, water: boolean) => ({ name: `${water ? 'Море' : 'Земля'} ${n}` })
 const line = (x: number): Stroke => ({ kind: 'wall', pts: [[x, 0], [x, 39]], width: 3 })
 const doc = (marks: Mark[], strokes: Stroke[] = [line(40), line(80)]): TraceDoc => ({
-  v: 1, width: 120, height: 40, sensitivity: null, strokes, marks, joins: [],
+  v: 1, width: 120, height: 40, sensitivity: null, minArea: 60, strokes, marks, joins: [],
   powers: [{ id: 'A', name: 'Альфа', color: '#f00' }]
 })
 const build = (d: TraceDoc) => tracedProvinces(regionsOf(rasterWalls(d, null), d.width, d.height), d, fallback)

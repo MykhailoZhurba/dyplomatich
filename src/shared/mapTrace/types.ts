@@ -40,6 +40,8 @@ export interface TraceDoc {
   height: number
   /** Чутливість «Знайти межі» від 0 до 1; null: автоматичних меж немає */
   sensitivity: number | null
+  /** Ділянки, менші за цю площу, відходять до сусідів: так зникають літери, значки й шум */
+  minArea: number
   strokes: Stroke[]
   marks: Mark[]
   /** Пари точок: їхні ділянки належать одній провінції (острів і берег) */

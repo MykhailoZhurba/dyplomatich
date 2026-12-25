@@ -1,0 +1,43 @@
+/* Карта з картинки: стартова картка, полотно обведення та його панелі */
+.trace-start { flex: 1; min-height: 0; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; margin: 0; padding: 32px 16px; }
+.trace-start .card { width: min(520px, 100%); margin: auto 0; }
+.trace-message { margin: 0; padding: 4px 20px; color: var(--danger); background: var(--panel); }
+.trace-opacity { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.trace-opacity input { width: 96px; }
+.trace .editor-bar .primary-inline { padding: 2px 16px; }
+.trace .sidebar-action p { margin: 0; }
+/* на вузькому вікні бічна панель лишається поруч із картою й гортається сама */
+.trace .game { grid-template-columns: minmax(0, 1fr) clamp(300px, 32vw, 420px); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.trace .sidebar { overflow: hidden; }
+.trace .sidebar-scroll { overflow-y: auto; }
+
+.trace-svg { touch-action: none; user-select: none; cursor: crosshair; font-family: var(--body); }
+.trace-svg[data-tool='erase'] { cursor: none; }
+.trace-ground { fill: #efe5c9; }
+.trace-overlay { image-rendering: auto; }
+.trace-line, .trace-trail { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.trace-line { stroke: #b3200f; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.trace-line.preview { stroke-dasharray: 6 4; }
+.trace-anchor { stroke: #b3200f; stroke-width: 8; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.trace-anchor.first { stroke-width: 12; }
+.trace-trail { stroke: #efe5c9; stroke-opacity: 0.75; }
+.trace-cursor { fill: none; stroke: #fff; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.trace-cursor.under { stroke: #000; stroke-width: 3; }
+.trace-highlight { fill: rgba(255, 210, 60, 0.35); stroke: #f0b400; stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.trace-name { font-size: 17px; fill: #1d150b; stroke: #f7efd8; stroke-width: 3; paint-order: stroke; }
+
+.trace-tools { display: flex; }
+.trace-tools button { flex: 1; padding: 4px 8px; }
+.trace-brushes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.trace-powers, .trace-names { list-style: none; margin: 0 0 8px; padding: 0; }
+.trace-powers li, .trace-names li { margin-bottom: 8px; }
+.trace-power { display: flex; align-items: center; gap: 4px; }
+.trace-power button { flex: none; padding: 2px 8px; }
+.trace-power input[type='text'] { flex: 1; min-width: 0; }
+.trace-power input[type='color'] { flex: none; width: 36px; height: 36px; padding: 2px; }
+.trace-names input { width: 100%; }
+.trace .sidebar label input[type="range"] { display: block; width: 100%; }
+.trace-tools + .hint { margin-top: 8px; }
+.trace-name.sea { font-style: italic; fill: #0f3550; }
+/* значок над підписом: три інструменти вміщаються й у вузькій панелі */
+.trace-tools button { flex-direction: column; gap: 4px; min-width: 0; font-size: 15px; }

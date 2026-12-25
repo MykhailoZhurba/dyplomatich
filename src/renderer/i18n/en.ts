@@ -1,9 +1,11 @@
 import type { Key } from './uk'
+import { traceEn } from './trace.en'
 import { versionsEn } from './versions.en'
 
 /** Англійський словник: той самий набір ключів, що в українському */
 export const en: Record<Key, string> = {
   ...versionsEn,
+  ...traceEn,
   'common.back': 'Back',
   'common.leave': 'Leave',
   'lang.label': 'Language',
@@ -628,6 +630,12 @@ export const en: Record<Key, string> = {
   'guide.net.8': 'If the president and the marshal submit different orders, the **last ones submitted** count. The “Council” chat channel is for your own country only.',
   'guide.net.hint': 'The network only works in the desktop app, not in a browser. A `DYP2-` code connects players through a relay, so there is no need to open ports.',
   'guide.editor.text': 'The “Map editor” in the menu lets you change provinces: properties (type, TRC, owner, Ukrainian and English names), labels, neighbours and borders. It can open and save files, undo and redo (Ctrl+Z, Ctrl+Y) and check the map for errors.',
+  'guide.title.picture': 'A map from a picture',
+  'guide.picture.1': 'In the editor press **Create from a picture** and choose a photo, scan, screenshot or drawing. Do not copy maps you have no rights to.',
+  'guide.picture.2': '**Borders.** “Find borders” looks for lines by itself. Trace the rest with the pencil and rub out what is extra with the eraser. A line that stays red has a gap somewhere. The “Remove small regions” slider clears the traces of labels and icons. “Join” makes one province of an island and its mainland.',
+  'guide.picture.3': '**Seas and powers.** Use the brushes to mark seas, neutral land and the lands of powers, and to place TRCs, armies and fleets. **Shift+click** paints every region of the same colour in the picture.',
+  'guide.picture.4': '**Names.** Name the provinces. A province without a name gets a number.',
+  'guide.picture.5': '**Open in the editor:** the map check shows what is missing. The tracing draft is kept, so you can correct borders later.',
   'guide.title.examples': 'Move examples',
   'guide.ex.intro': 'This is how the game resolves typical situations. Orders on the left, the result after resolution on the right. Both pictures are drawn by the game itself on the Europe map, so this is exactly what happens in a match.',
   'guide.ex.orders': 'Orders',
