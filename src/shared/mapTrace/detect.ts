@@ -1,16 +1,24 @@
-/** «Знайти межі»: темні лінії, світлі лінії на темному тлі та межі кольорів без лінії */
-import { colorGradient, luminance, morph, smoothChannels } from './imageOps'
+/** «Знайти межі»: темні лінії, світлі лінії на темному тлі та межі кольорів без лінії, але не написи й фішки */
+import { findBlobs } from './blobs'
+import { findCircles, type Circle } from './circles'
+import { findClutter } from './clutter'
+import { brightness, colorGradient, morph, smoothChannels, spread } from './imageOps'
 import type { Pixels } from './types'
 
-/** Темніший за це піксель є межею, хоч би яке було тло */
+/** Чорне: жоден канал не яскравіший за це */
 const INK = 40
-/** На темній картинці «чорне» це тло, а не чорнило */
-const INK_SHARE = 0.25
+/** Чорна лінія не товща за подвійне це число; ширше чорне це заливка країни чи тло */
+const INK_REACH = 10
+/** Світлі лінії шукаємо лише на темному тлі: на світлому ними здаються проміжки між темними */
 const DARK_GROUND = 90
 /** Межа кольорів потребує помітного перепаду навіть на найбільшій чутливості: інакше кожне зерно межа */
 const MIN_COLOR_STEP = 12
-/** Плями, не довші за це по жодній осі: літери, крапки, шум. Довгі лінії значно більші */
+/** Плями, не довші за це по жодній осі: крапки й шум. Довгі лінії значно більші */
 const SPECK_SIDE = 18
+/** Розмитий ореол навколо літери чи фішки, який зникає разом з нею */
+const HALO = 3
+/** Наскільки нутрощі фішки менші за її коло: сам обідок і так межа */
+const RIM = 2
 
 /** Поріг контрасту: 40 при чутливості 0, 18 при 0.5, 5 при 1 */
 export function wallThreshold(sensitivity: number): number {
@@ -18,36 +26,22 @@ export function wallThreshold(sensitivity: number): number {
   return 40 - 53 * s + 18 * s * s
 }
 
-function rawWalls(px: Pixels, threshold: number): Uint8Array {
-  const { width: w, height: h } = px
-  const channels = smoothChannels(px)
-  const lum = luminance(channels)
-  const grad = colorGradient(channels, w, h)
-  // закриття стирає темні тонкі лінії, відкриття світлі: різниця з картинкою і є лініями
-  const closed = morph(morph(lum, w, true), w, false)
-  const opened = morph(morph(lum, w, false), w, true)
-  let black = 0
-  for (const v of lum) if (v < INK) black++
-  const ink = black < lum.length * INK_SHARE ? INK : 0
-  const step = Math.max(MIN_COLOR_STEP, threshold)
-  const wall = new Uint8Array(w * h)
-  for (let i = 0; i < wall.length; i++) {
-    const darkLine = closed[i]! - lum[i]! > threshold
-    const lightLine = opened[i]! < DARK_GROUND && lum[i]! - opened[i]! > threshold
-    wall[i] = darkLine || lightLine || lum[i]! < ink || grad[i]! > step ? 1 : 0
-  }
-  return wall
+const inverted = (mask: Uint8Array): Uint8Array => mask.map((v) => 1 - v)
+
+/** Чорні лінії завтовшки до 2 * INK_REACH: чорне без тих місць, куди вміщається більший квадрат */
+function inkLines([r, g, b]: Float32Array[], w: number): Uint8Array {
+  const dark = Uint8Array.from(r!, (v, i) => (v < INK && g![i]! < INK && b![i]! < INK ? 1 : 0))
+  const solid = spread(inverted(spread(inverted(dark), w, INK_REACH)), w, INK_REACH)
+  return dark.map((v, i) => v & (1 - solid[i]!))
 }
 
-/** Розширення на піксель у всі боки: закриває щілинки в пунктирі й блідих лініях */
-function thicken(wall: Uint8Array, w: number, h: number): Uint8Array {
-  const out = new Uint8Array(wall.length)
-  for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i++) {
-      if (!wall[i]) continue
-      for (let Y = Math.max(0, y - 1); Y <= Math.min(h - 1, y + 1); Y++) {
-        out.fill(1, Y * w + Math.max(0, x - 1), Y * w + Math.min(w - 1, x + 1) + 1)
-      }
+/** Пікселі кола, меншого чи більшого за дане на `grow` */
+function disc({ x, y, r }: Circle, grow: number, w: number, h: number): number[] {
+  const R = r + grow
+  const out: number[] = []
+  for (let Y = Math.max(0, Math.ceil(y - R)); Y <= Math.min(h - 1, y + R); Y++) {
+    for (let X = Math.max(0, Math.ceil(x - R)); X <= Math.min(w - 1, x + R); X++) {
+      if ((X - x) ** 2 + (Y - y) ** 2 <= R * R) out.push(Y * w + X)
     }
   }
   return out
@@ -55,40 +49,44 @@ function thicken(wall: Uint8Array, w: number, h: number): Uint8Array {
 
 /** Прибирає (на місці) дрібні окремі плями; усе, що з'єднане з довгою лінією, лишається */
 function dropSpecks(wall: Uint8Array, w: number, h: number): void {
-  const seen = new Uint8Array(wall.length)
-  const queue = new Int32Array(wall.length)
-  for (let s = 0; s < wall.length; s++) {
-    if (!wall[s] || seen[s]) continue
-    queue[0] = s
-    seen[s] = 1
-    let size = 1
-    let minX = w, maxX = 0, minY = h, maxY = 0
-    for (let at = 0; at < size; at++) {
-      const x = queue[at]! % w
-      const y = (queue[at]! / w) | 0
-      minX = Math.min(minX, x)
-      maxX = Math.max(maxX, x)
-      minY = Math.min(minY, y)
-      maxY = Math.max(maxY, y)
-      for (let Y = Math.max(0, y - 1); Y <= Math.min(h - 1, y + 1); Y++) {
-        for (let X = Math.max(0, x - 1); X <= Math.min(w - 1, x + 1); X++) {
-          const j = Y * w + X
-          if (!wall[j] || seen[j]) continue
-          seen[j] = 1
-          queue[size++] = j
-        }
-      }
-    }
-    // пляма біля краю може бути кінцем межі, що виходить за картинку
-    const inside = minX > 0 && minY > 0 && maxX < w - 1 && maxY < h - 1
-    if (inside && maxX - minX < SPECK_SIDE && maxY - minY < SPECK_SIDE) {
-      for (let at = 0; at < size; at++) wall[queue[at]!] = 0
-    }
-  }
+  const { labels, list } = findBlobs(wall, w)
+  // пляма біля краю може бути кінцем межі, що виходить за картинку
+  const speck = list.map((b) => b.x0 > 0 && b.y0 > 0 && b.x1 < w - 1 && b.y1 < h - 1 && b.x1 - b.x0 < SPECK_SIDE && b.y1 - b.y0 < SPECK_SIDE)
+  for (let i = 0; i < wall.length; i++) if (labels[i] && speck[labels[i]! - 1]) wall[i] = 0
 }
 
 export function detectWalls(px: Pixels, sensitivity: number): Uint8Array {
-  const wall = thicken(rawWalls(px, wallThreshold(sensitivity)), px.width, px.height)
-  dropSpecks(wall, px.width, px.height)
-  return wall
+  const { width: w, height: h } = px
+  const threshold = wallThreshold(sensitivity)
+  const step = Math.max(MIN_COLOR_STEP, threshold)
+  const channels = smoothChannels(px)
+  const light = brightness(channels)
+  const grad = colorGradient(channels, w, h)
+  // закриття стирає темні тонкі лінії, відкриття світлі: різниця з картинкою і є лініями
+  const closed = morph(morph(light, w, true), w, false)
+  const low = morph(light, w, false)
+  const opened = morph(low, w, true)
+  const contrast = closed.map((v, i) => v - light[i]!)
+
+  const wall = inkLines(channels, w)
+  const strokes = new Uint8Array(w * h)
+  for (let i = 0; i < wall.length; i++) {
+    const lightLine = opened[i]! < DARK_GROUND && light[i]! - opened[i]! > threshold
+    if (contrast[i]! > threshold || lightLine || grad[i]! > step) wall[i] = 1
+    // на половині контрасту штрих має справжню форму: сусідні літери не злипаються
+    if (contrast[i]! > threshold && contrast[i]! > (closed[i]! - low[i]!) / 2) strokes[i] = 1
+  }
+
+  const circles = findCircles(light, w)
+  const { junk, rest } = findClutter(strokes, contrast, w, threshold, circles)
+  const halo = spread(junk, w, HALO)
+  for (let i = 0; i < wall.length; i++) if (halo[i] && !rest[i]) wall[i] = 0
+
+  const out = spread(wall, w, 1) // закриває щілинки в пунктирі й блідих лініях
+  dropSpecks(out, w, h)
+  for (const c of circles) {
+    // фішка на межі: нутрощі стають стіною, і сусідні ділянки продовжують межу крізь неї
+    if (disc(c, RIM, w, h).some((i) => rest[i])) for (const i of disc(c, -RIM, w, h)) out[i] = 1
+  }
+  return out
 }

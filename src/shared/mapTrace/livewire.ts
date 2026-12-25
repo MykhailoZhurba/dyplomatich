@@ -1,5 +1,5 @@
 /** «Розумний олівець»: лінія між двома кліками сама лягає на межу картинки */
-import { colorGradient, luminance, smoothChannels } from './imageOps'
+import { brightness, colorGradient, smoothChannels } from './imageOps'
 import type { Pixels, Pt } from './types'
 
 /** На такій відстані від пікселя шукаємо тло по обидва боки лінії */
@@ -45,7 +45,7 @@ function lineStrength(lum: Float32Array, w: number, h: number, sign: 1 | -1): Fl
 export function edgeCost(px: Pixels): Float32Array {
   const { width: w, height: h } = px
   const channels = smoothChannels(px)
-  const lum = luminance(channels)
+  const lum = brightness(channels)
   const grad = colorGradient(channels, w, h)
   let dim = 0
   for (const v of lum) if (v < DARK_LUM) dim++

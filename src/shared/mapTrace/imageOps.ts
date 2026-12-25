@@ -21,9 +21,10 @@ export function smoothChannels(px: Pixels): Float32Array[] {
   })
 }
 
-export function luminance([r, g, b]: Float32Array[]): Float32Array {
+/** Просте середнє, а не яскравість для ока: інакше чорна лінія на чисто синьому тлі майже невидима */
+export function brightness([r, g, b]: Float32Array[]): Float32Array {
   const out = new Float32Array(r!.length)
-  for (let i = 0; i < out.length; i++) out[i] = 0.3 * r![i]! + 0.59 * g![i]! + 0.11 * b![i]!
+  for (let i = 0; i < out.length; i++) out[i] = (r![i]! + g![i]! + b![i]!) / 3
   return out
 }
 
@@ -65,4 +66,23 @@ export const MORPH_RADIUS = 4
 export function morph(src: Float32Array, w: number, max: boolean): Float32Array {
   const rows = pick(pick(src, w, 1, max, false), w, MORPH_RADIUS - 1, max, false)
   return pick(pick(rows, w, 1, max, true), w, MORPH_RADIUS - 1, max, true)
+}
+
+/** Чи є одиниця в квадраті радіуса r навколо пікселя: два проходи з лічильником, по рядках і стовпцях */
+export function spread(mask: Uint8Array, w: number, r: number): Uint8Array {
+  const h = mask.length / w
+  const pass = (src: Uint8Array, lines: number, length: number, line: number, step: number): Uint8Array => {
+    const out = new Uint8Array(src.length)
+    for (let l = 0; l < lines; l++) {
+      let until = -1
+      let sum = 0
+      for (let k = 0; k < length; k++) {
+        while (until < Math.min(length - 1, k + r)) sum += src[l * line + ++until * step]!
+        if (k - r - 1 >= 0) sum -= src[l * line + (k - r - 1) * step]!
+        if (sum) out[l * line + k * step] = 1
+      }
+    }
+    return out
+  }
+  return pass(pass(mask, h, w, w, 1), w, h, 1, w)
 }

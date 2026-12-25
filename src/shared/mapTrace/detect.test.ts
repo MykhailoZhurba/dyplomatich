@@ -21,6 +21,22 @@ function split(px: Pixels, sensitivity = 0.5): number {
   return regions.count
 }
 
+/** Літери 5x7, збільшені вчетверо: «НОВАЯ» */
+const GLYPHS = {
+  Н: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  О: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  В: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  А: ['..#..', '.#.#.', '.#.#.', '#...#', '#####', '#...#', '#...#'],
+  Я: ['.####', '#...#', '#...#', '.####', '..#.#', '.#..#', '#...#']
+}
+const inText = (text: string, left: number, top: number, x: number, y: number): boolean => {
+  const at = Math.floor((x - left) / 24)
+  const glyph = GLYPHS[text[at] as keyof typeof GLYPHS]
+  return x >= left && y >= top && !!glyph && glyph[Math.floor((y - top) / 4)]?.[Math.floor(((x - left) % 24) / 4)] === '#'
+}
+/** Ділянки з тим самим порогом площі, що й у застосунку */
+const regionsIn = (px: Pixels) => regionsOf(detectWalls(px, 0.5), px.width, px.height, { minArea: 400 })
+
 describe('автоматичні межі', () => {
   it('поріг спадає від чутливості', () => {
     expect(wallThreshold(0)).toBeCloseTo(40)
@@ -64,6 +80,52 @@ describe('автоматичні межі', () => {
     const walls = detectWalls(px, 0.5)
     expect(walls[44 * W + 40]).toBe(0)
     expect(walls[44 * W + 150]).toBe(1)
+  })
+  it('чорна країна це ділянка, а не товста межа', () => {
+    const px = paint(W, H, (x, y) => (x < 100 ? [5, 5, 5] : Math.abs(x - 200) <= 5 || Math.abs(y - 100) <= 1 ? [20, 20, 20] : BEIGE))
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(5)
+    expect(detectWalls(px, 0.5)[100 * W + 50]).toBe(0)
+  })
+  it('бачить чорну межу всередині чисто синьої країни', () => {
+    const blue = (x: number, y: number) => x > 100 && x < 200 && y > 40 && y < 160
+    const px = paint(W, H, (x, y) => (blue(x, y) ? (Math.abs(x - 150) <= 1 ? [0, 0, 0] : [0, 0, 255]) : BEIGE))
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(3)
+    expect(regionAt(regions, [120, 100])).not.toBe(regionAt(regions, [180, 100]))
+  })
+  it('напис від межі до межі не ділить провінцію', () => {
+    const px = paint(W, H, (x, y) => (Math.abs(x - 150) <= 1 || Math.abs(y - 100) <= 1 || inText('НОВАЯНО', -10, 36, x, y) ? [15, 15, 15] : BEIGE))
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(4)
+    expect(regionAt(regions, [75, 10])).toBe(regionAt(regions, [75, 90]))
+  })
+  it('пунктирна межа лишається межею', () => {
+    const px = paint(W, H, (x, y) => ((Math.abs(x - 150) <= 1 && y % 10 < 6) || (Math.abs(y - 100) <= 1 && x % 14 < 9) || inText('ОВА', 40, 36, x, y) ? [30, 30, 30] : BEIGE))
+    expect(regionsIn(px).count).toBe(4)
+  })
+  it('шматок межі, що перервалась, не літера', () => {
+    // хвиляста лінія з щілинами: кожен шматок довгий і тонкий, хоч і вигнутий
+    const px = paint(W, H, (x, y) => (Math.abs(x - 150 - 12 * Math.sin(y / 12)) <= 1.6 && y % 60 > 1 ? [40, 40, 40] : BEIGE))
+    expect(regionsIn(px).count).toBe(2)
+  })
+  const token = (cx: number, x: number, y: number): Rgb | null => {
+    const d = Math.hypot(x - cx, y - 100)
+    if (d > 34) return null
+    return d > 32 || (Math.abs(x - cx) < 6 && Math.abs(y - 100) < 18) ? [10, 10, 10] : [190, 40, 40]
+  }
+  it('фішка посеред провінції зникає', () => {
+    const px = paint(W, H, (x, y) => token(75, x, y) ?? (Math.abs(x - 150) <= 1 ? [20, 20, 20] : BEIGE))
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(2)
+    expect(regionAt(regions, [75, 100])).toBe(regionAt(regions, [5, 5]))
+  })
+  it('під фішкою на межі сама межа триває', () => {
+    const px = paint(W, H, (x, y) => token(150, x, y) ?? (Math.abs(x - 150) <= 1 ? [20, 20, 20] : BEIGE))
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(2)
+    expect(regionAt(regions, [140, 100])).toBe(regionAt(regions, [5, 5]))
+    expect(regionAt(regions, [160, 100])).toBe(regionAt(regions, [295, 5]))
   })
   it('не змінює картинку', () => {
     const px = cross([20, 20, 20])

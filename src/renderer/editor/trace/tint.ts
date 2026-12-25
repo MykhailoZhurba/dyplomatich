@@ -1,4 +1,5 @@
 /** Кольори ділянок на полотні: чиста робота з пікселями */
+import { spread } from '../../../shared/mapTrace/imageOps'
 import type { Regions, TracePower, TracedProvince } from '../../../shared/mapTrace/types'
 
 /** Приглушені кольори ділянок на кроці «Межі» */
@@ -54,25 +55,6 @@ function seams({ labels, width }: Regions): Uint8Array {
     if (i + width < labels.length && labels[i] !== labels[i + width]) seam[i] = seam[i + width] = 1
   }
   return seam
-}
-
-/** Чи є одиниця в квадраті радіуса r навколо пікселя: два проходи з лічильником, по рядках і стовпцях */
-function spread(mask: Uint8Array, width: number, r: number): Uint8Array {
-  const height = mask.length / width
-  const pass = (src: Uint8Array, lines: number, length: number, line: number, step: number): Uint8Array => {
-    const out = new Uint8Array(src.length)
-    for (let l = 0; l < lines; l++) {
-      let until = -1
-      let sum = 0
-      for (let k = 0; k < length; k++) {
-        while (until < Math.min(length - 1, k + r)) sum += src[l * line + ++until * step]!
-        if (k - r - 1 >= 0) sum -= src[l * line + (k - r - 1) * step]!
-        if (sum) out[l * line + k * step] = 1
-      }
-    }
-    return out
-  }
-  return pass(pass(mask, height, width, width, 1), width, height, 1, width)
 }
 
 /** Половина товщини знайденої межі: ближче до шва це сама межа, далі вона вже нічого не ділить */
