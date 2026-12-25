@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { centerOn, clampBox, fitPoints, FOCUS_ZOOM, MAX_ZOOM, panBox, zoomAt } from './mapZoom'
+import { centerOn, clampBox, fitClear, fitPoints, FOCUS_ZOOM, MAX_ZOOM, panBox, zoomAt } from './mapZoom'
 
 const full = { x: 0, y: 0, w: 1000, h: 500 }
 
@@ -72,5 +72,28 @@ describe('fitPoints', () => {
 
   it('без точок вікно не змінюється', () => {
     expect(fitPoints(full, full, [])).toBe(full)
+  })
+})
+
+describe('fitClear', () => {
+  const chat = { left: 0, top: 0, right: 0.6, bottom: 0.65 }
+  const spot = (at: [number, number]) => {
+    const b = fitClear(full, full, at, chat)
+    expect(clampBox(b, full)).toEqual(b)
+    return [(at[0] - b.x) / b.w, (at[1] - b.y) / b.h] as const
+  }
+
+  it('без чату просто центрує', () => {
+    expect(fitClear(full, full, [500, 250], null)).toEqual(fitPoints(full, full, [[500, 250]]))
+  })
+
+  it('чат закриває центр: ціль стає праворуч від нього', () => {
+    expect(spot([500, 250])[0]).toBeGreaterThan(0.6)
+  })
+
+  it('біля лівого краю карти праворуч не вийде, тож ціль стає під чатом', () => {
+    const [x, y] = spot([140, 300])
+    expect(x).toBeLessThan(0.6)
+    expect(y).toBeGreaterThan(0.65)
   })
 })
