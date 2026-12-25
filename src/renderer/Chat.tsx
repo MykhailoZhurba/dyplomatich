@@ -12,9 +12,14 @@ const hhmm = (at: number) => new Date(at).toLocaleTimeString(getLang() === 'en' 
 /** Канал повідомлення з погляду гравця: 'all' або держава співрозмовника */
 const channelOf = (m: ChatMessage, power: string | null) => (m.to === CHAT_ALL || m.from === CHAT_SYSTEM ? CHAT_ALL : m.from === power ? m.to : m.from)
 
+/** Моє повідомлення: коли державою керують кілька людей, товаришеве моїм не рахується */
+export const isMine = (m: ChatMessage, power: string | null, you?: string) => (m.by ? m.by.id === you : m.from === power)
+
 /** Стан чату живе над NetGame (той перемонтовується щохвилі фази), тому тут, а не в панелі */
-export function useChat(power: string | null) {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+export function useChat(power: string | null, you?: string) {
+  const [all, setMessages] = useState<ChatMessage[]>([])
+  // Хост міг пересадити вас в іншу державу: листування колишньої більше не показуємо
+  const messages = all.filter((m) => m.to === CHAT_ALL || m.from === power || m.to === power)
   const [channel, setChannel] = useState<string>(CHAT_ALL)
   const [seen, setSeen] = useState<Record<string, number>>({})
   const [open, setOpen] = useState(() => getSettings().chatOpen)
@@ -29,7 +34,7 @@ export function useChat(power: string | null) {
   const last = messages.filter((m) => channelOf(m, power) === channel).at(-1)?.id ?? 0
   useEffect(() => { if (open) setSeen((s) => (s[channel] === last ? s : { ...s, [channel]: last })) }, [channel, last, open])
 
-  const unread = (ch: string) => messages.filter((m) => channelOf(m, power) === ch && m.from !== power && m.id > (seen[ch] ?? 0)).length
+  const unread = (ch: string) => messages.filter((m) => channelOf(m, power) === ch && !isMine(m, power, you) && m.id > (seen[ch] ?? 0)).length
   const reset = () => { setMessages([]); setSeen({}); setChannel(CHAT_ALL) }
   return { messages, channel, setChannel, unread, open, setOpen, reset }
 }
@@ -43,7 +48,7 @@ function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook
   return (
     <li className="chat-msg">
       <PowerIcon look={looks[m.from]} id={m.from} size={16} powers={looks} />
-      <span className="time">{hhmm(m.at)}</span> <b>{powerName(from, m.from)}</b>: {safe(m.text)}
+      <span className="time">{hhmm(m.at)}</span> <b>{powerName(from, m.from)}</b>{m.by && <small> {safe(m.by.name)}, {t(`role.${m.by.role}`)}</small>}: {safe(m.text)}
     </li>
   )
 }
@@ -119,15 +124,17 @@ interface PanelProps {
   /** Інші держави, з якими можна листуватися */
   others: string[]
   looks: Record<string, PowerLook | undefined>
+  /** Державою керують кілька людей: є внутрішня рада */
+  crewed?: boolean
 }
 
-/** Мережевий чат: загальний канал і приватні розмови з кожною державою */
-export function ChatPanel({ chat, power, others, looks }: PanelProps) {
+/** Мережевий чат: загальний канал, рада держави й приватні розмови з кожною державою */
+export function ChatPanel({ chat, power, others, looks, crewed }: PanelProps) {
   useLang()
-  const channels = [CHAT_ALL, ...(power ? others : [])]
+  const channels = [CHAT_ALL, ...(power && crewed ? [power] : []), ...(power ? others : [])]
   const tabs = channels.map((ch) => ({
     id: ch,
-    label: ch === CHAT_ALL ? t('chat.all') : powerName(looks[ch], ch),
+    label: ch === CHAT_ALL ? t('chat.all') : ch === power ? t('chat.crew') : powerName(looks[ch], ch),
     unread: chat.unread(ch),
     active: chat.channel === ch,
     onPick: () => chat.setChannel(ch),
@@ -164,7 +171,7 @@ export function PrivateChats({ looks }: { looks: Record<string, PowerLook | unde
       {pairs.size === 0 && <p className="empty">{t('admin.none')}</p>}
       {[...pairs].map(([key, list]) => (
         <div className="alliance" key={key}>
-          <div className="who">{key.split('|').map((p) => powerName(looks[p], p)).join(t('admin.and'))}</div>
+          <div className="who">{[...new Set(key.split('|'))].map((p) => powerName(looks[p], p)).join(t('admin.and'))}</div>
           <ul className="chat-log">{list.map((m) => <Message key={m.id} m={m} looks={looks} />)}</ul>
         </div>
       ))}

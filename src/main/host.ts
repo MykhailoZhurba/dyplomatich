@@ -13,6 +13,7 @@ import {
 import type { AdminInfo, HostDebug } from '../shared/api'
 import { addBetrayals, buildGameRecord, cleanCounts, type GameRecord, type Holder } from '../shared/stats'
 import { MAPS, type MapView } from '../shared/maps'
+import { can, crewOf, isRole, powersWith, roleFree, roleOf, type Right, type Role } from '../shared/roles'
 import { DeadlineClock, deadlineLine, type DeadlineSave, type Timers } from './deadline'
 import { MAX_SPECTATORS, spectatorState } from './hostSpectate'
 import { applyTreatyMsg, violationReports } from './treatyHost'
@@ -26,6 +27,8 @@ export interface Conn {
   ip?: string
 }
 
+/** Людей у грі без глядачів: у державі може бути кілька ролей і скільки завгодно жителів. Разом із глядачами вміщуються в реле (`MAX_GUESTS`) */
+const MAX_PLAYERS = 48
 const MAX_FAILS = 10
 const FAIL_WINDOW_MS = 60_000
 const CHAT_LOG_CAP = 500
@@ -48,6 +51,8 @@ interface Player {
   name: string
   token: string
   power: PowerId | null
+  /** Роль у державі, див. `roleOf` */
+  role?: Role
   /** Глядач: без держави, бачить гру із затримкою в один хід, нічого не здає й не пише */
   spectator?: true
   conn: Conn | null
@@ -95,7 +100,7 @@ export interface HostSave {
   frames: ReplayFrame[]
   log: string[]
   chatLog: ChatMessage[]
-  players: { id: string; name: string; token: string; power: PowerId | null; spectator?: true }[]
+  players: { id: string; name: string; token: string; power: PowerId | null; role?: Role; spectator?: true }[]
   bots: [PowerId, BotLevel][]
   /** Пам'ять ботів «Ветеран» (образи); у старих збереженнях немає */
   botMemory?: BotMemory
@@ -106,6 +111,8 @@ export interface HostSave {
   /** Дедлайн поточної фази; у старих збереженнях немає */
   deadline?: DeadlineSave
 }
+
+const NO_RIGHT = 'Ваша роль цього не дозволяє'
 
 const phaseKeyOf = (s: GameState): string => `${s.turn}:${s.phase}`
 
@@ -125,6 +132,8 @@ export class GameHost {
   private players = new Map<string, Player>()
   private byConn = new Map<Conn, string>()
   private fails = new Map<string, number[]>()
+  /** Хто з людей держави здав накази поточної фази останнім */
+  private subBy = new Map<PowerId, string>()
   private sub: Submissions = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
   private log: string[] = []
   private chatLog: ChatMessage[] = []
@@ -178,7 +187,7 @@ export class GameHost {
       frames: this.frames,
       log: this.log,
       chatLog: this.chatLog,
-      players: [...this.players.values()].map(({ id, name, token, power, spectator }) => ({ id, name, token, power, ...(spectator ? { spectator } : {}) })),
+      players: [...this.players.values()].map(({ id, name, token, power, role, spectator }) => ({ id, name, token, power, ...(role ? { role } : {}), ...(spectator ? { spectator } : {}) })),
       bots: [...this.bots],
       botMemory: this.botMemory,
       checkpoints: this.checkpoints,
@@ -196,7 +205,7 @@ export class GameHost {
     host.log = [...save.log, 'Гру відновлено зі збереження']
     host.chatLog = save.chatLog
     host.chatSeq = save.chatLog.reduce((m, c) => Math.max(m, c.id), 0)
-    host.players = new Map(save.players.map((p) => [p.id, { ...p, conn: null }]))
+    host.players = new Map(save.players.map(({ role, ...p }) => [p.id, { ...p, ...(isRole(role) ? { role } : {}), conn: null }]))
     host.bots = new Map(save.bots)
     host.botMemory = sanitizeBotMemory(save.botMemory)
     host.checkpoints = save.checkpoints ?? []
@@ -211,7 +220,8 @@ export class GameHost {
     const people = [...this.players.values()]
     const holders = Object.fromEntries(
       map.powers.map((pw): [PowerId, Holder] => {
-        const human = people.find((p) => p.power === pw)
+        // Державою можуть керувати кілька людей: у статистику йде старша роль
+        const human = crewOf(people, pw)[0]
         const bot = this.bots.get(pw)
         return [pw, human ? { kind: 'human', name: human.name } : bot ? { kind: 'bot', level: bot } : { kind: 'none' }]
       })
@@ -271,6 +281,7 @@ export class GameHost {
       if (p.conn) this.byConn.delete(p.conn)
       if (!this.started && !!p.spectator !== spectate) {
         p.power = null
+        delete p.role
         if (spectate) p.spectator = true
         else delete p.spectator
       }
@@ -289,7 +300,7 @@ export class GameHost {
   /** Чи вичерпано місця: гравців не більше `maxPlayers`, глядачів не більше `MAX_SPECTATORS` (окремий ліміт) */
   private seatsFull(spectator: boolean): boolean {
     const n = [...this.players.values()].filter((x) => !!x.spectator === spectator).length
-    return n >= (spectator ? MAX_SPECTATORS : (this.opts.maxPlayers ?? 16))
+    return n >= (spectator ? MAX_SPECTATORS : (this.opts.maxPlayers ?? MAX_PLAYERS))
   }
 
   /** Віддає власну карту шматками gzip. На вбудованій карті мовчить; частіше раз на 10 с не відповідає */
@@ -335,10 +346,12 @@ export class GameHost {
     if (!conn) return
     if (p.spectator) return this.fail(conn, 'not_allowed', 'Глядачі не можуть писати в чат')
     if (!p.power) return this.fail(conn, 'not_allowed', 'Писати в чат можна після вибору держави')
-    if (msg.to !== CHAT_ALL && (msg.to === p.power || !this.opts.map.powers.includes(msg.to))) return this.fail(conn, 'not_allowed', 'Такого отримувача немає')
+    if (msg.to !== CHAT_ALL && !this.opts.map.powers.includes(msg.to)) return this.fail(conn, 'not_allowed', 'Такого отримувача немає')
     if (!this.allow(this.chatTimes, p.id, CHAT_BURST, CHAT_WINDOW_MS)) return this.fail(conn, 'not_allowed', 'Забагато повідомлень, зачекайте кілька секунд')
     const now = this.now()
-    const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: msg.text }
+    const shared = crewOf([...this.players.values()], p.power).length > 1
+    const by = { id: p.id, name: p.name, role: roleOf(p) as Role }
+    const m: ChatMessage = { id: ++this.chatSeq, from: p.power, to: msg.to, at: now, text: msg.text, ...(shared ? { by } : {}) }
     this.deliver(m)
   }
 
@@ -389,34 +402,34 @@ export class GameHost {
     switch (msg.t) {
       case 'draw': {
         if (!this.started) throw new Error('Гру ще не розпочато')
-        if (!p.power) throw new Error('У вас немає держави')
-        this.state = msg.vote ? voteDraw(this.opts.map, s, p.power) : withdrawDraw(this.opts.map, s, p.power)
+        const me = this.need(p, 'diplomacy')
+        this.state = msg.vote ? voteDraw(this.opts.map, s, me) : withdrawDraw(this.opts.map, s, me)
         return
       }
       case 'claim': {
         if (this.started) throw new Error('Гру вже розпочато')
-        if (!this.opts.map.powers.includes(msg.power)) throw new Error('Такої держави немає')
-        if ([...this.players.values()].some((x) => x.id !== p.id && x.power === msg.power) || this.bots.has(msg.power)) throw new Error('Державу вже зайнято')
-        p.power = msg.power
+        this.takeSeat(p, msg.power, msg.role ?? 'head')
         return
       }
       case 'orders': {
+        // Президент і маршал здають той самий набір наказів: діє останній. Зраду вирішує той, хто веде дипломатію
         const power = this.needPower(p, 'move')
+        if (!can(p, 'army') && !can(p, 'diplomacy')) throw new Error(NO_RIGHT)
         const own = new Set(s.units.filter((u) => u.owner === power).map((u) => u.id))
-        this.sub.orders.set(power, msg.orders.filter((o) => own.has(o.unit)))
-        this.sub.betray.set(power, [...new Set(msg.betray ?? [])].filter((o) => o !== power))
+        if (can(p, 'army')) this.submitted(p, this.sub.orders, msg.orders.filter((o) => own.has(o.unit)))
+        if (can(p, 'diplomacy')) this.sub.betray.set(power, [...new Set(msg.betray ?? [])].filter((o) => o !== power))
         return
       }
       case 'retreats': {
-        const power = this.needPower(p, 'retreat')
+        const power = this.needPower(p, 'retreat', 'army')
         const own = new Set(s.retreats.filter((r) => r.unit.owner === power).map((r) => r.unit.id))
-        this.sub.retreats.set(power, msg.choices.filter((c) => own.has(c.unit)))
+        this.submitted(p, this.sub.retreats, msg.choices.filter((c) => own.has(c.unit)))
         return
       }
       case 'form': {
-        const power = this.needPower(p, 'form')
+        const power = this.needPower(p, 'form', 'army')
         const own = new Set(s.units.filter((u) => u.owner === power).map((u) => u.id))
-        this.sub.form.set(power, {
+        this.submitted(p, this.sub.form, {
           builds: msg.builds.filter((b) => b.owner === power),
           disbands: [...new Set(msg.disbands)].filter((id) => own.has(id))
         })
@@ -428,14 +441,12 @@ export class GameHost {
       }
       case 'rename': {
         if (!this.started) throw new Error('Гру ще не розпочато')
-        if (!p.power) throw new Error('У вас немає держави')
-        this.state = renameUnit(s, p.power, msg.unit, msg.name)
+        this.state = renameUnit(s, this.need(p, 'army'), msg.unit, msg.name)
         return
       }
       case 'ally': {
         if (!this.started) throw new Error('Гру ще не розпочато')
-        if (!p.power) throw new Error('У вас немає держави')
-        const me = p.power
+        const me = this.need(p, 'diplomacy')
         const other = msg.other
         if (!this.opts.map.powers.includes(other)) throw new Error('Такої держави немає')
         if (msg.action === 'propose') this.state = proposeAlliance(s, me, other)
@@ -448,21 +459,44 @@ export class GameHost {
       }
       case 'treaty': {
         if (!this.started) throw new Error('Гру ще не розпочато')
-        if (!p.power) throw new Error('У вас немає держави')
-        this.state = applyTreatyMsg(this.opts.map, s, p.power, msg)
+        this.state = applyTreatyMsg(this.opts.map, s, this.need(p, 'diplomacy'), msg)
         return
       }
       case 'help':
-        return this.askBot(this.needPower(p, 'move'), msg)
+        return this.askBot(this.needPower(p, 'move', 'army'), msg)
     }
   }
 
-  private needPower(p: Player, phase: GameState['phase']): PowerId {
-    if (!this.started) throw new Error('Гру ще не розпочато')
+  /** Держава гравця, якщо його роль має це право */
+  private need(p: Player, right?: Right): PowerId {
     if (!p.power) throw new Error('У вас немає держави')
+    if (right && !can(p, right)) throw new Error(NO_RIGHT)
+    return p.power
+  }
+
+  /** Запам'ятовує здане людиною: для держави діє останнє, хто б із її людей його не здав */
+  private submitted<T>(p: Player, into: Map<PowerId, T>, value: T): void {
+    const power = this.need(p, 'army')
+    into.set(power, value)
+    this.subBy.set(power, p.id)
+  }
+
+  /** Садить людину на роль у державі. Роль, крім жителя, має бути вільна, а державу не веде бот */
+  private takeSeat(p: Player, power: PowerId, role: Role): void {
+    if (!this.opts.map.powers.includes(power)) throw new Error('Такої держави немає')
+    if (this.bots.has(power)) throw new Error('Державу вже зайнято')
+    const crew = crewOf([...this.players.values()], power).filter((x) => x.id !== p.id)
+    if (!roleFree(crew, role)) throw new Error('Цю роль у державі вже зайнято')
+    p.power = power
+    p.role = role
+  }
+
+  private needPower(p: Player, phase: GameState['phase'], right?: Right): PowerId {
+    if (!this.started) throw new Error('Гру ще не розпочато')
+    const power = this.need(p, right)
     if (this.state.phase !== phase) throw new Error(`Зараз фаза ${this.state.phase}`)
     if (this.state.winners.length) throw new Error('Гру завершено')
-    return p.power
+    return power
   }
 
   // ---------- керування хостом (лише локально, не через мережу) ----------
@@ -473,6 +507,10 @@ export class GameHost {
    */
   start(setup?: unknown): void {
     if (this.started) return
+    const people = [...this.players.values()]
+    const led = powersWith(people, 'army')
+    const leaderless = people.find((p) => p.power && !led.includes(p.power))?.power
+    if (leaderless) throw new Error(`Державі ${leaderless} потрібен президент або маршал`)
     if (setup !== undefined) {
       const parsed = parseGameSetup(setup, this.opts.map.powers)
       if (!parsed.ok) throw new Error(parsed.error)
@@ -524,7 +562,7 @@ export class GameHost {
       frames: this.frames,
       log: this.log.slice(-50),
       orders: this.adminOrders(),
-      players: [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null })),
+      players: [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, ...(x.role ? { role: x.role } : {}), connected: x.conn !== null })),
       bots: [...this.bots]
     }
   }
@@ -572,6 +610,7 @@ export class GameHost {
   private resetSubmissions(): boolean {
     const had = this.sub.orders.size + this.sub.betray.size + this.sub.retreats.size + this.sub.form.size > 0
     this.sub = { orders: new Map(), betray: new Map(), retreats: new Map(), form: new Map() }
+    this.subBy = new Map()
     this.help = []
     return had
   }
@@ -621,11 +660,11 @@ export class GameHost {
 
   // ---------- рушій фаз ----------
 
-  /** Хто має здати щось у поточній фазі (тільки державі з гравцем чекаємо) */
+  /** Хто має здати щось у поточній фазі (чекаємо лише держави з гравцем чи ботом; якщо командувати нема кому, хост рахує хід сам) */
   private required(): PowerId[] {
     const s = this.state
     const claimed = [
-      ...[...this.players.values()].flatMap((p) => (p.power && !s.eliminated.includes(p.power) ? [p.power] : [])),
+      ...new Set([...this.players.values()].flatMap((p) => (p.power && !s.eliminated.includes(p.power) ? [p.power] : []))),
       ...[...this.bots.keys()].filter((pw) => !s.eliminated.includes(pw))
     ]
     if (s.winners.length) return []
@@ -694,9 +733,9 @@ export class GameHost {
     this.syncDraw()
   }
 
-  /** Держави з гравцем чи ботом: лише вони голосують за нічию */
+  /** Держави з ботом чи людиною, що веде дипломатію: лише вони голосують за нічию */
   private holders(): PowerId[] {
-    return [...new Set([...[...this.players.values()].flatMap((p) => (p.power ? [p.power] : [])), ...this.bots.keys()])]
+    return [...new Set([...powersWith([...this.players.values()], 'diplomacy'), ...this.bots.keys()])]
   }
 
   /** Узгоджує голоси за нічию зі станом (вибулі, боти) і завершує гру, коли проголосували всі */
@@ -782,10 +821,31 @@ export class GameHost {
   setBot(power: PowerId, level: BotLevel = 'easy'): void {
     if (!this.opts.map.powers.includes(power)) throw new Error('Такої держави немає')
     createBot(level)
-    for (const p of this.players.values()) if (p.power === power) p.power = null
+    for (const p of this.players.values()) {
+      if (p.power !== power) continue
+      p.power = null
+      delete p.role
+    }
     this.bots = new Map(this.bots).set(power, level)
     this.note(`За ${power} грає бот`)
     this.afterChange()
+  }
+
+  /**
+   * Хост розсаджує людей: дає роль у державі або (`power` null) забирає її. Діє й під час гри,
+   * щоб замінити того, хто пішов, чи прийняти того, хто зайшов після старту. Глядачів не чіпає.
+   */
+  setSeat(playerId: string, power: PowerId | null, role: Role = 'citizen'): void {
+    const p = this.players.get(playerId)
+    if (!p || p.spectator) throw new Error('Такого гравця немає')
+    const before = p.power
+    if (power === null) {
+      p.power = null
+      delete p.role
+    } else this.takeSeat(p, power, role)
+    if (this.started) for (const pw of new Set([before, power])) if (pw) this.note(`Хост змінив склад держави ${pw}`)
+    this.afterChange()
+    if (p.power && p.power !== before) this.sendHistory(p)
   }
 
   /** Бот полишає державу. До старту вона знову вільна, у грі лишається без гравця */
@@ -899,7 +959,7 @@ export class GameHost {
   // ---------- вигляд для гравців ----------
 
   private playerInfos(): PlayerView['players'] {
-    return [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, connected: x.conn !== null, ...(x.spectator ? { spectator: true as const } : {}) }))
+    return [...this.players.values()].map((x) => ({ id: x.id, name: x.name, power: x.power, ...(x.power ? { role: roleOf(x) as Role } : {}), connected: x.conn !== null, ...(x.spectator ? { spectator: true as const } : {}) }))
   }
 
   /** Повідомлення про кінець гри: запис партії або, для старих клієнтів, одразу кадри */
@@ -940,6 +1000,7 @@ export class GameHost {
     const phaseMap = this.sub
     const myForm = power ? (phaseMap.form.get(power) ?? null) : null
     const lastSummary = this.summaryFor(power)
+    const submittedBy = power ? this.subBy.get(power) : undefined
     return {
       you: p.id,
       mapId: this.opts.mapId ?? 'demo',
@@ -949,6 +1010,7 @@ export class GameHost {
       bots: [...this.bots].map(([bp, level]) => ({ power: bp, level })),
       state: this.stateFor(power),
       submitted: this.submittedPowers(),
+      ...(submittedBy ? { submittedBy } : {}),
       myOrders: power ? (phaseMap.orders.get(power) ?? []) : [],
       myBetray: power ? (phaseMap.betray.get(power) ?? []) : [],
       myRetreats: power ? (phaseMap.retreats.get(power) ?? []) : [],

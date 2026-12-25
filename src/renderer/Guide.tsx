@@ -87,7 +87,7 @@ export function Guide({ onBack }: Props) {
         <Section id="alliances"><Items id="alliances" count={7} /></Section>
         <Section id="controls"><Items id="controls" count={9} /></Section>
         <Section id="net">
-          <Items id="net" count={6} ordered />
+          <Items id="net" count={8} ordered />
           <p className="hint">{rich(t('guide.net.hint'))}</p>
         </Section>
         <Section id="editor"><p>{rich(t('guide.editor.text'))}</p></Section>

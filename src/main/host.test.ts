@@ -367,8 +367,6 @@ describe('чат', () => {
       host.handle(a, { t: 'chat', ...bad })
       expect(a.lastError?.code).toBe('bad_message')
     }
-    host.handle(a, { t: 'chat', to: 'P', text: 'собі' })
-    expect(a.lastError?.code).toBe('not_allowed')
     host.handle(a, { t: 'chat', to: 'Z', text: 'нікому' })
     expect(a.lastError?.message).toMatch(/отримувача/)
     host.handle(spectator, { t: 'chat', to: 'all', text: 'я без держави' })

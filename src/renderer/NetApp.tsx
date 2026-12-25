@@ -28,7 +28,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const [gameKey, setGameKey] = useState<string | undefined>()
   const [view, setView] = useState<PlayerView | null>(null)
   const [error, setError] = useState('')
-  const chat = useChat(view?.yourPower ?? null)
+  const chat = useChat(view?.yourPower ?? null, view?.you)
   const admin = useAdminUi()
   // Підсумок ходу живе тут, бо NetGame перемонтовується щофази: дошка до розрахунку й вікно підсумку не губляться
   const summaryUi = useSummaryUi()
@@ -102,7 +102,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
     <>
       {toast}
       {view.started
-        ? <NetGame key={`${view.state.turn}-${view.state.phase}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} gameKey={gameKey} chat={chat} admin={admin} summaryUi={summaryUi} summaryBase={summaryBase} onLeave={leave} />
+        ? <NetGame key={`${view.state.turn}-${view.state.phase}-${view.yourPower}`} view={view} map={pack.map} mapView={pack.view} isHost={mode === 'host'} gameKey={gameKey} chat={chat} admin={admin} summaryUi={summaryUi} summaryBase={summaryBase} onLeave={leave} />
         : <WaitingRoom view={view} map={pack.map} mapView={pack.view} info={info} isHost={mode === 'host'} onLeave={leave} />}
     </>
   )
