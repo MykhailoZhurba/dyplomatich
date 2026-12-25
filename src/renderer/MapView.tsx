@@ -8,7 +8,7 @@ import { fitLabel, powerName, provinceName, safe, t, unitName, useLang } from '.
 import { cityImage } from './cityStyles'
 import { ShipMark, SquadMark, TintFilter, trackMarch, UnitSheets } from './UnitMark'
 import { ORDER_COLORS } from './orderLook'
-import { armySpot, facingOf, fleetSpot } from './unitSpots'
+import { armySpot, citySpot, facingOf, fleetSpot, type Spot } from './unitSpots'
 import type { MapView as View } from './mapData'
 import type { UnitFx } from './eventReplay'
 import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
@@ -112,20 +112,20 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     const owner = state.owners[id]
     return owner ? view.powers[owner]?.color : undefined
   }
-  // Кілька юнітів в одній провінції (союзники) зсуваємо вбік
-  const placeOf = (u: (typeof state.units)[number]): [number, number] | null => {
-    const g = view.geometry[provOf(u.at)]
-    if (!g) return null
-    const base = (u.type === 'fleet' ? fleetSpot(map, view, u) : armySpot(map, view, u)?.p) ?? g.unit
-    const mates = state.units.filter((x) => provOf(x.at) === provOf(u.at))
-    const dx = (mates.indexOf(u) - (mates.length - 1) / 2) * 40
-    return [base[0] + dx, base[1]]
+  // Кілька юнітів в одному місці (союзники) стоять поруч, зменшені так, щоб разом уміститися в провінції
+  const placeOf = (u: (typeof state.units)[number]): Spot | null => {
+    const mates = state.units.filter((x) => x.type === u.type && x.at === u.at)
+    return (u.type === 'fleet' ? fleetSpot : armySpot)(map, view, u, mates.indexOf(u), mates.length)
   }
   const unitPos = (id: string): [number, number] | null => {
     const u = state.units.find((x) => x.id === id)
-    return u ? placeOf(u) : null
+    return u ? (placeOf(u)?.p ?? null) : null
   }
-  const provPos = (id: string): [number, number] | null => view.geometry[provOf(id)]?.unit ?? null
+  /** Куди веде стрілка: у місце, де юніт стане в цій провінції */
+  const provPos = (id: string): [number, number] | null => {
+    const at = provOf(id)
+    return (map.provinces[at]?.type === 'water' ? fleetSpot : armySpot)(map, view, { at })?.p ?? null
+  }
   // Сапмув веде до середини стрілки мува підтримуваного, якщо вона відома, інакше до самого юніта
   const supportEnd = (targetId: string): [number, number] | null => {
     const tp = unitPos(targetId)
@@ -386,6 +386,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         if (sea && !zoomed) return null
         const owned = !!ownerColor(p.id)
         const lab = fitLabel(p, g.fs ?? 15, g.tl)
+        const city = p.supplyCenter ? citySpot(map, view, p.id) : null
         return (
           <g key={p.id} pointerEvents="none">
             <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={lab.fs} fontFamily="'Forum', Georgia, Cambria, serif"
@@ -394,10 +395,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
               style={owned ? { paintOrder: 'stroke', stroke: 'rgba(244,234,205,0.5)', strokeWidth: 3, strokeLinejoin: 'round' } : undefined}>
               {lab.text}
             </text>
-            {p.supplyCenter && (
-              <g transform={`translate(${g.sc[0]} ${g.sc[1]})`}>
+            {city && (
+              <g transform={`translate(${city.p[0]} ${city.p[1]}) scale(${city.scale})`}>
                 <image href={cityImage(map, p)} x={-CITY_SIZE / 2} y={-CITY_SIZE * 0.62} width={CITY_SIZE} height={CITY_SIZE} />
-                <g transform={`translate(${CITY_SIZE * 0.3} ${-CITY_SIZE * 0.45}) scale(0.9)`} filter="url(#shadow)">
+                <g transform={`translate(24 -28) scale(0.78)`} filter="url(#shadow)">
                   <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
                   <polygon className="owner-fill" points={STAR} style={{ fill: ownerColor(p.id) ?? '#b9a57a' }} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
                   {patOf(state.owners[p.id], true) && <polygon points={STAR} fill={patOf(state.owners[p.id], true)} />}
@@ -439,8 +440,8 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       {/* Флот у порту стоїть у воді, тож тонка пунктирна лінія веде від нього до міста порту */}
       {state.units.map((u) => {
         if (u.type !== 'fleet' || map.provinces[provOf(u.at)]?.type === 'water') return null
-        const pos = placeOf(u)
-        const city = view.geometry[provOf(u.at)]?.sc
+        const pos = placeOf(u)?.p
+        const city = map.provinces[provOf(u.at)]?.supplyCenter ? citySpot(map, view, provOf(u.at))?.p : view.geometry[provOf(u.at)]?.sc
         if (!pos || !city || Math.hypot(pos[0] - city[0], pos[1] - city[1]) < 30) return null
         return <line key={`port-${u.id}`} className="port-link" x1={city[0]} y1={city[1]} x2={pos[0]} y2={pos[1]} stroke={view.powers[u.owner]?.color ?? '#888'}
           strokeWidth={2} strokeDasharray="5 4" strokeOpacity={0.85} pointerEvents="none" />
@@ -448,16 +449,16 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
 
       {/* Юніти */}
       {state.units.map((u) => {
-        const pos = placeOf(u)
-        if (!pos) return null
+        const spot = placeOf(u)
+        if (!spot) return null
+        const { p: pos, scale: k } = spot
         const color = view.powers[u.owner]?.color ?? '#888'
         const isSel = selected === u.id
         const name = `${unitName(u)}, ${powerName(view.powers[u.owner], u.owner)}, ${provName(u.at)}`
         const pick = () => onSelectUnit?.(u.id)
-        const k = u.type === 'army' ? (armySpot(map, view, u)?.scale ?? 1) : 1
         const shape = u.type === 'army'
-          ? { cx: 0, cy: -4 * k, rx: 36 * k, ry: 33 * k }
-          : { cx: 0, cy: -16, rx: 42, ry: 38 }
+          ? { cx: 0, cy: -3 * k, rx: 30 * k, ry: 31 * k }
+          : { cx: 0, cy: -7 * k, rx: 40 * k, ry: 29 * k }
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} style={{ transform: `translate(${pos[0]}px, ${pos[1]}px)` }} data-unit={u.id}
             role={onSelectUnit ? 'button' : undefined} tabIndex={onSelectUnit ? 0 : undefined} aria-label={name} aria-pressed={onSelectUnit ? isSel : undefined}
@@ -471,22 +472,24 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             {pickableUnits.includes(u.id) && <ellipse className="halo" {...shape} fill="#e6c200" fillOpacity={0.25} stroke="#e6c200" strokeWidth={4} strokeDasharray="6 4" />}
             <ellipse className="hit" {...shape} fill="transparent" />
             <g className={`token${fx?.[u.id] ? ` fx-${fx[u.id]}` : ''}`} pointerEvents="none">
+              <g transform={`scale(${k})`}>
               {u.type === 'army' ? (
-                <g transform={`scale(${k})`}>
-                  <ellipse cy={13} rx={TOKEN_R + 8} ry={15} fill="#000" fillOpacity={0.25} />
+                <>
+                  <ellipse cy={13} rx={TOKEN_R + 6.5} ry={13.5} fill="#000" fillOpacity={0.25} />
                   <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
                   {patOf(u.owner, true) && <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={patOf(u.owner, true)} />}
                   {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
                   <SquadMark unit={u} angle={facingOf(map, view, state, u)} />
-                </g>
+                </>
               ) : (
                 <>
-                  <ellipse cy={9} rx={TOKEN_R + 14} ry={11} fill="#000" fillOpacity={0.3} />
+                  <ellipse cy={9} rx={TOKEN_R + 13} ry={10.5} fill="#000" fillOpacity={0.3} />
                   <ellipse cy={8} rx={TOKEN_R + 11} ry={9} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
                   {patOf(u.owner, true) && <ellipse cy={8} rx={TOKEN_R + 11} ry={9} fill={patOf(u.owner, true)} />}
                   <ShipMark unit={u} />
                 </>
               )}
+              </g>
             </g>
           </g>
         )

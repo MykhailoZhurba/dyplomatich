@@ -1,263 +1,233 @@
 import type { GameMap, GameState, Unit } from '../core'
 import { provOf } from '../core'
+import { boxesOverlap, boxOf, maskOf, parsePolys, places, type Box, type Mask, type Outline, type Poly, type Pt } from './fitShape'
 import type { MapView } from './mapData'
 
-type Pt = [number, number]
-type Poly = Pt[]
-
-/** Контури з шляху SVG (абсолютні команди M, L, H, V, Z, як у файлах карт) */
-export function parsePolys(path: string): Poly[] {
-  const polys: Poly[] = []
-  let cur: Poly = []
-  const flush = () => {
-    if (cur.length > 2) polys.push(cur)
-    cur = []
-  }
-  let x = 0
-  let y = 0
-  for (const [, cmd, args] of path.matchAll(/([MLHVZ])([^MLHVZ]*)/g)) {
-    const n = (args ?? '').match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []
-    if (cmd === 'Z') flush()
-    else if (cmd === 'H') x = n[0] ?? x
-    else if (cmd === 'V') y = n[0] ?? y
-    else {
-      if (cmd === 'M') flush()
-      for (let i = 0; i + 1 < n.length; i += 2) {
-        x = n[i] as number
-        y = n[i + 1] as number
-        if (i + 2 < n.length) cur.push([x, y])
-      }
-      if (n.length >= 2) cur.push([x, y])
-      continue
-    }
-    cur.push([x, y])
-  }
-  flush()
-  return polys
-}
-
-/** Парно-непарне правило: точка в заливці шляху */
-export function inside(polys: Poly[], [x, y]: Pt): boolean {
-  let hit = false
-  for (const poly of polys) {
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, yi] = poly[i] as Pt
-      const [xj, yj] = poly[j] as Pt
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit
-    }
-  }
-  return hit
-}
-
-const STEP = 4
-
-/** Прямокутники значків відносно опорної точки: скільки пікселів вліво, вправо, вгору й вниз (див. MapView) */
-interface Box { l: number; r: number; t: number; b: number }
-export const CITY_BOX: Box = { l: 38, r: 38, t: 47, b: 29 }
-export const SQUAD_BOX: Box = { l: 30, r: 30, t: 35, b: 27 }
-export const FLEET_BOX: Box = { l: 40, r: 40, t: 53, b: 20 }
-
-/** Чи накладаються два значки з опорними точками a і b */
-export function boxesOverlap(a: Pt, ab: Box, b: Pt, bb: Box): boolean {
-  return a[0] - ab.l < b[0] + bb.r && a[0] + ab.r > b[0] - bb.l && a[1] - ab.t < b[1] + bb.b && a[1] + ab.b > b[1] - bb.t
-}
-
-/** Опорні точки значків усіх міст ТЦК на карті */
-const cityPoints = (map: GameMap, view: MapView): Pt[] =>
-  Object.values(map.provinces).flatMap((p) => (p.supplyCenter && view.geometry[p.id] ? [view.geometry[p.id]!.sc] : []))
-
-const hitsCity = (cities: Pt[], p: Pt, box: Box): boolean => cities.some((c) => boxesOverlap(p, box, c, CITY_BOX))
-
-/** Контрольні точки загону відносно його опорної точки (за масштабу 1): підставка, боки й верх групи солдатиків */
-const SQUAD_FOOT: Pt[] = [[0, 0], [0, 26], [-29, 12], [29, 12], [-16, -26], [16, -26], [0, -34], [-20, -10], [20, -10]]
-/** Масштаби загону: у вузьку провінцію він вміщується зменшеним */
-const SQUAD_SCALES = [1, 0.8, 0.62, 0.5, 0.4]
-/** Менше за це загін не зменшуємо заради обходу міста: дрібні солдатики нечитабельні */
-const MIN_FREE_SCALE = 0.8
-
-export interface Spot {
-  p: Pt
-  scale: number
-}
-
-const squadCache = new WeakMap<MapView, Map<string, Spot>>()
-
-const scaledBox = (box: Box, k: number): Box => ({ l: box.l * k, r: box.r * k, t: box.t * k, b: box.b * k })
-
-/** Чи лежить весь загін (масштабу k) із опорною точкою p у провінції */
-export const squadFits = (polys: Poly[], p: Pt, k: number): boolean => SQUAD_FOOT.every(([dx, dy]) => inside(polys, [p[0] + (dx as number) * k, p[1] + (dy as number) * k]))
-
 /**
- * Куди й у якому масштабі малювати загін армії. Головне, щоб він лежав у своїй провінції цілком (інакше його не відрізнити
- * від сусідньої): для кожного масштабу від більшого до меншого шукаємо найближче до звичної точки місце всередині провінції
- * без накладання на значки міст, потім хоч із накладанням. Якщо загін не влазить навіть зменшений, лишається звична точка.
+ * Силуети значків за масштабу 1 відносно опорної точки, із запасом 1–2 одиниці: місто із зіркою власника, загін із підставкою,
+ * корабель із підставкою. Обводять усі моделі всіх держав, тож після зміни спрайтів чи розмірів у MapView їх треба звірити.
  */
-export function armySpot(map: GameMap, view: MapView, unit: Unit): Spot | null {
-  const id = provOf(unit.at)
+export const CITY_OUTLINE: Outline = [[-38, 5], [-38, 1], [-29, -20], [-18, -37], [-6, -47], [10, -43], [29, -39], [36, -30], [38, -3], [38, 1], [17, 18], [10, 23], [7, 23]]
+export const SQUAD_OUTLINE: Outline = [[-29, 12], [-27, -17], [-21, -26], [-10, -33], [10, -33], [21, -26], [27, -17], [29, 12], [25, 21], [14, 27], [-14, 27], [-25, 21]]
+export const FLEET_OUTLINE: Outline = [[-39, -13], [-39, -20], [-19, -32], [-11, -36], [11, -36], [19, -32], [39, -20], [39, -13], [36, 12], [24, 19], [10, 21], [-10, 21], [-24, 19], [-36, 12]]
+
+/** Місце значка: опорна точка й масштаб */
+export interface Spot { p: Pt; scale: number }
+
+/** Від найбільшого: значок зменшується, доки не вміститься у провінції цілком */
+const SCALES = [1, 0.9, 0.8, 0.7, 0.6, 0.52, 0.45, 0.38, 0.32, 0.26, 0.2, 0.16, 0.12]
+const SMALLEST = SCALES[SCALES.length - 1]!
+/** Дрібному значку потрібна густіша сітка, інакше вузьке місце можна проґавити */
+const stepFor = (scale: number, base: number): number => (scale < 0.6 ? base / 2 : base)
+const LAND_STEP = 4
+/** Як далеко від бажаної точки шукаємо місце */
+const REACH = 200
+/** Скільки місць міста й загону перебираємо парами */
+const PAIR_LIMIT = 160
+/** Лише провінція (з берегом) визначає місце, решта полів юніта не важлива */
+type Placed = Pick<Unit, 'at'>
+
+const thin = (list: Pt[]): Pt[] => {
+  const every = Math.ceil(list.length / PAIR_LIMIT)
+  return list.filter((_, i) => i % every === 0)
+}
+const dist = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+interface Layout { mask: Mask; city: Spot | null; armies: Map<number, Spot[]> }
+const layouts = new WeakMap<MapView, Map<string, Layout>>()
+
+/** Найбільший масштаб, за якого значок лежить у провінції й не накриває `avoid`; null, якщо такого нема */
+function clearSpot(mask: Mask, outline: Outline, want: Pt, avoid: { p: Pt; outline: Outline; scale: number } | null, from = 0, core = 1): Spot | null {
+  for (const scale of SCALES.filter((k) => k >= from)) {
+    const free = places(mask, outline, scale, want, stepFor(scale, LAND_STEP)).find((p) => !avoid || !boxesOverlap(p, boxOf(outline, scale * core), avoid.p, boxOf(avoid.outline, avoid.scale * core)))
+    if (free) return { p: free, scale }
+  }
+  return null
+}
+
+interface Pair { city: Spot; army: Spot }
+
+/** Масштаб, від якого значки читаються добре. У тісніших провінціях загону дозволено стати на край міста, аби обидва були більші */
+const READABLE = 0.6
+/** Яку частку розмірів значків беремо, перевіряючи накладання, коли загін стоїть на краю міста */
+const CROWDED = 0.5
+
+function pairSpots(mask: Mask, cityWant: Pt, armyWant: Pt): Pair | null {
+  const apart = findPair(mask, cityWant, armyWant, 1)
+  return apart && apart.city.scale >= READABLE && apart.army.scale >= READABLE ? apart : (findPair(mask, cityWant, armyWant, CROWDED) ?? apart)
+}
+
+/** Місто й загін поруч: спільний масштаб якнайбільший, потім кожного окремо збільшуємо, скільки дозволяє сусід */
+function findPair(mask: Mask, cityWant: Pt, armyWant: Pt, core: number): Pair | null {
+  for (const scale of SCALES) {
+    const cities = thin(places(mask, CITY_OUTLINE, scale, cityWant, stepFor(scale, LAND_STEP)))
+    const armies = thin(places(mask, SQUAD_OUTLINE, scale, armyWant, stepFor(scale, LAND_STEP)))
+    const cb = boxOf(CITY_OUTLINE, scale * core)
+    const ab = boxOf(SQUAD_OUTLINE, scale * core)
+    let best: { c: Pt; a: Pt; d: number } | null = null
+    for (const c of cities) {
+      const dc = dist(c, cityWant)
+      if (best && dc >= best.d) break
+      const a = armies.find((q) => !boxesOverlap(c, cb, q, ab))
+      const d = a ? dc + dist(a, armyWant) : Infinity
+      if (a && (!best || d < best.d)) best = { c, a, d }
+    }
+    if (!best) continue
+    const army = clearSpot(mask, SQUAD_OUTLINE, best.a, { p: best.c, outline: CITY_OUTLINE, scale }, scale, core) ?? { p: best.a, scale }
+    const city = clearSpot(mask, CITY_OUTLINE, best.c, { p: army.p, outline: SQUAD_OUTLINE, scale: army.scale }, scale, core) ?? { p: best.c, scale }
+    return { city, army }
+  }
+  return null
+}
+
+function layoutOf(map: GameMap, view: MapView, id: string): Layout | null {
   const g = view.geometry[id]
   if (!g) return null
-  const cache = squadCache.get(view) ?? new Map<string, Spot>()
-  squadCache.set(view, cache)
+  const cache = layouts.get(view) ?? new Map<string, Layout>()
+  layouts.set(view, cache)
   const hit = cache.get(id)
   if (hit) return hit
-  const cities = cityPoints(map, view)
-  const polys = parsePolys(g.path)
-  const cands: Pt[] = []
-  for (let dx = -150; dx <= 150; dx += STEP) for (let dy = -110; dy <= 110; dy += STEP) cands.push([g.unit[0] + dx, g.unit[1] + dy])
-  cands.sort((a, b) => Math.hypot(a[0] - g.unit[0], a[1] - g.unit[1]) - Math.hypot(b[0] - g.unit[0], b[1] - g.unit[1]))
-  // Спершу місце без накладання на міста за не надто дрібного масштабу, інакше найбільший масштаб, який уміщується в провінції
-  let spot: Spot | null = null
-  for (const scale of SQUAD_SCALES.filter((k) => k >= MIN_FREE_SCALE)) {
-    const free = cands.find((c) => squadFits(polys, c, scale) && !hitsCity(cities, c, scaledBox(SQUAD_BOX, scale)))
-    if (free) { spot = { p: free, scale }; break }
-  }
-  for (const scale of SQUAD_SCALES) {
-    if (spot) break
-    const any = cands.find((c) => squadFits(polys, c, scale))
-    if (any) spot = { p: any, scale }
-  }
-  const out = spot ?? { p: g.unit, scale: SQUAD_SCALES[SQUAD_SCALES.length - 1] as number }
-  cache.set(id, out)
-  return out
+  const mask = maskOf([parsePolys(g.path)])
+  const pair = map.provinces[id]?.supplyCenter ? pairSpots(mask, g.sc, g.unit) : null
+  const layout: Layout = { mask, city: pair?.city ?? null, armies: new Map(pair ? [[1, [pair.army]]] : []) }
+  cache.set(id, layout)
+  return layout
 }
-/** Скільки пікселів моря має бути навколо точки, щоб значок флоту не наліз на сушу */
-const MARGIN = 14
-/** Півширина значка флоту: перевіряємо, що по боках теж вода */
-const FLEET_HALF = 26
 
-/** Вага накладання на місто відносно накладання на інший флот: на тісних берегах (Ла-Манш, Адріатика) містом доводиться жертвувати, інакше флоти лягають один на одного */
-const CITY_WEIGHT = 1
+/** Де й у якому масштабі малювати місто ТЦК: цілком у своїй провінції. У надто малій (власна карта) лишається точка з файлу карти */
+export function citySpot(map: GameMap, view: MapView, id: string): Spot | null {
+  const g = view.geometry[id]
+  return g ? (layoutOf(map, view, id)?.city ?? { p: g.sc, scale: SMALLEST }) : null
+}
 
-const fleetCache = new WeakMap<MapView, Map<string, Pt>>()
+/**
+ * Місця для `n` однакових значків в одній провінції (юніти союзників): найбільший масштаб, за якого вміщаються всі.
+ * Дрібнішим за READABLE дозволено трохи заходити один на одного.
+ */
+function groupSpots(mask: Mask, outline: Outline, want: Pt, n: number): Spot[] | null {
+  for (const scale of SCALES) {
+    const box = boxOf(outline, scale >= READABLE ? scale : scale * CROWDED)
+    const taken: Pt[] = []
+    for (const p of places(mask, outline, scale, want, stepFor(scale, LAND_STEP), REACH)) {
+      if (taken.every((q) => !boxesOverlap(p, box, q, box))) taken.push(p)
+      if (taken.length === n) return taken.map((q) => ({ p: q, scale }))
+    }
+  }
+  return null
+}
+
+/** Де й у якому масштабі малювати загін: цілком у своїй провінції й поруч із містом. Юніт `index` із `count` армій (союзників) у провінції */
+export function armySpot(map: GameMap, view: MapView, unit: Placed, index = 0, count = 1): Spot | null {
+  const id = provOf(unit.at)
+  const g = view.geometry[id]
+  const layout = layoutOf(map, view, id)
+  if (!g || !layout) return null
+  let spots = layout.armies.get(count)
+  if (!spots) {
+    const one = count === 1 ? clearSpot(layout.mask, SQUAD_OUTLINE, g.unit, null) : null
+    spots = (one ? [one] : groupSpots(layout.mask, SQUAD_OUTLINE, g.unit, count)) ?? []
+    layout.armies.set(count, spots)
+  }
+  return spots[index] ?? { p: g.unit, scale: SMALLEST }
+}
+
+const fleetCache = new WeakMap<MapView, Map<string, Spot & { mask: Mask }>>()
 
 /** Місце флоту (див. `computeFleetSpots`): усі вузли карти рахуються разом один раз на карту, бо місця різних портів не мають накладатися */
-export function fleetSpot(map: GameMap, view: MapView, unit: Unit): Pt | null {
+export function fleetSpot(map: GameMap, view: MapView, unit: Placed, index = 0, count = 1): Spot | null {
   let all = fleetCache.get(view)
   if (!all) {
     all = computeFleetSpots(map, view)
     fleetCache.set(view, all)
   }
-  return all.get(unit.at) ?? view.geometry[provOf(unit.at)]?.unit ?? null
+  const spot = all.get(unit.at)
+  if (!spot) {
+    const g = view.geometry[provOf(unit.at)]
+    return g ? { p: g.unit, scale: SMALLEST } : null
+  }
+  return count < 2 ? spot : (groupSpots(spot.mask, FLEET_OUTLINE, spot.p, count)?.[index] ?? spot)
 }
 
-type Seg = [number, number, number, number]
-interface Outline { segs: Seg[]; minX: number; maxX: number; minY: number; maxY: number }
-
-const outlineOf = (path: string): Outline => {
-  const segs: Seg[] = []
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-  for (const poly of parsePolys(path)) {
+/** Відстань від точки до контурів, не більша за `cap` */
+function distTo(polys: readonly Poly[], [x, y]: Pt, cap: number): number {
+  let best = cap * cap
+  for (const poly of polys) {
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
       const [x1, y1] = poly[j] as Pt
       const [x2, y2] = poly[i] as Pt
-      segs.push([x1, y1, x2, y2])
-      minX = Math.min(minX, x1); maxX = Math.max(maxX, x1)
-      minY = Math.min(minY, y1); maxY = Math.max(maxY, y1)
+      const dx = x2 - x1
+      const dy = y2 - y1
+      const len2 = dx * dx + dy * dy
+      const t = len2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2)) : 0
+      best = Math.min(best, (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2)
     }
-  }
-  return { segs, minX, maxX, minY, maxY }
-}
-
-/** Відстань від точки до контуру, не більша за `cap` (далі повертає cap): великі контури відсіюємо за описаним прямокутником */
-function distToOutline(o: Outline, x: number, y: number, cap: number): number {
-  const bx = Math.max(o.minX - x, 0, x - o.maxX)
-  const by = Math.max(o.minY - y, 0, y - o.maxY)
-  if (Math.hypot(bx, by) >= cap) return cap
-  let best = cap * cap
-  for (const [x1, y1, x2, y2] of o.segs) {
-    const dx = x2 - x1
-    const dy = y2 - y1
-    const len2 = dx * dx + dy * dy
-    const t = len2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2)) : 0
-    const d2 = (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2
-    if (d2 < best) best = d2
   }
   return Math.sqrt(best)
 }
 
 /** Крок сітки пошуку місця флоту */
-const GRID = 8
-
-/** Точки сітки всередині моря (опис контурів кешуємо на час обчислення) */
-function seaGrid(polys: Poly[]): Pt[] {
-  const pts = polys.flat()
-  const xs = pts.map((p) => p[0])
-  const ys = pts.map((p) => p[1])
-  const out: Pt[] = []
-  for (let x = Math.min(...xs); x <= Math.max(...xs); x += GRID) {
-    for (let y = Math.min(...ys); y <= Math.max(...ys); y += GRID) if (inside(polys, [x, y])) out.push([x, y])
-  }
-  return out
-}
+const FLEET_STEP = 8
+/** Менше за це флот не зменшуємо заради обходу іншого флоту: краще невелике накладання */
+const MIN_FREE_FLEET = 0.52
 
 /**
- * Місця флотів для всіх вузлів `map.fleetAdj`. Флот у морі стоїть у звичайній точці моря (якщо вона не накриває місто). Флот у порту
- * стоїть на воді сусідніх морів, але лише там, де цей порт ближчий за будь-яку іншу прибережну провінцію, тож сусідні порти
- * (Лондон і Голландія) не ділять одну точку. Порти йдуть у порядку id, кожен жадібно обирає найближчу до свого міста точку без накладання
- * на міста й уже вибрані місця; якщо такої нема, точку з найменшою кількістю накладань.
+ * Місця флотів для всіх вузлів `map.fleetAdj`. Корабель лежить у воді цілком: у морі у своїй зоні, у порту в сусідніх морях і лише там,
+ * де цей порт ближчий за інші, тож сусідні порти (Лондон і Голландія) не ділять одну точку. Порти йдуть у порядку id, потім моря; кожен
+ * бере найбільший масштаб із місцем без накладання на вже вибрані флоти, а якщо такого нема, місце з найменшою кількістю накладань.
  */
-function computeFleetSpots(map: GameMap, view: MapView): Map<string, Pt> {
-  const cities = cityPoints(map, view)
-  const nodes = Object.keys(map.fleetAdj).sort()
-  const isSea = (n: string) => map.provinces[provOf(n)]?.type === 'water'
-  const spots = new Map<string, Pt>()
-  const chosen: Pt[] = []
-  const take = (n: string, p: Pt) => { spots.set(n, p); chosen.push(p) }
-  const polysOf = new Map<string, Poly[]>()
-  const polysFor = (id: string): Poly[] => {
-    if (!polysOf.has(id)) polysOf.set(id, parsePolys(view.geometry[id]?.path ?? ''))
-    return polysOf.get(id) as Poly[]
+function computeFleetSpots(map: GameMap, view: MapView): Map<string, Spot & { mask: Mask }> {
+  const polys = new Map(Object.entries(view.geometry).map(([id, g]) => [id, parsePolys(g.path)]))
+  const isSea = (id: string) => map.provinces[id]?.type === 'water'
+  const nodes = Object.keys(map.fleetAdj).filter((n) => view.geometry[provOf(n)]).sort()
+  const seasOf = (n: string): string[] => isSea(provOf(n)) ? [provOf(n)] : [...new Set((map.fleetAdj[n] ?? []).map(provOf))].filter((id) => isSea(id) && polys.has(id))
+  const ports = nodes.filter((n) => !isSea(provOf(n)))
+  const masks = new Map<string, Mask>()
+  const maskFor = (seas: string[]): Mask => {
+    const key = [...seas].sort().join()
+    const m = masks.get(key) ?? maskOf(seas.map((id) => polys.get(id)!))
+    masks.set(key, m)
+    return m
   }
-  const grids = new Map<string, Pt[]>()
-  const gridFor = (id: string): Pt[] => {
-    if (!grids.has(id)) grids.set(id, seaGrid(polysFor(id)))
-    return grids.get(id) as Pt[]
+  const spots = new Map<string, Spot & { mask: Mask }>()
+  const taken: { p: Pt; box: Box }[] = []
+  const overlaps = (p: Pt, scale: number): number => {
+    const box = boxOf(FLEET_OUTLINE, scale)
+    return taken.filter((o) => boxesOverlap(p, box, o.p, o.box)).length
   }
-  const seasOf = (n: string): string[] => [...new Set((map.fleetAdj[n] ?? []).map(provOf))].filter((p) => map.provinces[p]?.type === 'water' && view.geometry[p])
-  // Спершу порти (вони прив'язані до берега), потім моря: море зсувається від своєї точки, лише якщо вона накриває порт чи місто
-  const ports = [...nodes.filter((n) => !isSea(n) && view.geometry[provOf(n)]), ...nodes.filter((n) => isSea(n) && view.geometry[provOf(n)])]
-  const outlines = new Map<string, Outline>()
-  const outlineFor = (id: string): Outline => {
-    if (!outlines.has(id)) outlines.set(id, outlineOf(view.geometry[id]?.path ?? ''))
-    return outlines.get(id) as Outline
-  }
-  const coastal = [...new Set(nodes.filter((n) => !isSea(n)).map(provOf))].filter((id) => view.geometry[id])
-  for (const n of ports) {
-    const home = view.geometry[provOf(n)]!
-    const sea = isSea(n)
-    const seas = sea ? [provOf(n)] : seasOf(n)
-    const rivals = sea ? [] : coastal.filter((id) => id !== provOf(n) && seasOf(id).some((s) => seas.includes(s)))
-    const mine = sea ? null : outlineFor(provOf(n))
-    type Cand = { p: Pt; d: number }
-    let cands: Cand[] = []
-    const near: Cand[] = []
-    for (const sId of seas) {
-      for (const p of gridFor(sId)) {
-        const c = { p, d: Math.hypot(p[0] - home.unit[0], p[1] - home.unit[1]) }
-        near.push(c)
-        if (!mine) { cands.push(c); continue }
-        const dm = distToOutline(mine, p[0], p[1], Infinity)
-        if (rivals.every((r) => distToOutline(outlineFor(r), p[0], p[1], dm) >= dm)) cands.push(c)
+  for (const n of [...ports, ...nodes.filter((x) => isSea(provOf(x)))]) {
+    const id = provOf(n)
+    const want = view.geometry[id]!.unit
+    const seas = seasOf(n)
+    const mask = maskFor(seas)
+    const rivals = isSea(id) ? [] : [...new Set(ports.filter((x) => provOf(x) !== id && seasOf(x).some((s) => seas.includes(s))).map(provOf))]
+    const mine = (p: Pt): boolean => {
+      if (!rivals.length) return true
+      const d = distTo(polys.get(id)!, p, Infinity)
+      return rivals.every((r) => distTo(polys.get(r)!, p, d) >= d)
+    }
+    const search = (mask: Mask, reach: number): Spot | null => {
+      let crowded: Spot | null = null
+      let least = Infinity
+      for (const scale of SCALES) {
+        if (crowded && scale < MIN_FREE_FLEET) break
+        const all = places(mask, FLEET_OUTLINE, scale, want, stepFor(scale, FLEET_STEP), reach).map((p) => ({ p, over: overlaps(p, scale) }))
+        const free = all.filter((x) => x.over === 0)
+        const best = free.find((x) => mine(x.p)) ?? free[0]
+        if (best) return { p: best.p, scale }
+        for (const x of all) if (x.over < least) { least = x.over; crowded = { p: x.p, scale } }
       }
+      return crowded
     }
-    if (!cands.length) cands = near
-    // Накладання на міста важливіші за накладання на вже вибрані флоти; якщо в зоні порту нема чистого місця, шукаємо в усіх сусідніх морях
-    const overOf = (p: Pt): number => cities.filter((o) => boxesOverlap(p, FLEET_BOX, o, CITY_BOX)).length * CITY_WEIGHT + chosen.filter((o) => boxesOverlap(p, FLEET_BOX, o, FLEET_BOX)).length
-    const pick = (list: Cand[]): { p: Pt; over: number } | null => {
-      const scored = list.map((c) => ({ c, over: overOf(c.p) }))
-      const min = Math.min(...scored.map((x) => x.over))
-      const top = scored.filter((x) => x.over === min).sort((x, y) => x.c.d - y.c.d)
-      // Найближча з рівних за накладанням точка, довкола якої є вода; якщо такої нема, найближча взагалі
-      const wet = (p: Pt) => [[FLEET_HALF, 0], [-FLEET_HALF, 0], [0, MARGIN], [0, -MARGIN]].every(([dx, dy]) => seas.some((sId) => inside(polysFor(sId), [p[0] + (dx as number), p[1] + (dy as number)])))
-      const chosenOne = top.find((x) => wet(x.c.p)) ?? top[0]
-      return chosenOne ? { p: chosenOne.c.p, over: min } : null
+    let water = mask
+    let spot = search(mask, REACH) ?? search(mask, Infinity)
+    if (!spot) {
+      // Морська зона на карті менша за найдрібніший корабель: стає у сусідніх морях, але не на суші
+      water = maskFor([...new Set([...seas, ...(map.fleetAdj[n] ?? []).map(provOf).filter((x) => isSea(x) && polys.has(x))])])
+      spot = search(water, REACH)
     }
-    let best = pick(cands)
-    if (best && best.over > 0 && cands !== near) {
-      const wide = pick(near)
-      if (wide && wide.over < best.over) best = wide
-    }
-    take(n, best?.p ?? home.unit)
+    const place = spot ?? { p: want, scale: SMALLEST }
+    spots.set(n, { ...place, mask: water })
+    taken.push({ p: place.p, box: boxOf(FLEET_OUTLINE, place.scale) })
   }
   return spots
 }
