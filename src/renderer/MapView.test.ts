@@ -28,6 +28,6 @@ describe('MapView move animation markup', () => {
     const u = state.units[0]!
     expect(markup).toMatch(new RegExp(`class="unit"[^>]*style="transform:translate\\([-\\d.]+px, [-\\d.]+px\\)"[^>]*data-unit="${u.id}"`))
     expect(markup).toContain('class="owner-fill"')
-    expect(markup).toMatch(/class="owner-fill"[^>]*style="fill:#e9dcb4;fill-opacity:0"/)
+    expect(markup).toMatch(/class="owner-fill"[^>]*style="fill:#e6d8b0;fill-opacity:0"/)
   })
 })

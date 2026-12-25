@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
-import type { AttentionApi, MapFileApi, MapLibraryApi, NetApi, ReportFileApi, StatsApi, UiZoomApi } from '../shared/api'
+import type { AttentionApi, MapFileApi, MapLibraryApi, NetApi, ReportFileApi, ScreenModeApi, StatsApi, UiZoomApi } from '../shared/api'
 import { parseUiScale } from '../shared/uiScale'
 import type { VersionsApi } from '../shared/versions'
 
@@ -95,6 +95,15 @@ const uiZoom: UiZoomApi = {
   }
 }
 contextBridge.exposeInMainWorld('uiZoom', uiZoom)
+const screenMode: ScreenModeApi = {
+  setFullscreen: (on) => ipcRenderer.send('app:fullscreen', on === true),
+  onChange: (cb) => {
+    const h = (_: unknown, on: boolean) => cb(on)
+    ipcRenderer.on('app:fullscreen', h)
+    return () => ipcRenderer.removeListener('app:fullscreen', h)
+  }
+}
+contextBridge.exposeInMainWorld('screenMode', screenMode)
 const versions: VersionsApi = {
   info: () => ipcRenderer.invoke('versions:info'),
   list: (force) => ipcRenderer.invoke('versions:list', force),

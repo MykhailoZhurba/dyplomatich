@@ -6,9 +6,8 @@ import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import type { GameMap, GameSetup, GameState, MoveResult, Order, PowerId, RetreatChoice, TurnSummary as Summary } from '../core'
-import { acceptTreaty, announceTreaty, appendSummary, areFriends, cancelTreaty, checkTreaties, declineTreaty, proposeTreaty, recordViolations, type Clause, continuesSummary, drawTally, endInDraw, fogActive, fogged, recordFrame, summarizePhase, summaryVisibility, visibleProvinces, voteDraw, withdrawDraw, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, nextPaintTurn, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import { acceptTreaty, announceTreaty, appendSummary, areFriends, cancelTreaty, checkTreaties, declineTreaty, proposeTreaty, recordViolations, type Clause, continuesSummary, drawTally, endInDraw, fogActive, fogged, recordFrame, summarizePhase, summaryVisibility, visibleProvinces, voteDraw, withdrawDraw, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
 import { getLang, powerName, provinceName, t, tr, useLang } from './i18n'
-import { turnLabel, weekLabel } from './i18n/calendar'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
 import { MapView } from './MapView'
@@ -34,6 +33,11 @@ import { calmBotOrders, tutorialStart } from './tutorial/start'
 import { useTutorial } from './tutorial/useTutorial'
 import { addBetrayals, buildGameRecord, cleanCounts } from '../shared/stats'
 import { addSoloStats, soloHolders } from './soloStats'
+import { Hud } from './Hud'
+import { ICON } from './icon'
+import { Seal } from './Seal'
+import { getSettings, useSettings } from './settings'
+import { ArrowLeftRight, ArrowRight } from 'lucide-react'
 
 interface Props {
   map: GameMap
@@ -63,6 +67,7 @@ const RECENT_ORDERS_MAX = 4
 /** Локальна гра на одному ПК: або всі накази вводить одна людина, або (з `human`) вона грає проти ботів */
 export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy', tutorial = false, initial, setup, onExit }: Props) {
   useLang()
+  const { tooltips } = useSettings()
   const [gameId] = useState(() => initial?.gameId ?? newGameId())
   const [game, setGame] = useState<GameState>(() => initial?.game ?? (tutorial ? tutorialStart(map) : createGame(map, setup?.victoryMode, setup?.options)))
   // Продовження партії: незздані накази цього ходу й фази повертаються зі сховища
@@ -80,7 +85,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const [log, setLog] = useState<string[]>(() => initial?.log ?? [])
   // Одиночна гра: фрази ботів ідуть в окреме вікно чату, а не в журнал
   const [chat, setChat] = useState<ChatMessage[]>(() => initial?.chat ?? [])
-  const [chatOpen, setChatOpen] = useState(true)
+  const [chatOpen, setChatOpen] = useState(() => getSettings().chatOpen)
   const [chatUnread, setChatUnread] = useState(0)
   const [betrayals, setBetrayals] = useState<string[]>(restored.betray) // "a|b": розірвати союз у цей хід
   // Образи ботів «Ветеран»: змінюються синхронно під час розрахунку ходу, тож тримаємо їх у ref
@@ -114,7 +119,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
       const keep = prev !== null && continuesSummary(prev.summary, before.turn, before.phase) ? prev : null
       return { summary: appendSummary(prev?.summary ?? null, before.turn, before.phase, events), base: keep?.base ?? before, orders: keep?.orders ?? given }
     })
-    summaryUi.show()
+    if (getSettings().autoSummary) summaryUi.show()
   }
   const summaryLayer = useSummaryLayer(summaryUi, { map, view, summary: sum?.summary, base: sum?.base ? (human ? fogged(map, sum.base, human) : sum.base) : null, now: human ? fogged(map, game, human) : game, ownOrders: sum?.orders ?? [], you: human ?? null })
   // Автозбереження після кожної зміни, щоб партію можна було продовжити з меню
@@ -342,9 +347,14 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const shownProposals = solo ? game.proposals.filter((p) => p.from === human || p.to === human) : game.proposals
   return (
     <div className="game">
+      <Hud map={map} state={game} view={view} power={human ?? null} menu={
+          <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
+            draw={over || (solo && game.eliminated.includes(human)) ? undefined : { voted: solo && !!game.drawVotes?.includes(human), local: !solo, onToggle: toggleDraw }}
+            onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts), ...(human ? { solo: { human, botLevel }, recentOrders: recentOrders.current } : {}) }))} />
+      } />
       <div className="board">
         <MapView map={map} view={view} state={seen} visible={visible} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} ownTargets={ownTargets} onPickOwn={pickOwn} me={human} pickableUnits={pickable}
-          onPickProvince={ns.mode ? ns.open : undefined} tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} highlight={coach.highlight} {...summaryLayer.mapProps} />
+          onPickProvince={ns.mode ? ns.open : undefined} tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} highlight={coach.highlight} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
           unread={chatUnread} note={t('chat.botsOnly')} />}
@@ -353,22 +363,14 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         {tutorial && <Coach ctx={coachCtx} tutorial={coach} onMenu={onExit} />}
         <div className="sidebar-scroll">
         <section className="card">
-          <div className="phase">
-            <span className="turn">{turnLabel(game)}</span>
-            <span className="badge">{t(`phase.${game.phase}`)}</span>
-            {game.options?.fog && <span className="badge fog" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
-          </div>
-          <p className="week">{weekLabel(game.turn, game.options?.startWeek)}</p>
-          {!game.winners.length && <p className="paint-when">{t('phase.paintAfter', { turn: nextPaintTurn(game) })}</p>}
           {!game.winners.length && <p className="phase-hint">{t(`phase.hint.${game.phase}`)}</p>}
           {solo && !game.winners.length && drawVotes.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: drawVotes.votes.map(pname).join(', '), n: drawVotes.votes.length, total: drawVotes.total })}</p>}
-          {solo && <p className="you-play">{icon(human, 22)}{t('game.youPlay')} <b style={{ color: pcolor(human) }}>{pname(human)}</b>.</p>}
-          {over && <div className="winner" role="status">{game.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {game.winners.map(pname).join(', ')}</div>}
-          <GameMenu leaveConfirm={t('gameMenu.localLeaveConfirm')} onLeave={onExit}
-            draw={over || (solo && game.eliminated.includes(human)) ? undefined : { voted: solo && !!game.drawVotes?.includes(human), local: !solo, onToggle: toggleDraw }}
-            onReport={(description) => saveBugReport(buildBugReport({ mode: human ? 'solo' : 'local', mapId, description, state: game, log, replay: frames, orders: Object.values(drafts), ...(human ? { solo: { human, botLevel }, recentOrders: recentOrders.current } : {}) }))} />
-          {sum && !summaryUi.open && <button className="small ghost" onClick={summaryUi.show}>{t('summary.open')}</button>}
-          {frames.length > 1 && !visible && <button className={over ? 'primary' : 'small ghost'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
+          {over && <div className="winner" role="status"><small>{game.drawn ? t('game.drawn') : t('game.winners')}</small>{game.winners.map(pname).join(', ')}</div>}
+          <div className="row">
+          {game.options?.fog && <span className="tag" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
+          {sum && !summaryUi.open && <button className="small" onClick={summaryUi.show}>{t('summary.open')}</button>}
+          {frames.length > 1 && !visible && <button className={over ? 'primary' : 'small'} onClick={() => setReplayOpen(true)}>{t('replay.open')}</button>}
+          </div>
         </section>
 
         <section className="card">
@@ -383,7 +385,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
                     {solo && <small className="player">{p === human ? t('game.you') : t('bots.tag')}</small>}
                   </span>
                   <span className="bar" aria-hidden="true"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
-                  <span className="num">{n} / {totalSc} {t('game.sc')}</span>
+                  <span className="num">{n} / {totalSc}</span>
                 </div>
               )
             })}
@@ -425,7 +427,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
               const st = formStatus(game, p)
               return (
                 <fieldset key={p}>
-                  <legend style={{ color: pcolor(p) }}>{t('game.formStatus', { power: pname(p), units: st.units, limit: st.limit })}</legend>
+                  <legend>{icon(p, 16)} {t('game.formStatus', { power: pname(p), units: st.units, limit: st.limit })}</legend>
                   <FormPanel map={map} state={game} power={p} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChanges')} />
                 </fieldset>
               )
@@ -439,7 +441,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
             {!solo && <><select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
               {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
             </select>
-            <span>→</span></>}
+            <ArrowRight {...ICON} /></>}
             <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
               {powers.filter((p) => !solo || p !== human).map((p) => <option key={p} value={p}>{pname(p)}</option>)}
             </select>
@@ -447,7 +449,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           </div>
           {shownProposals.map((p) => (
             <div className="alliance" key={`${p.from}-${p.to}`}>
-              <div className="who">{icon(p.from, 16)} {pname(p.from)} → {icon(p.to, 16)} {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
+              <div className="who">{icon(p.from, 16)} {pname(p.from)} <ArrowRight {...ICON} /> {icon(p.to, 16)} {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
               {(!solo || p.to === human) && <div className="row">
                 <button className="small" onClick={() => { act(() => acceptAlliance(game, p.to, p.from), t('log.allianceMade')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyAccepted', other: p.to }) }}>{t('ally.accept')}</button>
                 <button className="small danger" onClick={() => { act(() => declineAlliance(game, p.to, p.from), t('log.declined')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyDeclined', other: p.to }) }}>{t('ally.decline')}</button>
@@ -456,7 +458,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           ))}
           {shownAlliances.map((s) => (
             <div className="alliance" key={`${s.a}-${s.b}`}>
-              <div className="who">{icon(s.a, 16)} {pname(s.a)} ⇄ {icon(s.b, 16)} {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
+              <div className="who">{icon(s.a, 16)} {pname(s.a)} <ArrowLeftRight {...ICON} /> {icon(s.b, 16)} {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
               {allianceControls(human, s) && <div className="row">
                 {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), t('log.announced'))}>{t('ally.announce')}</button>}
                 <button className="small danger" onClick={() => { act(() => breakAlliance(game, s.a, s.b), t('log.broken')); if (solo) say({ from: s.a === human ? s.b : s.a, to: human, trigger: 'allyBroken', other: human }) }}>{t('ally.breakNow')}</button>
@@ -484,10 +486,10 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
         </div>
         {!over && (
           <div className="sidebar-action">
-            {game.phase === 'move' && <button className="primary" onClick={submitPhase}>{t('game.resolve')}</button>}
-            {game.phase === 'retreat' && <button className="primary" onClick={resolveRetreat}>{t('game.doRetreat')}</button>}
-            {game.phase === 'paint' && <button className="primary" onClick={resolvePaint}>{t('game.doPaint')}</button>}
-            {game.phase === 'form' && <button className="primary" onClick={submitPhase}>{t('game.doForm')}</button>}
+            {game.phase === 'move' && <button className="primary" onClick={submitPhase}><Seal />{t('game.resolve')}</button>}
+            {game.phase === 'retreat' && <button className="primary" onClick={resolveRetreat}><Seal />{t('game.doRetreat')}</button>}
+            {game.phase === 'paint' && <button className="primary" onClick={resolvePaint}><Seal />{t('game.doPaint')}</button>}
+            {game.phase === 'form' && <button className="primary" onClick={submitPhase}><Seal />{t('game.doForm')}</button>}
           </div>
         )}
       </aside>

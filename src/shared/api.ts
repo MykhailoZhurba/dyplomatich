@@ -186,6 +186,12 @@ export interface UiZoomApi {
   set(factor: number): void
 }
 
+/** Повноекранний режим вікна: вмикає main, він же повідомляє про F11 чи кнопку вікна */
+export interface ScreenModeApi {
+  setFullscreen(on: boolean): void
+  onChange(cb: (on: boolean) => void): () => void
+}
+
 declare global {
   interface Window {
     net?: NetApi
@@ -195,5 +201,6 @@ declare global {
     reportFile?: ReportFileApi
     stats?: StatsApi
     uiZoom?: UiZoomApi
+    screenMode?: ScreenModeApi
   }
 }

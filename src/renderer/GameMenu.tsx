@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { getNotifyOs, getNotifySound, setNotifyOs, setNotifySound, useAlertSettings } from './alerts'
-import { A11yMenu } from './A11yMenu'
 import { Guide } from './Guide'
 import { REPORT_DESCRIPTION_MAX } from './bugReport'
-import { getStreamer, setStreamer, t, tr, useLang } from './i18n'
+import { t, tr, useLang } from './i18n'
 import type { Result } from '../shared/api'
+import { createPortal } from 'react-dom'
+import { Menu } from 'lucide-react'
+import { ICON } from './icon'
+import { SettingsPanel } from './SettingsScreen'
 
 interface Props {
   /** Поточний нікнейм; без нього пункт зміни нікнейма не показується (локальна гра) */
@@ -20,16 +22,13 @@ interface Props {
    * Без цього пункту немає (глядач, гру завершено).
    */
   draw?: { voted: boolean; local?: boolean; onToggle: () => void }
-  /** Мережева гра: пункти сповіщень і звуку */
-  alerts?: boolean
 }
 
-type View = 'menu' | 'guide' | 'name' | 'report'
+type View = 'menu' | 'guide' | 'settings' | 'name' | 'report'
 
-/** Меню партії: інструкція, зміна нікнейма (в мережі), вихід */
-export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, reportHost, draw, alerts }: Props) {
+/** Меню партії: інструкція, налаштування, зміна нікнейма (в мережі), вихід. Вікно рендериться в body, бо кнопка живе у смузі стану */
+export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, reportHost, draw }: Props) {
   useLang()
-  useAlertSettings()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('menu')
   const [draft, setDraft] = useState('')
@@ -61,20 +60,17 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, 
   const leave = () => { if (window.confirm(leaveConfirm ?? t('gameMenu.leaveConfirm'))) { close(); onLeave() } }
   return (
     <>
-      <button className="small" onClick={() => setOpen(true)}>{t('app.menu')}</button>
-      {open && (
+      <button onClick={() => setOpen(true)}><Menu {...ICON} />{t('app.menu')}</button>
+      {open && createPortal(
         <div className="modal-back" onClick={close} onKeyDown={(e) => e.key === 'Escape' && close()}>
-          <div className={`modal card${view === 'guide' ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={t('app.menu')} onClick={(e) => e.stopPropagation()}>
+          <div className={`modal card${view === 'guide' || view === 'settings' ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={t('app.menu')} onClick={(e) => e.stopPropagation()}>
             {view === 'menu' && (
               <>
                 <h2>{t('app.menu')}</h2>
                 <button className="menu-item" onClick={() => setView('guide')}><span className="menu-title">{t('menu.guide')}</span></button>
+                <button className="menu-item" onClick={() => setView('settings')}><span className="menu-title">{t('menu.settings')}</span></button>
                 {onRename && <button className="menu-item" onClick={() => { setDraft(nickname ?? ''); setView('name') }}><span className="menu-title">{t('gameMenu.nickname')}</span></button>}
-                <button className="menu-item" aria-pressed={getStreamer()} onClick={() => setStreamer(!getStreamer())}><span className="menu-title">{t(getStreamer() ? 'streamer.on' : 'streamer.off')}</span><span className="menu-note">{t('streamer.note')}</span></button>
                 {draw && <button className="menu-item" onClick={toggleDraw}><span className="menu-title">{t(draw.local ? 'draw.agree' : draw.voted ? 'draw.withdraw' : 'draw.propose')}</span><span className="menu-note">{t(draw.local ? 'draw.noteLocal' : 'draw.note')}</span></button>}
-                {alerts && <button className="menu-item" aria-pressed={getNotifyOs()} onClick={() => setNotifyOs(!getNotifyOs())}><span className="menu-title">{t(getNotifyOs() ? 'notify.on' : 'notify.off')}</span><span className="menu-note">{t('notify.note')}</span></button>}
-                {alerts && <button className="menu-item" aria-pressed={getNotifySound()} onClick={() => setNotifySound(!getNotifySound())}><span className="menu-title">{t(getNotifySound() ? 'notify.soundOn' : 'notify.soundOff')}</span><span className="menu-note">{t('notify.soundNote')}</span></button>}
-                <A11yMenu />
                 {onReport && <button className="menu-item" onClick={() => { setReportMsg(''); setView('report') }}><span className="menu-title">{t('gameMenu.report')}</span></button>}
                 <button className="menu-item danger" onClick={leave}><span className="menu-title">{t('gameMenu.leave')}</span></button>
                 <button className="ghost" onClick={close}>{t('common.close')}</button>
@@ -104,9 +100,11 @@ export function GameMenu({ nickname, onRename, leaveConfirm, onLeave, onReport, 
                 {reportMsg && <p className="menu-note" role="status">{reportMsg}</p>}
               </>
             )}
+            {view === 'settings' && <SettingsPanel inMatch onBack={() => setView('menu')} />}
             {view === 'guide' && <Guide onBack={() => setView('menu')} />}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   )

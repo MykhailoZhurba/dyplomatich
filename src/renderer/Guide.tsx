@@ -1,6 +1,9 @@
 import { Fragment, type ReactNode } from 'react'
 import { t, useLang, type Key } from './i18n'
 import { Examples } from './guide/GuideExamples'
+import { ICON } from './icon'
+import { ORDER_COLORS } from './orderLook'
+import { ArrowLeft } from 'lucide-react'
 
 interface Props {
   onBack: () => void
@@ -26,10 +29,11 @@ const Items = ({ id, count, ordered }: { id: string; count: number; ordered?: bo
   return ordered ? <ol>{items}</ol> : <ul>{items}</ul>
 }
 
-/** Пункт наказу: кольорова назва зі стрілкою й пояснення */
+/** Пункт наказу: лінія кольору стрілки, назва й пояснення */
 const OrderItem = ({ id, color }: { id: string; color?: string }) => (
   <li>
-    {color ? <b style={{ color }}>{t(key(id, 'name'))}</b> : <b>{t(key(id, 'name'))}</b>}: {rich(t(key(id, 'text')))}
+    <span className={`swatch${color ? '' : ' none'}`} style={{ background: color }} aria-hidden="true" />
+    <span><b>{t(key(id, 'name'))}</b>: {rich(t(key(id, 'text')))}</span>
   </li>
 )
 
@@ -52,7 +56,7 @@ export function Guide({ onBack }: Props) {
   return (
     <div className="guide-scroll">
       <article className="guide card">
-        <button className="ghost" onClick={onBack}>{t('guide.back')}</button>
+        <button className="ghost" onClick={onBack}><ArrowLeft {...ICON} />{t('guide.back')}</button>
         <h1>{t('guide.h1')}</h1>
         <p className="lead">{t('guide.lead')}</p>
         <nav className="toc" aria-label={t('guide.toc')}>
@@ -67,13 +71,13 @@ export function Guide({ onBack }: Props) {
         </Section>
         <Section id="orders">
           <p>{t('guide.orders.intro')}</p>
-          <ul>
+          <ul className="order-items">
             <OrderItem id="orders.hold" />
-            <OrderItem id="orders.move" color="#d22" />
-            <OrderItem id="orders.relocate" color="#e8832a" />
-            <OrderItem id="orders.supportMove" color="#e6c200" />
-            <OrderItem id="orders.supportHold" color="#2a2" />
-            <OrderItem id="orders.convoy" color="#27c" />
+            <OrderItem id="orders.move" color={ORDER_COLORS.move} />
+            <OrderItem id="orders.relocate" color={ORDER_COLORS.relocate} />
+            <OrderItem id="orders.supportMove" color={ORDER_COLORS.supportMove} />
+            <OrderItem id="orders.supportHold" color={ORDER_COLORS.supportHold} />
+            <OrderItem id="orders.convoy" color={ORDER_COLORS.convoy} />
           </ul>
         </Section>
         <Section id="examples"><Examples rich={rich} /></Section>
@@ -88,7 +92,7 @@ export function Guide({ onBack }: Props) {
         </Section>
         <Section id="editor"><p>{rich(t('guide.editor.text'))}</p></Section>
 
-        <button className="ghost" onClick={onBack}>{t('guide.back')}</button>
+        <button className="ghost" onClick={onBack}><ArrowLeft {...ICON} />{t('guide.back')}</button>
       </article>
     </div>
   )

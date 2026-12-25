@@ -3,6 +3,8 @@ import type { Result } from '../shared/api'
 import { deadlineFromForm, MAX_HOURS, type DeadlineMode } from './deadlineForm'
 import { t, tr, useLang } from './i18n'
 import { formatLeft } from './notify'
+import { ICON } from './icon'
+import { Clock } from 'lucide-react'
 
 interface Props {
   deadline: { at: number; auto: boolean } | undefined
@@ -37,8 +39,8 @@ export function DeadlineBox({ deadline, left, onSet }: Props) {
     <div className="deadline">
       {deadline && (
         <p className={`deadline-left${time ? '' : ' passed'}`} role="status">
-          ⏱ {time ? t('deadline.left', { time }) : t('deadline.passed')}
-          {deadline.auto && time && <small> · {t('deadline.auto')}</small>}
+          <Clock {...ICON} /> {time ? t('deadline.left', { time }) : t('deadline.passed')}
+          {deadline.auto && time && <small className="deadline-auto">{t('deadline.auto')}</small>}
         </p>
       )}
       {onSet && !open && (

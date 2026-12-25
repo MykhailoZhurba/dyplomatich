@@ -12,6 +12,9 @@ import { useNotifications } from './useNotifications'
 import { useSummaryUi } from './useTurnSummary'
 import { isCustomMapId } from '../shared/customMap'
 import { makeCustomPack, registerPack, useMapPack } from './mapRegistry'
+import { ICON } from './icon'
+import { getSettings } from './settings'
+import { X } from 'lucide-react'
 
 /** Повідомлення main під час перепідключення (src/main/session.ts) */
 const RECONNECTING = 'Зв’язок із грою втрачено, перепідключаюся…'
@@ -35,7 +38,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const pack = useMapPack(view?.mapId ?? '')
   const readyPack = pack && pack !== 'loading' ? pack : null
   useNotifications(view, readyPack?.map ?? null, chat.messages, (p) => powerName(readyPack?.view.powers[p], p))
-  const toast = error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <span aria-hidden="true">✕</span></button>
+  const toast = error && <button type="button" className="toast" role="alert" title={t('common.close')} onClick={() => setError('')}>{tr(error)} <X {...ICON} /></button>
 
   useEffect(() => {
     const net = window.net
@@ -78,7 +81,7 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
   const summaryId = view?.lastSummary?.id ?? null
   useEffect(() => {
     if (!view) return
-    if (seenSummary.current !== 'init' && summaryId !== null && summaryId !== seenSummary.current) summaryUi.show()
+    if (getSettings().autoSummary && seenSummary.current !== 'init' && summaryId !== null && summaryId !== seenSummary.current) summaryUi.show()
     seenSummary.current = summaryId
   }, [view !== null, summaryId])
 
@@ -92,9 +95,9 @@ export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => 
       </>
     )
   }
-  if (!view) return <div className="menu"><p className="hint">{t('net.connecting')}</p></div>
-  if (pack === 'loading' || (!pack && isCustomMapId(view.mapId))) return <div className="menu"><p className="hint">{t('maps.loading')}</p><button onClick={leave}>{t('common.leave')}</button></div>
-  if (!pack) return <div className="menu"><p className="hint">{t('net.unknownMap', { id: view.mapId })}</p><button onClick={leave}>{t('common.leave')}</button></div>
+  if (!view) return <div className="menu"><p className="card hint">{t('net.connecting')}</p></div>
+  if (pack === 'loading' || (!pack && isCustomMapId(view.mapId))) return <div className="menu"><p className="card hint">{t('maps.loading')}</p><button onClick={leave}>{t('common.leave')}</button></div>
+  if (!pack) return <div className="menu"><p className="card hint">{t('net.unknownMap', { id: view.mapId })}</p><button onClick={leave}>{t('common.leave')}</button></div>
   return (
     <>
       {toast}

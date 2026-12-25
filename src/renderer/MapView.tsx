@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GameMap, GameState, Order } from '../core'
 import { areFriends, nextPaintTurn, provOf } from '../core'
 import { useA11y } from './a11y'
@@ -14,12 +14,18 @@ import type { MapView as View } from './mapData'
 import type { UnitFx } from './eventReplay'
 import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
 import type { Note } from './notes'
+import { coastPath, nationalBorders } from './mapBorders'
+import { ChartFrame, CompassRose, SEA, Waterlines } from './MapChart'
 import { provinceInfo, willBecomeMine } from './provinceInfo'
 import { ProvinceTip } from './ProvinceTip'
+import { ICON } from './icon'
+import { useSettings } from './settings'
+import { Maximize, Minus, Plus } from 'lucide-react'
 
-const NEUTRAL = '#e9dcb4'
+const NEUTRAL = '#e6d8b0'
 const IMPASSABLE = '#a9a79c'
 const INK = '#4a3b26'
+const LABEL_INK = '#2a1d0f'
 
 interface Props {
   map: GameMap
@@ -98,6 +104,7 @@ export const STAR = (() => {
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
 export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, ownTargets = [], onPickOwn, me, pickableUnits = [], onPickProvince, highlight = [], focus, fx, instant, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
   useLang()
+  const { legend } = useSettings()
   const { colourblind } = useA11y()
   // Режим дальтоніка: візерунок держави за її номером у списку держав карти
   const powerIds = Object.keys(view.powers)
@@ -148,6 +155,9 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     return [{ key: `${o.type}-${o.unit}`, type: o.type, from: a, to: b, color: ARROW_COLORS[o.type] }]
   })
   const provinces = Object.values(map.provinces)
+  const coast = useMemo(() => coastPath(map, view), [map, view])
+  const farCoast = useMemo(() => coastPath(map, view, 7), [map, view])
+  const borders = useMemo(() => nationalBorders(map, view, state.owners), [map, view, state.owners])
   const provName = (id: string) => (map.provinces[provOf(id)] ? provinceName(map.provinces[provOf(id)]!) : id)
 
   const full: Box = { x: 0, y: 0, w: view.width, h: view.height }
@@ -263,13 +273,6 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerLeave={tooltip ? hideTip : undefined} onFocus={onFocus} onBlur={tooltip ? hideTip : undefined} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
       <defs>
-        <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#8fb4d4" />
-          <stop offset="1" stopColor="#6f98bf" />
-        </linearGradient>
-        <pattern id="waves" width="36" height="18" patternUnits="userSpaceOnUse">
-          <path d="M0 12 Q9 6 18 12 T36 12" fill="none" stroke="#ffffff" strokeOpacity="0.22" strokeWidth="1.2" />
-        </pattern>
         <pattern id="paper" width="6" height="6" patternUnits="userSpaceOnUse">
           <circle cx="1" cy="1" r="0.6" fill="#7a6440" fillOpacity="0.12" />
           <circle cx="4" cy="4" r="0.5" fill="#7a6440" fillOpacity="0.08" />
@@ -279,22 +282,12 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           <line x1="0" y1="0" x2="0" y2="9" stroke="#0f1420" strokeOpacity="0.28" strokeWidth="2.5" />
         </pattern>
         <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.75">
-          <stop offset="0.6" stopColor="#000" stopOpacity="0" />
-          <stop offset="1" stopColor="#3a2a10" stopOpacity="0.35" />
+          <stop offset="0.62" stopColor="#3a2a10" stopOpacity="0" />
+          <stop offset="1" stopColor="#3a2a10" stopOpacity="0.3" />
         </radialGradient>
         <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
           <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#000" floodOpacity="0.45" />
         </filter>
-        <filter id="coast" x="-10%" y="-10%" width="120%" height="120%">
-          <feMorphology operator="dilate" radius="3" in="SourceAlpha" result="d" />
-          <feFlood floodColor="#ffffff" floodOpacity="0.35" />
-          <feComposite in2="d" operator="in" />
-          <feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-        <radialGradient id="tokenShine" cx="0.35" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.45" />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
-        </radialGradient>
         {/* Тонування білих частин 3D моделей кольором держави (темні деталі лишаються темними) */}
         {Object.entries(view.powers).map(([id, look]) => (
           <filter key={id} id={`tint-${id}`} colorInterpolationFilters="sRGB">
@@ -322,21 +315,16 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       </defs>
 
       {/* Море */}
-      <rect width={view.width} height={view.height} fill="url(#sea)" />
-      <rect width={view.width} height={view.height} fill="url(#waves)" />
+      <rect width={view.width} height={view.height} fill={SEA} />
+      <Waterlines coast={coast} farCoast={farCoast} width={view.width} height={view.height} />
+      <CompassRose mapId={map.id} />
       {/* Море під сушею: ловить наведення для підказки */}
       {tooltip && provinces.filter((p) => p.type === 'water').map((p) => {
         const g = view.geometry[p.id]
         return g ? <path key={p.id} data-prov={p.id} d={g.path} fill="transparent" pointerEvents="fill" /> : null
       })}
 
-      {/* Суходіл: спершу світла смуга прибою, далі заливка */}
-      <g filter="url(#coast)">
-        {provinces.filter((p) => p.type !== 'water').map((p) => {
-          const g = view.geometry[p.id]
-          return g ? <path key={p.id} d={g.path} fill={NEUTRAL} /> : null
-        })}
-      </g>
+      {/* Суходіл */}
       {provinces.filter((p) => p.type !== 'water').map((p) => {
         const g = view.geometry[p.id]
         if (!g) return null
@@ -348,16 +336,19 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             <path className="owner-fill" d={g.path} style={{ fill: c ?? NEUTRAL, fillOpacity: c ? 0.78 : 0 }} />
             {patOf(state.owners[p.id]) && <path d={g.path} fill={patOf(state.owners[p.id])} pointerEvents="none" />}
             <path d={g.path} fill="url(#paper)" />
-            <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 3" />
+            <path d={g.path} fill="none" stroke={INK} strokeOpacity={0.5} strokeWidth={1.2} strokeDasharray="5 3" />
           </g>
         )
       })}
+      {/* Державні кордони суцільною лінією поверх пунктирних меж провінцій */}
+      <path d={borders} fill="none" stroke={INK} strokeOpacity={0.85} strokeWidth={3} strokeLinecap="round" pointerEvents="none" />
       {/* Межі морських зон */}
       {provinces.filter((p) => p.type === 'water').map((p) => {
         const g = view.geometry[p.id]
-        return g ? <path key={p.id} d={g.path} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 5" /> : null
+        return g ? <path key={p.id} d={g.path} fill="none" stroke="#2f4a52" strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="2 5" /> : null
       })}
       <rect width={view.width} height={view.height} fill="url(#vignette)" pointerEvents="none" />
+      <ChartFrame width={view.width} height={view.height} />
 
       {/* Туман війни: затінюємо провінції поза зором */}
       {visible && provinces.filter((p) => !visible.has(p.id)).map((p) => {
@@ -414,8 +405,8 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
           <g key={p.id} pointerEvents="none">
             <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={lab.fs} fontFamily="'Forum', Georgia, Cambria, serif"
               transform={g.rot ? `rotate(${g.rot} ${g.label[0]} ${g.label[1]})` : undefined}
-              textLength={lab.tl} lengthAdjust="spacing" fill={sea ? '#eaf3fb' : owned ? '#fff' : INK} fillOpacity={sea ? 0.8 : owned ? 0.92 : 0.85}
-              style={owned ? { paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.45)', strokeWidth: 2.5 } : undefined}>
+              textLength={lab.tl} lengthAdjust="spacing" fill={sea ? '#22383f' : LABEL_INK} fillOpacity={sea ? 0.85 : 0.95}
+              style={owned ? { paintOrder: 'stroke', stroke: 'rgba(244,234,205,0.5)', strokeWidth: 3, strokeLinejoin: 'round' } : undefined}>
               {lab.text}
             </text>
             {p.supplyCenter && (
@@ -519,16 +510,16 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       })}
     </svg>
     <div className="map-zoom" role="group" aria-label={t('map.zoom')}>
-      <button type="button" onClick={() => zoomCenter(ZOOM_STEP)} disabled={box.w <= full.w / MAX_ZOOM + 0.5} aria-label={t('map.zoomIn')} title={`${t('map.zoomIn')} (+)`}>+</button>
-      <button type="button" onClick={() => zoomCenter(1 / ZOOM_STEP)} disabled={!zoomed} aria-label={t('map.zoomOut')} title={`${t('map.zoomOut')} (−)`}>−</button>
-      <button type="button" onClick={() => setBox(full)} disabled={!zoomed} aria-label={t('map.resetZoom')} title={`${t('map.resetZoom')} (0)`}>⤢</button>
+      <button type="button" onClick={() => zoomCenter(ZOOM_STEP)} disabled={box.w <= full.w / MAX_ZOOM + 0.5} aria-label={t('map.zoomIn')} title={`${t('map.zoomIn')} (+)`}><Plus {...ICON} /></button>
+      <button type="button" onClick={() => zoomCenter(1 / ZOOM_STEP)} disabled={!zoomed} aria-label={t('map.zoomOut')} title={`${t('map.zoomOut')} (−)`}><Minus {...ICON} /></button>
+      <button type="button" onClick={() => setBox(full)} disabled={!zoomed} aria-label={t('map.resetZoom')} title={`${t('map.resetZoom')} (0)`}><Maximize {...ICON} /></button>
     </div>
     {tooltip && tip && (() => {
       const info = provinceInfo(map, state, tip.id, visible ? (id) => visible.has(id) : undefined)
       return info ? <ProvinceTip info={info} view={view} x={tip.x} y={tip.y} note={notes.find((n) => n.prov === tip.id)?.text}
         paintTurn={me && willBecomeMine(map, state, tip.id, me, (a, b) => areFriends(state, a, b)) ? nextPaintTurn(state) : undefined} /> : null
     })()}
-    {orders.some((o) => o.type !== 'hold') && (
+    {legend && orders.some((o) => o.type !== 'hold') && (
       <ul className="map-legend" aria-label={t('map.legend')}>
         {ARROW_TYPES.map((k) => (
           <li key={k}><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke={ARROW_COLORS[k]} strokeWidth="4" strokeLinecap="round"

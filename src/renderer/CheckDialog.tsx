@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { GameMap, Unit } from '../core'
 import { nodeName, t, tr, unitName, useLang, type Key } from './i18n'
 import type { OrderWarning } from './orderCheck'
+import { getSettings } from './settings'
 
 interface Pending {
   warnings: OrderWarning[]
@@ -13,7 +14,7 @@ export function useSubmitGuard() {
   const [pending, setPending] = useState<Pending | null>(null)
   return {
     pending,
-    guard: (warnings: OrderWarning[], run: () => void) => (warnings.length ? setPending({ warnings, run }) : run()),
+    guard: (warnings: OrderWarning[], run: () => void) => (warnings.length && getSettings().orderCheck ? setPending({ warnings, run }) : run()),
     close: () => setPending(null)
   }
 }

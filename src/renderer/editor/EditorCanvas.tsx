@@ -11,7 +11,7 @@ type PointKey = 'label' | 'unit' | 'sc'
 export interface VertexPick { ring: number; i: number }
 
 const INK = '#4a3b26'
-const FILL = { land: '#e9dcb4', coast: '#efe2b8', water: '#9fc0dc' } as const
+const FILL = { land: '#e9dcb4', coast: '#efe2b8', water: '#a9bdbb' } as const
 const POINT_COLORS: Record<PointKey, string> = { label: '#2a7', unit: '#27c', sc: '#d6a21e' }
 
 interface Props {
@@ -116,7 +116,7 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, activeCoast, onCli
         style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
         onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
         onClickCapture={onClickCapture}>
-        <rect width={view.width} height={view.height} fill="#7fa3c4" />
+        <rect width={view.width} height={view.height} fill="#93aaa9" />
         {ordered.map((p) => {
           const g = view.geometry[p.id]
           if (!g) return null
@@ -138,14 +138,13 @@ export function EditorCanvas({ doc, mode, selected, cutPicks, activeCoast, onCli
         {ordered.map((p) => {
           const g = view.geometry[p.id]
           if (!g) return null
-          const water = p.type === 'water'
           const start = doc.map.startUnits.find((u) => u.at.split('/')[0] === p.id)
           const lab = fitLabel(p, g.fs ?? 15, g.tl)
           return (
             <g key={p.id} pointerEvents="none">
               <text x={g.label[0]} y={g.label[1]} dy="0.34em" textAnchor="middle" fontSize={lab.fs} fontFamily="'Forum', Georgia, serif"
                 transform={g.rot ? `rotate(${g.rot} ${g.label[0]} ${g.label[1]})` : undefined} textLength={lab.tl} lengthAdjust="spacing"
-                fill={water ? '#eaf3fb' : INK} fillOpacity={0.8}>{lab.text}</text>
+                fill={INK} fillOpacity={0.8}>{lab.text}</text>
               {p.supplyCenter && (
                 <g transform={`translate(${g.sc[0]} ${g.sc[1]})`}>
                   <circle r={11} fill="#f7efd8" stroke={INK} strokeWidth={1.2} />

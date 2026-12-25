@@ -3,6 +3,8 @@ import { provinceName, t, useLang } from '../i18n'
 import { addCoast, coastNeighbors, listCoasts, removeCoast, renameCoast, setCoastName, suggestSuffix, toggleCoastEdge } from './coastEdit'
 import { MAP_LIMITS } from '../../shared/mapCheck'
 import type { EditorDoc } from './mapEdit'
+import { ICON } from '../icon'
+import { X } from 'lucide-react'
 
 /** Стан режиму берегів: чернетки берегів без ребер, активний берег вибраної провінції, провінція, берег якої обирають ціллю */
 export interface CoastUi { drafts: Record<string, string[]>; active: string | null; target: string | null }
@@ -108,7 +110,7 @@ export function CoastPanel({ doc, id, ui, onUi, onSet, onTarget }: Props) {
               {nb.length === 0 ? <span className="hint">{t('ed.coastNoEdges')}</span> : (
                 <ul>{nb.map((n) => (
                   <li key={n}>{nodeName(doc, n)}{' '}
-                    <button type="button" className="small ghost" aria-label={`${t('ed.coastRemoveEdge')} ${c} ${n}`} onClick={() => removeEdge(c, n)}>×</button>
+                    <button type="button" className="small ghost" aria-label={`${t('ed.coastRemoveEdge')} ${c} ${n}`} onClick={() => removeEdge(c, n)}><X {...ICON} /></button>
                   </li>
                 ))}</ul>
               )}

@@ -3,6 +3,9 @@ import type { Clause, GameMap, GameState, PowerId, Treaty } from '../core'
 import { MAX_CLAUSES, visibleTreaties } from '../core'
 import { provinceName, t, useLang } from './i18n'
 import { addClause, claimableProvinces, DEFAULT_NON_AGGRESSION_TURNS, groupTreaties, removeClause, validUntil } from './treatyDraft'
+import { ICON } from './icon'
+import { Seal } from './Seal'
+import { ArrowLeftRight, X } from 'lucide-react'
 
 type ClaimSide = 'mine' | 'theirs'
 
@@ -58,7 +61,7 @@ export function TreatyPanel({ map, state, power, others, pname, icon, actors, on
   const card = (x: Treaty, controls: ReactNode) => (
     <div className="alliance treaty" key={x.id}>
       <div className="who">
-        {icon(x.a, 16)} {pname(x.a)} ⇄ {icon(x.b, 16)} {pname(x.b)}
+        {icon(x.a, 16)} {pname(x.a)} <ArrowLeftRight {...ICON} /> {icon(x.b, 16)} {pname(x.b)}
         <span className="tag">{x.status === 'proposed' ? t('treaty.proposal') : x.announced ? t('treaty.announced') : t('treaty.secret')}</span>
       </div>
       <ul className="log">{x.clauses.map((c, i) => <li key={i}>{clauseLabel(map, c, pname)}</li>)}</ul>
@@ -107,7 +110,7 @@ export function TreatyPanel({ map, state, power, others, pname, icon, actors, on
           {draft.length > 0 && (
             <ul className="log">
               {draft.map((c, i) => (
-                <li key={i}>{clauseLabel(map, c, pname)} <button className="small ghost" aria-label={t('treaty.remove')} title={t('treaty.remove')} onClick={() => setDraft(removeClause(draft, i))}>×</button></li>
+                <li key={i}>{clauseLabel(map, c, pname)} <button className="small ghost icon-button" aria-label={t('treaty.remove')} title={t('treaty.remove')} onClick={() => setDraft(removeClause(draft, i))}><X {...ICON} /></button></li>
               ))}
             </ul>
           )}
@@ -119,7 +122,7 @@ export function TreatyPanel({ map, state, power, others, pname, icon, actors, on
       )}
       {groups.incoming.map((x) => card(x, <>
         <span className="hint">{t('treaty.proposesTreaty', { power: pname(x.proposedBy) })}</span>
-        <button className="small" onClick={() => onAccept(power, x)}>{t('treaty.accept')}</button>
+        <button className="small" onClick={() => onAccept(power, x)}><Seal size={22} />{t('treaty.accept')}</button>
         <button className="small danger" onClick={() => onDecline(power, x)}>{t('treaty.decline')}</button>
       </>))}
       {groups.outgoing.map((x) => card(x, <>

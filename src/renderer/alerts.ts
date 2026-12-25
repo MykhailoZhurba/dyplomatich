@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { safe, t } from './i18n'
 import type { NotifyEvent } from './notify'
+import { getSettings } from './settings'
 
 const OS_KEY = 'notify-os'
 const SOUND_KEY = 'notify-sound'
@@ -65,11 +66,15 @@ export function eventText(e: NotifyEvent, name: (power: string) => string): { ti
   }
 }
 
-/** Два короткі тони, без звукових файлів */
+/** Пікова гучність тону при 100 % у налаштуваннях */
+const PEAK_GAIN = 0.22
+
+/** Два короткі тони, без звукових файлів. Гучність береться з налаштувань, на нулі тиша */
 export function playChime(): void {
   try {
     const Ctx = window.AudioContext
-    if (!Ctx) return
+    const volume = getSettings().volume / 100
+    if (!Ctx || volume <= 0) return
     const ctx = new Ctx()
     void ctx.resume()
     const start = ctx.currentTime
@@ -80,7 +85,7 @@ export function playChime(): void {
       osc.type = 'sine'
       osc.frequency.value = freq
       gain.gain.setValueAtTime(0.0001, at)
-      gain.gain.exponentialRampToValueAtTime(0.15, at + 0.02)
+      gain.gain.exponentialRampToValueAtTime(PEAK_GAIN * volume, at + 0.02)
       gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.28)
       osc.connect(gain).connect(ctx.destination)
       osc.start(at)

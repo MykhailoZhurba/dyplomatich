@@ -3,6 +3,9 @@ import type { ChatMessage } from '../shared/protocol'
 import { CHAT_ALL, CHAT_SYSTEM, MAX_CHAT_TEXT } from '../shared/protocol'
 import { getLang, powerName, safe, t, tr, useLang } from './i18n'
 import { PowerIcon, type PowerLook } from './PowerIcon'
+import { getSettings } from './settings'
+import { ICON } from './icon'
+import { MessageSquare, Minus } from 'lucide-react'
 
 const hhmm = (at: number) => new Date(at).toLocaleTimeString(getLang() === 'en' ? 'en-GB' : 'uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -14,7 +17,7 @@ export function useChat(power: string | null) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [channel, setChannel] = useState<string>(CHAT_ALL)
   const [seen, setSeen] = useState<Record<string, number>>({})
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(() => getSettings().chatOpen)
 
   useEffect(() => window.net?.onChat((ms) => setMessages((old) => {
     const known = new Set(old.map((m) => m.id))
@@ -40,7 +43,7 @@ function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook
   return (
     <li className="chat-msg">
       <PowerIcon look={looks[m.from]} id={m.from} size={16} powers={looks} />
-      <span className="time">{hhmm(m.at)}</span> <b style={{ color: from.color }}>{powerName(from, m.from)}</b>: {safe(m.text)}
+      <span className="time">{hhmm(m.at)}</span> <b>{powerName(from, m.from)}</b>: {safe(m.text)}
     </li>
   )
 }
@@ -70,7 +73,7 @@ export function ChatWindow({ open, setOpen, messages, looks, tabs, unread, onSen
   if (!open) {
     return (
       <button className="chat-toggle" onClick={() => setOpen(true)} aria-label={t('chat.open')}>
-        💬 {t('chat.title')}{unread > 0 && <span className="unread">{unread}</span>}
+        <MessageSquare {...ICON} /> {t('chat.title')}{unread > 0 && <span className="unread">{unread}</span>}
       </button>
     )
   }
@@ -84,15 +87,15 @@ export function ChatWindow({ open, setOpen, messages, looks, tabs, unread, onSen
     <section className="chat-window" role="dialog" aria-label={t('chat.title')}
       onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
       <header className="chat-head">
-        <h3>💬 {t('chat.title')}</h3>
-        <button className="small ghost" onClick={() => setOpen(false)} title={t('chat.hide')} aria-label={t('chat.hide')}>—</button>
+        <h3>{t('chat.title')}</h3>
+        <button className="small ghost icon-button" onClick={() => setOpen(false)} title={t('chat.hide')} aria-label={t('chat.hide')}><Minus {...ICON} /></button>
       </header>
       {tabs && tabs.length > 1 && (
         <div className="chat-tabs">
           {tabs.map((x) => (
-            <button key={x.id} className={`small chat-tab${x.active ? ' active' : ''}`} onClick={x.onPick}>
-              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={14} powers={looks} />}
-              {x.label}{x.unread > 0 && <span className="unread">{x.unread}</span>}
+            <button key={x.id} className={`small chat-tab${x.active ? ' active' : ''}`} aria-pressed={x.active} aria-label={x.label} title={x.label} onClick={x.onPick}>
+              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={16} powers={looks} />}
+              {(x.id === CHAT_ALL || x.active) && x.label}{x.unread > 0 && <span className="unread">{x.unread}</span>}
             </button>
           ))}
         </div>

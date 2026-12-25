@@ -3,6 +3,7 @@ import { applyScenario, draftScenario, type SetupDraft } from './setupDraft'
 import { powerName, t, useLang, type Key } from './i18n'
 import { weekRange } from './i18n/calendar'
 import type { MapView } from './mapData'
+import { PowerIcon } from './PowerIcon'
 
 interface Props {
   map: GameMap
@@ -71,7 +72,7 @@ export function GameSetupPanel({ map, view, draft, onChange, unclaimed, keep = [
             ? <p className="hint">{t('setup.unclaimed.none')}</p>
             : unclaimed.map((p) => (
               <label className="setup-power" key={p}>
-                <span><span className="dot" style={{ background: view.powers[p]?.color }} /> {powerName(view.powers[p], p)}</span>
+                <span><PowerIcon look={view.powers[p]} id={p} size={16} powers={view.powers} /> {powerName(view.powers[p], p)}</span>
                 <select value={draft.removed.includes(p) ? 'removed' : 'neutral'} onChange={(e) => toggleRemoved(p, e.target.value === 'removed')}>
                   <option value="neutral">{t('setup.neutral')}</option>
                   <option value="removed">{t('setup.removed')}</option>

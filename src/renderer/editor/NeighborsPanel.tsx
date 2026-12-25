@@ -28,7 +28,7 @@ export function NeighborsPanel({ doc, id, coastUi, onCoastUi, onSet, onTarget }:
     <section className="card">
       <h3>{t('ed.neighbors')} {provinceName(p)}</h3>
       <p className="hint">
-        {t('ed.nbClick')} <b style={{ color: '#e66' }}>{t('ed.nbArmy')}</b> {t('ed.nbEdge')}, {t('ed.nbShift')} <b style={{ color: '#6ae' }}>{t('ed.nbFleet')}</b> {t('ed.nbEdge')}.
+        {t('ed.nbClick')} <span className="swatch" style={{ background: '#d22' }} /> <b>{t('ed.nbArmy')}</b> {t('ed.nbEdge')}, {t('ed.nbShift')} <span className="swatch" style={{ background: '#27c' }} /> <b>{t('ed.nbFleet')}</b> {t('ed.nbEdge')}.
       </p>
       <p><b>{t('ed.army')} ({army.whole.length}):</b> {army.whole.map((n) => nameOf(doc, n)).join(', ') || t('ed.none')}</p>
       <p><b>{t('ed.fleet')} ({fleet.whole.length}):</b> {fleet.whole.map((n) => nameOf(doc, n)).join(', ') || t('ed.none')}</p>

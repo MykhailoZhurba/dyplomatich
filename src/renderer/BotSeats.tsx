@@ -4,6 +4,7 @@ import type { GameMap } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { powerName, t, useLang } from './i18n'
 import type { MapView } from './mapData'
+import { PowerIcon } from './PowerIcon'
 
 interface Props {
   view: PlayerView
@@ -35,7 +36,7 @@ export function BotSeats({ view, map, mapView }: Props) {
       {rows.length === 0 && <p className="empty">{t('bots.none')}</p>}
       {rows.map((p) => (
         <div className="row" key={p}>
-          <span className="dot" style={{ background: mapView.powers[p]?.color }} aria-hidden="true" />
+          <PowerIcon look={mapView.powers[p]} id={p} size={16} powers={mapView.powers} />
           <span>{powerName(mapView.powers[p], p)}</span>
           {botOf.has(p)
             ? <><span className="tag">{t('bots.tag')}</span><button className="small danger" onClick={() => net?.removeBot(p)}>{t('bots.remove')}</button></>

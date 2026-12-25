@@ -70,7 +70,7 @@ describe('t()', () => {
     setLang('en')
     expect(t('phase.turn', { turn: 3 })).toBe('Turn 3')
     setLang('uk')
-    expect(t('phase.move')).toBe('ХІД')
+    expect(t('phase.move')).toBe('Хід')
   })
   it('зберігає вибір у localStorage', () => {
     const store = new Map<string, string>()
