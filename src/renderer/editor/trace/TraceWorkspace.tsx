@@ -56,6 +56,7 @@ export function TraceWorkspace({ picture, onBack, onOther, onDone, onDocSaved, .
   const [opacity, setOpacity] = useState(1)
   const [message, setMessage] = useState('')
   const [unsaved, setUnsaved] = useState(false)
+  const [opening, setOpening] = useState(false)
   const inputs = useRef<(HTMLInputElement | null)[]>([])
 
   const set = (next: TraceDoc) => dispatch({ type: 'set', doc: next })
@@ -141,10 +142,16 @@ export function TraceWorkspace({ picture, onBack, onOther, onDone, onDocSaved, .
   }
   const open = () => {
     pencil.finish()
+    setOpening(true)
+  }
+  useEffect(() => {
+    if (!opening) return
+    // карту будуємо вже після перемалювання: у ділянках є й лінія, яку щойно завершив open
+    setOpening(false)
     const r = finishTrace(regions, doc)
     if (r.ok) onDone(r.bundle)
     else setMessage(t('trace.openFail', { error: issueText(r.issue) }))
-  }
+  }, [opening])
   const drawing = step === 'bounds' && tool === 'pencil'
   const highlight = step === 'names' ? named : joinFrom ? regionAt(regions, joinFrom) : null
 
