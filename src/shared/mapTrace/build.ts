@@ -25,8 +25,11 @@ function edges(r: Regions, s: Stats, provinces: TracedProvince[], coasts: Coast[
   const armyEdges: [string, string][] = []
   const fleetEdges: [Node, Node][] = []
   const id = (i: number): string => provinces[i]!.id
+  /** Непрохідна земля сусідів не має, зокрема через протоку */
+  const closed = (a: number, b: number): boolean => !!provinces[a]!.impassable || !!provinces[b]!.impassable
   for (let a = 0; a < r.count; a++) {
     for (let b = a + 1; b < r.count; b++) {
+      if (closed(a, b)) continue
       const n = s.shared(a, b)
       const seaA = provinces[a]!.water
       const seaB = provinces[b]!.water
@@ -39,7 +42,7 @@ function edges(r: Regions, s: Stats, provinces: TracedProvince[], coasts: Coast[
   }
   for (const list of coasts) for (const c of list) for (const sea of c.seas) fleetEdges.push([c.node, id(sea)])
   const isSea = (l: number): boolean => provinces[l]!.water
-  for (const [a, b] of straits(r, isSea, (a, b) => s.shared(a, b) >= ARMY_BORDER)) armyEdges.push([id(a), id(b)])
+  for (const [a, b] of straits(r, isSea, (a, b) => closed(a, b) || s.shared(a, b) >= ARMY_BORDER)) armyEdges.push([id(a), id(b)])
   return { armyEdges, fleetEdges }
 }
 
@@ -52,6 +55,7 @@ function toProvince(p: TracedProvince, coastal: boolean): Province {
     name: p.name,
     ...(p.nameEn ? { nameEn: p.nameEn } : {}),
     type: p.water ? 'water' : coastal ? 'coast' : 'land',
+    ...(p.impassable ? { impassable: true } : {}),
     supplyCenter: !p.water && p.supplyCenter,
     ...(!p.water && p.owner ? { initialOwner: p.owner } : {})
   }
@@ -77,7 +81,7 @@ export function buildTracedMap(regions: Regions, provinces: TracedProvince[], po
   const isSea = (l: number): boolean => provinces[l]!.water
   const seas = provinces.flatMap((p, i) => (p.water ? [i] : []))
   const coasts = provinces.map((p, i) =>
-    p.water ? [] : coastsOf(p.id, loops[i]!, seas.filter((o) => stats.shared(i, o) >= MIN_SEA_BORDER), isSea, centre(stats, i), regions.width + 1)
+    p.water || p.impassable ? [] : coastsOf(p.id, loops[i]!, seas.filter((o) => stats.shared(i, o) >= MIN_SEA_BORDER), isSea, centre(stats, i), regions.width + 1)
   )
   const map: MapDef = {
     id: mapId,

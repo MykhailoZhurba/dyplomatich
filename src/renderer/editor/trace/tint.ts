@@ -6,6 +6,8 @@ import type { Regions, TracePower, TracedProvince } from '../../../shared/mapTra
 const TINTS = ['#b5655a', '#5b86a8', '#7d9a5a', '#c09a48', '#8a6f9e', '#4f9a93', '#b9785a', '#8c8c6a']
 const SEA = '#5f93b0'
 const NEUTRAL = '#d9c99a'
+/** Той самий сірий, що й у непрохідних провінцій у грі */
+const BLOCKED = '#a9a79c'
 // ABGR: темне чорнило #2b1a10, воно ж прозоре і червоне #b3200f
 const SEAM = 0xff101a2b
 const FAINT = 0x50101a2b
@@ -42,7 +44,7 @@ export function regionTints({ labels, width, count }: Regions): string[] {
 export function paintedColors(provinces: TracedProvince[], powers: TracePower[]): string[] {
   const byId = new Map(powers.map((p) => [p.id, p.color]))
   return provinces.map((p) => {
-    const paint = p.water ? SEA : byId.get(p.owner ?? '')
+    const paint = p.water ? SEA : p.impassable ? BLOCKED : byId.get(p.owner ?? '')
     return paint ? paint + SHADE.painted : NEUTRAL + SHADE.untouched
   })
 }

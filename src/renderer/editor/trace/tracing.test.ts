@@ -80,7 +80,9 @@ describe('накладка', () => {
 
   it('неторкнута земля прозоріша за пофарбовану', () => {
     const base = { id: 'p1', name: 'x', supplyCenter: false }
-    const [land, sea] = paintedColors([{ ...base, water: false }, { ...base, water: true }], [])
+    const [land, sea, blocked] = paintedColors([{ ...base, water: false }, { ...base, water: true }, { ...base, water: false, impassable: true }], [])
     expect(parseInt(land!.slice(7), 16)).toBeLessThan(parseInt(sea!.slice(7), 16))
+    expect(blocked!.slice(7)).toBe(sea!.slice(7))
+    expect(blocked!.slice(0, 7)).not.toBe(land!.slice(0, 7))
   })
 })

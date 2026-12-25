@@ -5,21 +5,23 @@ import { traceUk } from '../../i18n/trace.uk'
 import { innerPoint } from '../../../shared/mapTrace/labelSpot'
 import { regionAt } from '../../../shared/mapTrace/regions'
 import { regionStats, type Stats } from '../../../shared/mapTrace/stats'
-import { MIN_REGION_AREA, type Mark, type Pt, type Regions, type TraceDoc, type TracePower, type TracedProvince } from '../../../shared/mapTrace/types'
+import { MIN_REGION_AREA, type Kind, type Mark, type Pt, type Regions, type TraceDoc, type TracePower, type TracedProvince } from '../../../shared/mapTrace/types'
 import { freeColor } from '../powerEdit'
 
 export type Fields = Omit<Mark, 'at'>
-export type Brush = 'sea' | 'neutral' | 'sc' | 'army' | 'fleet' | { power: string }
+export type Brush = 'sea' | 'neutral' | 'blocked' | 'sc' | 'army' | 'fleet' | { power: string }
+/** Пензлі, що фарбують саму ділянку, а не ставлять на неї щось */
+export const isArea = (brush: Brush): boolean => typeof brush === 'object' || brush === 'sea' || brush === 'neutral' || brush === 'blocked'
 /** Площа, з якої починає «Знайти межі»: на полотні 1700 така ділянка менша за значок юніта */
 export const DETECT_MIN_AREA = 400
 
-export type BrushHint = 'scSea' | 'unitSea' | 'unitOwner' | 'fleetInland'
+export type BrushHint = 'scSea' | 'unitSea' | 'unitOwner' | 'fleetInland' | 'blocked'
 
 const fill = (text: string, n: number): string => text.replace('{n}', String(n))
 
-/** Назва провінції, яку гравець не назвав: потрапляє в карту обома мовами */
-export const fallbackName = (n: number, water: boolean): { name: string; nameEn: string } => {
-  const key = water ? 'trace.fallback.sea' : 'trace.fallback.land'
+/** Назва провінції, яку гравець не назвав: потрапляє в карту обома мовами. У непрохідної землі вона одна на всіх */
+export const fallbackName = (n: number, kind: Kind): { name: string; nameEn: string } => {
+  const key = `trace.fallback.${kind}` as const
   return { name: fill(traceUk[key], n), nameEn: fill(traceEn[key], n) }
 }
 
@@ -89,10 +91,13 @@ export function applyBrush(
 ): { doc: TraceDoc; hint?: BrushHint } {
   const p = provinces[regionAt(regions, at)]!
   const set = (patch: Fields): TraceDoc => markRegion(doc, regions, at, patch, stats)
-  const bare: Fields = { owner: undefined, supplyCenter: undefined, unit: undefined }
-  if (brush === 'sea') return { doc: set(p.water ? { water: undefined } : { ...bare, water: true }) }
-  if (brush === 'neutral') return { doc: set({ water: undefined, owner: undefined, unit: undefined }) }
-  if (typeof brush === 'object') return { doc: set({ water: undefined, owner: brush.power }) }
+  const land: Fields = { water: undefined, impassable: undefined }
+  const bare: Fields = { ...land, owner: undefined, supplyCenter: undefined, unit: undefined }
+  if (brush === 'sea') return { doc: set(p.water ? land : { ...bare, water: true }) }
+  if (brush === 'blocked') return { doc: set(p.impassable ? land : { ...bare, impassable: true }) }
+  if (brush === 'neutral') return { doc: set({ ...land, owner: undefined, unit: undefined }) }
+  if (typeof brush === 'object') return { doc: set({ ...land, owner: brush.power }) }
+  if (p.impassable) return { doc, hint: 'blocked' }
   if (brush === 'sc') return p.water ? { doc, hint: 'scSea' } : { doc: set({ supplyCenter: !p.supplyCenter }) }
   if (p.water) return { doc, hint: 'unitSea' }
   if (!p.owner) return { doc, hint: 'unitOwner' }
@@ -100,11 +105,12 @@ export function applyBrush(
   return { doc: set({ unit }), ...(unit === 'fleet' && !coastal() ? { hint: 'fleetInland' as const } : {}) }
 }
 
-/** Пензель моря, землі чи держави по кількох ділянках одразу (`targets` це їхні номери) */
+/** Пензель моря, землі, непрохідної землі чи держави по кількох ділянках одразу (`targets` це їхні номери) */
 export function paintRegions(doc: TraceDoc, regions: Regions, provinces: TracedProvince[], targets: number[], brush: Brush): TraceDoc {
   const stats = regionStats(regions)
   return targets.reduce((next, i) => {
-    if (brush === 'sea' && provinces[i]!.water) return next // повторний клік моря повертає суходіл, а тут потрібне лише море
+    // повторний клік повертає звичайну землю, а тут пензель лише додає
+    if ((brush === 'sea' && provinces[i]!.water) || (brush === 'blocked' && provinces[i]!.impassable)) return next
     return applyBrush(next, regions, provinces, innerPoint(regions, stats, i).at, brush, () => true, stats).doc
   }, doc)
 }

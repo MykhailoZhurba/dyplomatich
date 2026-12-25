@@ -19,6 +19,8 @@ export interface Stroke {
 export interface Mark {
   at: Pt
   water?: boolean
+  /** Земля поза грою: гори, нейтральна країна, поля аркуша. Море важливіше за неї */
+  impassable?: boolean
   owner?: string
   supplyCenter?: boolean
   unit?: 'army' | 'fleet'
@@ -64,12 +66,16 @@ export interface Regions {
   labels: Int32Array
 }
 
+/** Чим є ділянка в грі */
+export type Kind = 'land' | 'sea' | 'blocked'
+
 /** Провінція, готова до побудови карти: порядок у масиві збігається з номером у Regions */
 export interface TracedProvince {
   id: string
   name: string
   nameEn?: string
   water: boolean
+  impassable?: boolean
   owner?: string
   supplyCenter: boolean
   unit?: 'army' | 'fleet'

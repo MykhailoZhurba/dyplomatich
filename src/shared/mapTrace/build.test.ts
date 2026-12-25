@@ -48,6 +48,16 @@ describe('типи провінцій', () => {
     expect(typeOf(b, 'b')).toBe('land')
     expect(typeOf(b, 'c')).toBe('land')
   })
+  it('непрохідна земля нікого не пускає: без берегів, сусідів і проток', () => {
+    // b непрохідна між морем a й сушею c; e відділена від неї вузькою протокою
+    const strait = grid(['aaaaaa', 'bbbccc', 'bbbccc', 'aaaaaa', 'eeeccc'], 6)
+    const labels = strait.labels.map((l) => (l === 4 ? 3 : l))
+    const b = build({ ...strait, labels, count: 4 }, provs(4, 'a', { b: { impassable: true } }))
+    expect(b.map.provinces[1]).toEqual({ id: 'b', name: 'Провінція b', type: 'land', impassable: true, supplyCenter: false })
+    expect([...b.map.armyEdges, ...b.map.fleetEdges].flat().filter((n) => provOf(n) === 'b')).toEqual([])
+    expect(edge(b.map.armyEdges, 'c', 'd')).toBe(true)
+    expect(checkPlayable(b.map, b.view).map((i) => i.code).filter((c) => c === 'engine' || c === 'isolated')).toEqual([])
+  })
   it('держави й назви переносяться, колір малими літерами, порожній nameEn пропущено', () => {
     const b = build(r, provs(3, 'a', { b: { nameEn: 'Bee' }, c: { nameEn: '' } }))
     expect(b.map).toMatchObject({ id: 'test', powers: ['AAA', 'BBB'] })

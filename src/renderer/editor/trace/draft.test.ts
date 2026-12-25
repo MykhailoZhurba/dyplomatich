@@ -8,7 +8,7 @@ const good = {
   sensitivity: 0.5,
   minArea: 400,
   strokes: [{ kind: 'wall', width: 3, pts: [[0, 0], [10, 10]] }],
-  marks: [{ at: [5, 5], name: 'Крим', unit: 'army' }],
+  marks: [{ at: [5, 5], name: 'Крим', unit: 'army' }, { at: [9, 9], impassable: true }],
   joins: [[[1, 1], [2, 2]]]
 }
 
@@ -26,6 +26,7 @@ describe('збережена чернетка', () => {
     ['нескінченна точка', { strokes: [{ kind: 'wall', width: 3, pts: [[Infinity, 0]] }] }],
     ['штрих без точок', { strokes: [{ kind: 'wall', width: 3, pts: [] }] }],
     ['задовга назва', { marks: [{ at: [1, 1], name: 'я'.repeat(200) }] }],
+    ['непрохідність не прапорцем', { marks: [{ at: [1, 1], impassable: 'yes' }] }],
     ['пара з однієї точки', { joins: [[[1, 1]]] }],
     ['одна держава', { powers: good.powers.slice(1) }],
     ['колір не кольором', { powers: [good.powers[0], { id: 'P2', name: 'x', color: 'red' }] }]

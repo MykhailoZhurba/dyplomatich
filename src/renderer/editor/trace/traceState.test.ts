@@ -92,6 +92,31 @@ describe('пензлі', () => {
     expect(provinceAt(doc, LEFT).owner).toBeUndefined()
   })
 
+  it('непрохідна земля забирає власника, ТЦК і юніт, а другий клік повертає звичайну', () => {
+    let doc = paint(stripes(), LEFT, { power: 'P1' }).doc
+    doc = paint(doc, LEFT, 'sc').doc
+    doc = paint(doc, LEFT, 'blocked').doc
+    expect(provinceAt(doc, LEFT)).toEqual({ id: 'x1', name: 'Поза грою', nameEn: 'Out of play', water: false, impassable: true, supplyCenter: false })
+    doc = paint(doc, LEFT, 'blocked').doc
+    expect(provinceAt(doc, LEFT)).toEqual({ id: 'p1', name: 'Провінція 1', nameEn: 'Province 1', water: false, supplyCenter: false })
+  })
+
+  it('море, земля й держава замінюють непрохідну землю, і навпаки', () => {
+    const blocked = paint(stripes(), LEFT, 'blocked').doc
+    expect(provinceAt(paint(blocked, LEFT, 'sea').doc, LEFT)).toMatchObject({ water: true })
+    expect(paint(blocked, LEFT, 'neutral').doc.marks).toEqual([])
+    const owned = provinceAt(paint(blocked, LEFT, { power: 'P1' }).doc, LEFT)
+    expect(owned).toMatchObject({ owner: 'P1' })
+    expect(owned.impassable).toBeUndefined()
+    const sea = paint(stripes(), LEFT, 'sea').doc
+    expect(provinceAt(paint(sea, LEFT, 'blocked').doc, LEFT)).toMatchObject({ water: false, impassable: true })
+  })
+
+  it.each(['sc', 'army', 'fleet'] as const)('на непрохідній землі пояснює, чому не вийшло: %s', (brush) => {
+    const doc = paint(stripes(), MID, 'blocked').doc
+    expect(paint(doc, MID, brush)).toEqual({ doc, hint: 'blocked' })
+  })
+
   it('ТЦК і юніти перемикаються', () => {
     let doc = paint(stripes(), LEFT, { power: 'P1' }).doc
     doc = paint(doc, LEFT, 'sc').doc
@@ -133,6 +158,17 @@ describe('готова карта', () => {
     ])
   })
 
+  it('непідписана непрохідна земля стає однією провінцією без сусідів', () => {
+    let doc = paint(stripes(), LEFT, 'blocked').doc
+    doc = paint(doc, RIGHT, 'blocked').doc
+    const r = finishTrace(regionsFor(doc), doc)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.bundle.map.provinces.map((p) => [p.name, p.impassable])).toEqual([['Поза грою', true], ['Провінція 1', undefined]])
+    expect(r.bundle.map.armyEdges).toEqual([])
+    expect(Object.keys(r.bundle.view.geometry)).toEqual(['x1', 'p1'])
+  })
+
   it('забагато ділянок дає зрозумілу помилку без побудови', () => {
     const regions = { width: 1, height: 1, count: 401, labels: new Int32Array(1) }
     expect(finishTrace(regions, stripes())).toMatchObject({ ok: false, issue: { code: 'tooManyProvinces' } })
@@ -144,10 +180,10 @@ describe('фарбування кількох ділянок', () => {
   const strip: Regions = { width: 120, height: 40, count: 3, labels: Int32Array.from({ length: 4800 }, (_, i) => Math.floor((i % 120) / 40)) }
   const describeAll = (d: TraceDoc) => tracedProvinces(strip, d, fallbackName)
 
-  it('море лягає на всі вказані й не знімається з уже пофарбованих', () => {
+  it.each([['sea', 'water'], ['blocked', 'impassable']] as const)('%s лягає на всі вказані й не знімається з уже пофарбованих', (brush, field) => {
     const doc = newTraceDoc(120, 40)
-    const one = paintRegions(doc, strip, describeAll(doc), [0], 'sea')
-    const both = paintRegions(one, strip, describeAll(one), [0, 2], 'sea')
-    expect(describeAll(both).map((p) => p.water)).toEqual([true, false, true])
+    const one = paintRegions(doc, strip, describeAll(doc), [0], brush)
+    const both = paintRegions(one, strip, describeAll(one), [0, 2], brush)
+    expect(describeAll(both).map((p) => p[field] === true)).toEqual([true, false, true])
   })
 })

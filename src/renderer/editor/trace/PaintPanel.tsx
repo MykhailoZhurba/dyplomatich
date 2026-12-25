@@ -4,10 +4,10 @@ import { MAP_LIMITS } from '../../../shared/mapCheck'
 import type { TraceDoc } from '../../../shared/mapTrace/types'
 import { powerName, t, useLang } from '../../i18n'
 import { ICON } from '../../icon'
-import { Paintbrush, Plus, Ship, Star, Swords, Trash2, Waves, Wheat } from 'lucide-react'
+import { Ban, Paintbrush, Plus, Ship, Star, Swords, Trash2, Waves, Wheat } from 'lucide-react'
 import { addPower, removePower, setPower, type Brush, type BrushHint } from './traceState'
 
-const BRUSHES = [['sea', Waves], ['neutral', Wheat], ['sc', Star], ['army', Swords], ['fleet', Ship]] as const
+const BRUSHES = [['sea', Waves], ['neutral', Wheat], ['blocked', Ban], ['sc', Star], ['army', Swords], ['fleet', Ship]] as const
 
 interface Props {
   doc: TraceDoc

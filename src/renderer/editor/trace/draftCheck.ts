@@ -16,7 +16,7 @@ const isStroke = (s: unknown): boolean =>
   isObj(s) && (s['kind'] === 'wall' || s['kind'] === 'erase') && isNum(s['width']) && s['width'] > 0 && s['width'] <= TRACE_SIZE && list(s['pts'], 20_000, isPt, 1)
 
 const isMark = (m: unknown): boolean =>
-  isObj(m) && isPt(m['at']) && optional(m['water'], (v) => typeof v === 'boolean') && optional(m['supplyCenter'], (v) => typeof v === 'boolean') &&
+  isObj(m) && isPt(m['at']) && ['water', 'impassable', 'supplyCenter'].every((k) => optional(m[k], (v) => typeof v === 'boolean')) &&
   optional(m['owner'], text) && optional(m['name'], text) && optional(m['nameEn'], text) && optional(m['unit'], (v) => v === 'army' || v === 'fleet')
 
 const isPower = (p: unknown): boolean =>

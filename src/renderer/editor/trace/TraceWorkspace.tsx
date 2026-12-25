@@ -21,7 +21,7 @@ import { PaintPanel } from './PaintPanel'
 import { paintedColors, regionTints } from './tint'
 import { TraceCanvas } from './TraceCanvas'
 import { TraceMarks } from './TraceMarks'
-import { applyBrush, DETECT_MIN_AREA, fallbackName, markRegion, paintRegions, type Brush, type BrushHint } from './traceState'
+import { applyBrush, DETECT_MIN_AREA, fallbackName, isArea, markRegion, paintRegions, type Brush, type BrushHint } from './traceState'
 import { useDraftSave } from './useDraftSave'
 import { useOverlay } from './useOverlay'
 import { usePencil } from './usePencil'
@@ -126,8 +126,7 @@ export function TraceWorkspace({ picture, onBack, onOther, onDone, onDocSaved, .
         const i = regionAt(regions, at)
         return provinces.some((p, o) => p.water && !!stats && stats.shared(i, o) > 0)
       }
-      const area = brush === 'sea' || brush === 'neutral' || typeof brush === 'object'
-      if (shift && area) {
+      if (shift && isArea(brush)) {
         setHint(null)
         return set(paintRegions(doc, regions, provinces, sameColor(regionColors(regions, wall, picture.pixels), regionAt(regions, at)), brush))
       }
@@ -186,7 +185,7 @@ export function TraceWorkspace({ picture, onBack, onOther, onDone, onDocSaved, .
             {highlight !== null && paths[highlight] && <path className="trace-highlight" d={paths[highlight]} />}
             {step !== 'bounds' && (
               <TraceMarks provinces={provinces} spots={spots} powers={powers}
-                label={(i) => names.get(i) ?? (step === 'names' && lang ? provinces[i]!.id.slice(1) : '')} />
+                label={(i) => names.get(i) ?? (step === 'names' && lang && !provinces[i]!.impassable ? provinces[i]!.id.slice(1) : '')} />
             )}
             {drawing && pencil.line && pencil.line.segments.map((s, i) => <polyline key={i} className="trace-line" points={s.join(' ')} />)}
             {drawing && pencil.preview && pencil.preview.length > 1 && <polyline className="trace-line preview" points={pencil.preview.join(' ')} />}
