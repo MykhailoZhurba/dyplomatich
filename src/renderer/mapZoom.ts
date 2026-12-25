@@ -40,9 +40,9 @@ const FIT_PAD = 1 / 14
 
 /**
  * Вікно, в якому видно всі точки (провінції події): не ближче за `minZoom`, у центрі їх середина.
- * `shift`: частка ширини вікна, на яку цілі зсуваються праворуч від центру (ліворуч лежить панель підсумку).
+ * `shift`: частка ширини вікна, на яку цілі зсуваються праворуч від центру (ліворуч лежить панель підсумку), `down`: частка висоти, на яку вниз.
  */
-export function fitPoints(box: Box, full: Box, points: [number, number][], shift = 0, minZoom = FOCUS_ZOOM): Box {
+export function fitPoints(box: Box, full: Box, points: [number, number][], shift = 0, minZoom = FOCUS_ZOOM, down = 0): Box {
   if (points.length === 0) return box
   const xs = points.map((p) => p[0])
   const ys = points.map((p) => p[1])
@@ -52,6 +52,26 @@ export function fitPoints(box: Box, full: Box, points: [number, number][], shift
   const w = Math.min(full.w, Math.max(Math.min(box.w, full.w / minZoom), need))
   const h = w * aspect
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2 - w * shift
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2 - h * down
   return clampBox({ x: cx - w / 2, y: cy - h / 2, w, h }, full)
+}
+
+/** Прямокутник поверх карти в частках видимого вікна: 0 це лівий чи верхній край, 1 правий чи нижній */
+export interface Cover { left: number; top: number; right: number; bottom: number }
+
+/**
+ * Центрує вікно на точці так, щоб її не затулило вікно чату: спершу звичайний центр, далі праворуч від чату, далі під ним.
+ * Біля краю карти зсув обрізається, тож перевіряємо, де точка справді опинилась.
+ */
+export function fitClear(box: Box, full: Box, at: [number, number], cover: Cover | null): Box {
+  const middle = fitPoints(box, full, [at])
+  if (!cover) return middle
+  const hidden = (b: Box) => {
+    const x = (at[0] - b.x) / b.w
+    const y = (at[1] - b.y) / b.h
+    return x > cover.left && x < cover.right && y > cover.top && y < cover.bottom
+  }
+  const beside = fitPoints(box, full, [at], (cover.right + 1) / 2 - 0.5)
+  const below = fitPoints(box, full, [at], 0, FOCUS_ZOOM, (cover.bottom + 1) / 2 - 0.5)
+  return [middle, beside, below].find((b) => !hidden(b)) ?? middle
 }

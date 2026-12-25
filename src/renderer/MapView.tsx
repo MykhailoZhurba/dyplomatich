@@ -11,7 +11,7 @@ import { ORDER_COLORS } from './orderLook'
 import { armySpot, citySpot, facingOf, fleetSpot, type Spot } from './unitSpots'
 import type { MapView as View } from './mapData'
 import type { UnitFx } from './eventReplay'
-import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
+import { DRAG_THRESHOLD, fitClear, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box, type Cover } from './mapZoom'
 import type { Note } from './notes'
 import { coastPath, nationalBorders } from './mapBorders'
 import { ChartFrame, CompassRose, SEA, Waterlines } from './MapChart'
@@ -97,6 +97,18 @@ export const STAR = (() => {
   return pts.join(' ')
 })()
 
+/** Де над картою лежить відкрите вікно чату, у частках видимої карти (SVG вписує карту по центру, тож з полями) */
+function chatCover(svg: SVGSVGElement | null, aspect: number): Cover | null {
+  const chat = svg?.parentElement?.querySelector('.chat-window')?.getBoundingClientRect()
+  if (!svg || !chat) return null
+  const r = svg.getBoundingClientRect()
+  const w = Math.min(r.width, r.height * aspect)
+  const h = w / aspect
+  const x0 = r.left + (r.width - w) / 2
+  const y0 = r.top + (r.height - h) / 2
+  return { left: (chat.left - x0) / w, top: (chat.top - y0) / h, right: (chat.right - x0) / w, bottom: (chat.bottom - y0) / h }
+}
+
 /** Карта в SVG: провінції у кольорах власників, ЦС, підписи й юніти */
 export function MapView({ map, view, state, orders = [], selected, onSelectUnit, targets = [], onPickTarget, ownTargets = [], onPickOwn, me, pickableUnits = [], onPickProvince, highlight = [], focus, fx, instant, initialBox, tooltip = false, visible, notes = [], activeNote, onPinClick }: Props) {
   useLang()
@@ -162,10 +174,17 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
   const justDragged = useRef(false)
   const zoomed = box.w < full.w
 
+  const svgRef = useRef<SVGSVGElement>(null)
   const focusGeometry = (focus?.provinces ?? []).map((id) => view.geometry[provOf(id)]).filter((g) => !!g)
   useEffect(() => {
     const points = (focus?.provinces ?? []).flatMap((id) => { const g = view.geometry[provOf(id)]; return g ? [g.label] : [] })
-    if (points.length) setBox((b) => fitPoints(b, { x: 0, y: 0, w: view.width, h: view.height }, points, focus?.shift))
+    if (!points.length) return
+    const [only] = points
+    // «Показати на карті»: точку не має затулити відкритий чат. Перегляд події має свою панель і свій зсув
+    if (only && points.length === 1 && focus?.shift === undefined) {
+      const cover = chatCover(svgRef.current, view.width / view.height)
+      setBox((b) => fitClear(b, full, only, cover))
+    } else setBox((b) => fitPoints(b, full, points, focus?.shift))
   }, [focus?.n])
   // Підказка над провінцією: з'являється після паузи, ховається при русі мишки з кнопкою, виході й масштабуванні
   const hov = useRef<{ id: string | null; x: number; y: number; timer?: number }>({ id: null, x: 0, y: 0 })
@@ -264,7 +283,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
 
   return (
     <>
-    <svg className={instant ? 'instant' : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
+    <svg ref={svgRef} className={instant ? 'instant' : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
       style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerLeave={tooltip ? hideTip : undefined} onFocus={onFocus} onBlur={tooltip ? hideTip : undefined} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>

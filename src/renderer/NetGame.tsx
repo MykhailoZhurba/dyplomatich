@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
+import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice, Unit } from '../core'
+import { areFriends, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces, visibleTreaties } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { can, crewOf, powersWith } from '../shared/roles'
 import { BotSeats } from './BotSeats'
@@ -37,6 +37,12 @@ import { useDeadlineLeft } from './useDeadline'
 import { Hud } from './Hud'
 import { Seal } from './Seal'
 import { useSettings } from './settings'
+import { SideTabs, type SideTab, type SideTabId } from './SideTabs'
+import { UnitList, UnitRows } from './UnitList'
+import { useMapFocus } from './useMapFocus'
+import { groupTreaties } from './treatyDraft'
+import { ICON } from './icon'
+import { ArrowLeft, Flag, Handshake, ScrollText, Shield, Stamp } from 'lucide-react'
 
 interface Props {
   view: PlayerView
@@ -85,6 +91,13 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   })
   const [drafts, setDrafts] = useState<Record<string, Order>>(() => stored?.orders ?? Object.fromEntries(view.myOrders.map((o) => [o.unit, o])))
   const [selected, setSelected] = useState<string | null>(null)
+  // Закладка бічного аркуша: null = типова для ролі. Екран перемонтовується щофази, тож нова фаза завжди починається з типової
+  const [tab, setTab] = useState<SideTabId | null>(null)
+  const mapFocus = useMapFocus()
+  const openNote = (province: string) => {
+    ns.open(province)
+    setTab('log')
+  }
   const [ownNote, setOwnNote] = useState<{ unit: string; key: 'order.ownReplaced' | 'order.ownBlocked' } | null>(null)
   const [betray, setBetray] = useState<string[]>(stored?.betray ?? view.myBetray)
   const [retreats, setRetreats] = useState<Record<string, string>>(() => stored?.retreats ?? Object.fromEntries(view.myRetreats.map((c) => [c.unit, c.to])))
@@ -213,7 +226,18 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     }
     if (!canArmy) return
     if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
-    else setSelected(mine.some((u) => u.id === id) ? id : null)
+    else {
+      const own = mine.some((u) => u.id === id)
+      setSelected(own ? id : null)
+      if (!own) return
+    }
+    setTab('orders')
+  }
+  // Список юнітів: клік завжди показує юніт на карті, а своїм чи тим, кого можна підтримати, ще й вибирає
+  const canOrder = (u: Unit) => canArmy && state.phase === 'move' && !over && u.owner === power
+  const pickFromList = (u: Unit) => {
+    if (canOrder(u) || pickable.includes(u.id)) selectUnit(u.id)
+    mapFocus.show(provOf(u.at))
   }
 
   /** Без права на накази зрада йде хосту одразу, бо кнопки «Здати накази» немає */
@@ -264,6 +288,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     if (!r) return false
     if (r.drafts) setDrafts(r.drafts)
     if (r.selected !== undefined) setSelected(r.selected)
+    setTab('orders')
     return true
   })
 
@@ -273,6 +298,153 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
   const myAlliances = state.alliances.filter((a) => a.a === power || a.b === power)
   const incoming = state.proposals.filter((p) => p.to === power)
   const outgoing = state.proposals.filter((p) => p.from === power)
+
+  // Накази для списку: чернетка, а для флотів на шляху армії ще й автоматичний конвой
+  const given = { ...drafts, ...Object.fromEntries(orders.map((o) => [o.unit, o])) }
+  const idle = canArmy && ((state.phase === 'retreat' && myRetreats.length === 0) || state.phase === 'paint')
+  const ordersPage = (
+    <>
+      {power && !over && !canArmy && (
+        <section className="card">
+          <p>{done ? t('crew.ordersIn') : t('crew.ordersWait')}</p>
+          {submitterLine}
+        </section>
+      )}
+      {power && canArmy && !over && state.phase === 'move' && (
+        <section className="card">
+          {selectedUnit && <button type="button" className="small ghost unit-back" onClick={() => setSelected(null)}><ArrowLeft {...ICON} /> {t('units.back')}</button>}
+          {selectedUnit
+            ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}
+                onRename={(name) => net?.rename(selectedUnit.id, name)}
+                onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
+            : (
+              <>
+                <p className="hint">{t('game.orderHintNet')}</p>
+                <UnitRows map={map} units={mine} all={state.units} orders={given} selected={selected} canOrder={canOrder} onPick={pickFromList} />
+              </>
+            )}
+          {selectedUnit && ownNote?.unit === selectedUnit.id && <p className="hint" role="status">{t(ownNote.key)}</p>}
+          {selectedUnit && (
+            <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
+              bots={view.bots.map((b) => b.power).filter((b) => b !== power && !state.eliminated.includes(b))}
+              asked={view.myHelp?.find((h) => h.unit === selectedUnit.id)}
+              onAsk={(bot, to) => net?.help(bot, selectedUnit.id, to)} />
+          )}
+        </section>
+      )}
+      {power && canArmy && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
+        <section className="card">
+          <h3>{t('game.retreat')}</h3>
+          <RetreatPanel map={map} state={state} retreats={myRetreats} choices={retreats} onChange={setRetreats} />
+        </section>
+      )}
+      {power && canArmy && !over && state.phase === 'form' && st && (
+        <section className="card">
+          <h3>{t('game.form')}</h3>
+          <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
+          <FormPanel map={map} state={state} power={power} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChangesNet')} />
+        </section>
+      )}
+      {idle && <section className="card"><p className="empty">{t('side.nothing')}</p></section>}
+    </>
+  )
+  const powersPage = (
+    <>
+      {!adminMode && power && <CrewCard view={view} power={power} />}
+      <section className="card">
+        {adminMode && <h3>{t('game.powers')}</h3>}
+        <div className="scores">
+          {map.powers.filter((p) => !state.eliminated.includes(p)).map((p) => {
+            const who = holder(p)
+            return (
+            <div className={`score${p === power ? ' mine' : ''}`} key={p}>
+              {icon(p)}
+              <span className="name">{pname(p)}
+                {who && <small className={`player${who.offline ? ' offline' : ''}`} title={who.title}>{who.label}{who.offline && ` ${t('room.offline')}`}</small>}
+              </span>
+              <span className="bar" aria-hidden="true"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
+              <span className="num">{view.submitted.includes(p) && <span role="img" title={t('game.done')} aria-label={t('game.done')}><Seal size={22} /></span>}{scOf(p)} / {totalSc}</span>
+            </div>
+            )
+          })}
+        </div>
+        {spectators.length > 0 && <p className="hint">{t('room.spectators', { n: spectators.length })}: {spectators.map((x) => safe(x.name)).join(', ')}</p>}
+      </section>
+      {isHost && !over && <SeatsCard view={view} map={map} mapView={mapView} />}
+      {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
+    </>
+  )
+  const diplomacyPage = (
+    <>
+      {power && (
+        <section className="card">
+          {!canTalk && <p className="hint">{t('crew.noDiplomacy')}</p>}
+          {canTalk && <div className="row">
+            {others.filter((o) => !myAlliances.some((a) => a.a === o || a.b === o)).map((o) => (
+              <button key={o} className="small" disabled={outgoing.some((p) => p.to === o)} onClick={() => net?.ally('propose', o)}>
+                {t('ally.proposeTo', { power: pname(o) })}
+              </button>
+            ))}
+          </div>}
+          {incoming.map((p) => (
+            <div className="alliance" key={p.from}>
+              <div className="who">{icon(p.from, 16)} {t('ally.proposesAlliance', { power: pname(p.from) })}</div>
+              {canTalk && <div className="row">
+                <button className="small" onClick={() => net?.ally('accept', p.from)}>{t('ally.accept')}</button>
+                <button className="small danger" onClick={() => net?.ally('decline', p.from)}>{t('ally.decline')}</button>
+              </div>}
+            </div>
+          ))}
+          {myAlliances.map((a) => {
+            const o = a.a === power ? a.b : a.a
+            return (
+              <div className="alliance" key={o}>
+                <div className="who">{icon(o, 16)} {pname(o)} <span className="tag">{a.announced ? t('ally.announced') : t('ally.secret')}</span></div>
+                <div className="row">
+                  {canTalk && !a.announced && <button className="small" onClick={() => net?.ally('announce', o)}>{t('ally.announce')}</button>}
+                  {canTalk && <button className="small danger" onClick={() => net?.ally('break', o)}>{t('ally.breakNow')}</button>}
+                  {state.phase === 'move' && (
+                    <label><input type="checkbox" checked={betray.includes(o)} disabled={!canTalk}
+                      onChange={(e) => toggleBetray(o, e.target.checked)} /> {t('ally.betrayThisTurn')}</label>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">{t('ally.noneDot')}</p>}
+          <TreatyPanel map={map} state={state} power={power} others={others} pname={pname} icon={icon} readOnly={!canTalk}
+            onPropose={(_from, to, clauses) => net?.treaty('propose', to, { clauses })}
+            onAccept={(_me, x) => net?.treaty('accept', x.proposedBy, { id: x.id })}
+            onDecline={(_me, x) => net?.treaty('decline', x.proposedBy, { id: x.id })}
+            onCancel={(me, x) => net?.treaty('cancel', x.a === me ? x.b : x.a, { id: x.id })}
+            onAnnounce={(me, x) => net?.treaty('announce', x.a === me ? x.b : x.a, { id: x.id })} />
+        </section>
+      )}
+    </>
+  )
+  const logPage = (
+    <>
+      {gameKey && <NotesCard map={map} ns={ns} />}
+
+      <section className="card">
+        <h3>{t('game.log')}</h3>
+        <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{tr(l)}</li>)}</ul>
+      </section>
+    </>
+  )
+  const asks = power && canTalk ? incoming.length + groupTreaties(power, visibleTreaties(state, power)).incoming.length : 0
+  const tabs: SideTab[] = [
+    ...(power && !over ? [{ id: 'orders' as const, label: t('game.orders'), icon: Stamp, content: ordersPage }] : []),
+    { id: 'units', label: t('units.title'), icon: Shield, content: (
+      <UnitList map={map} units={state.units} powers={map.powers} me={power} fog={!!visible} orders={state.phase === 'move' ? given : undefined}
+        selected={selected} canOrder={canOrder} onPick={pickFromList} pname={pname} icon={icon} />
+    ) },
+    ...(power ? [{ id: 'diplomacy' as const, label: t('ally.title'), icon: Handshake, count: asks, content: diplomacyPage }] : []),
+    { id: 'powers', label: t('game.powers'), icon: Flag, content: powersPage },
+    { id: 'log', label: t('game.log'), icon: ScrollText, content: logPage }
+  ]
+  const homeTab: SideTabId = !power || over ? 'powers' : canArmy ? 'orders' : canTalk ? 'diplomacy' : 'powers'
+  const activeTab = tab && tabs.some((x) => x.id === tab) ? tab : homeTab
 
   return (
     <div className="game">
@@ -286,8 +458,8 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           onSelectUnit={selectUnit} targets={toolActive ? adminTargets : targets} pickableUnits={toolActive ? [] : pickable}
           ownTargets={ownTargets} onPickOwn={pickOwn} me={power ?? undefined}
           onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
-          onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? ns.open : undefined}
-          tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
+          onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? openNote : undefined}
+          tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={openNote} focus={mapFocus.focus} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
         {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} crewed={crew.length > 1} />}
       </div>
@@ -309,122 +481,10 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           </div>
         </section>
 
-        {!adminMode && power && <CrewCard view={view} power={power} />}
+        {/* В адмін-панелі свої вкладки, тож решта карток лежить під нею підряд */}
         {adminMode && <AdminPanel map={map} mapView={mapView} view={view} state={state} info={info} ui={admin} message={adminMsg} onEdit={runEdit} onRollback={runRollback} />}
 
-        <section className="card">
-          <h3>{t('game.powers')}</h3>
-          <div className="scores">
-            {map.powers.filter((p) => !state.eliminated.includes(p)).map((p) => {
-              const who = holder(p)
-              return (
-              <div className={`score${p === power ? ' mine' : ''}`} key={p}>
-                {icon(p)}
-                <span className="name">{pname(p)}
-                  {who && <small className={`player${who.offline ? ' offline' : ''}`} title={who.title}>{who.label}{who.offline && ` ${t('room.offline')}`}</small>}
-                </span>
-                <span className="bar" aria-hidden="true"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
-                <span className="num">{view.submitted.includes(p) && <span role="img" title={t('game.done')} aria-label={t('game.done')}><Seal size={22} /></span>}{scOf(p)} / {totalSc}</span>
-              </div>
-              )
-            })}
-          </div>
-          {spectators.length > 0 && <p className="hint">{t('room.spectators', { n: spectators.length })}: {spectators.map((x) => safe(x.name)).join(', ')}</p>}
-        </section>
-
-        {!adminMode && power && !over && !canArmy && (
-          <section className="card">
-            <h3>{t('game.orders')}</h3>
-            <p>{done ? t('crew.ordersIn') : t('crew.ordersWait')}</p>
-            {submitterLine}
-          </section>
-        )}
-        {!adminMode && power && canArmy && !over && state.phase === 'move' && (
-          <section className="card">
-            <h3>{t('game.orders')}</h3>
-            {selectedUnit
-              ? <OrderPanel powerName={pname} map={map} units={state.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}
-                  onRename={(name) => net?.rename(selectedUnit.id, name)}
-                  onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>{t('game.orderHintNet')}</p>}
-            {selectedUnit && ownNote?.unit === selectedUnit.id && <p className="hint" role="status">{t(ownNote.key)}</p>}
-            {selectedUnit && (
-              <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
-                bots={view.bots.map((b) => b.power).filter((b) => b !== power && !state.eliminated.includes(b))}
-                asked={view.myHelp?.find((h) => h.unit === selectedUnit.id)}
-                onAsk={(bot, to) => net?.help(bot, selectedUnit.id, to)} />
-            )}
-          </section>
-        )}
-        {!adminMode && power && canArmy && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
-          <section className="card">
-            <h3>{t('game.retreat')}</h3>
-            <RetreatPanel map={map} state={state} retreats={myRetreats} choices={retreats} onChange={setRetreats} />
-          </section>
-        )}
-        {!adminMode && power && canArmy && !over && state.phase === 'form' && st && (
-          <section className="card">
-            <h3>{t('game.form')}</h3>
-            <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
-            <FormPanel map={map} state={state} power={power} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChangesNet')} />
-          </section>
-        )}
-
-        {!adminMode && power && (
-          <section className="card">
-            <h3>{t('ally.title')}</h3>
-            {!canTalk && <p className="hint">{t('crew.noDiplomacy')}</p>}
-            {canTalk && <div className="row">
-              {others.filter((o) => !myAlliances.some((a) => a.a === o || a.b === o)).map((o) => (
-                <button key={o} className="small" disabled={outgoing.some((p) => p.to === o)} onClick={() => net?.ally('propose', o)}>
-                  {t('ally.proposeTo', { power: pname(o) })}
-                </button>
-              ))}
-            </div>}
-            {incoming.map((p) => (
-              <div className="alliance" key={p.from}>
-                <div className="who">{icon(p.from, 16)} {t('ally.proposesAlliance', { power: pname(p.from) })}</div>
-                {canTalk && <div className="row">
-                  <button className="small" onClick={() => net?.ally('accept', p.from)}>{t('ally.accept')}</button>
-                  <button className="small danger" onClick={() => net?.ally('decline', p.from)}>{t('ally.decline')}</button>
-                </div>}
-              </div>
-            ))}
-            {myAlliances.map((a) => {
-              const o = a.a === power ? a.b : a.a
-              return (
-                <div className="alliance" key={o}>
-                  <div className="who">{icon(o, 16)} {pname(o)} <span className="tag">{a.announced ? t('ally.announced') : t('ally.secret')}</span></div>
-                  <div className="row">
-                    {canTalk && !a.announced && <button className="small" onClick={() => net?.ally('announce', o)}>{t('ally.announce')}</button>}
-                    {canTalk && <button className="small danger" onClick={() => net?.ally('break', o)}>{t('ally.breakNow')}</button>}
-                    {state.phase === 'move' && (
-                      <label><input type="checkbox" checked={betray.includes(o)} disabled={!canTalk}
-                        onChange={(e) => toggleBetray(o, e.target.checked)} /> {t('ally.betrayThisTurn')}</label>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-            {myAlliances.length === 0 && incoming.length === 0 && <p className="empty">{t('ally.noneDot')}</p>}
-            <TreatyPanel map={map} state={state} power={power} others={others} pname={pname} icon={icon} readOnly={!canTalk}
-              onPropose={(_from, to, clauses) => net?.treaty('propose', to, { clauses })}
-              onAccept={(_me, x) => net?.treaty('accept', x.proposedBy, { id: x.id })}
-              onDecline={(_me, x) => net?.treaty('decline', x.proposedBy, { id: x.id })}
-              onCancel={(me, x) => net?.treaty('cancel', x.a === me ? x.b : x.a, { id: x.id })}
-              onAnnounce={(me, x) => net?.treaty('announce', x.a === me ? x.b : x.a, { id: x.id })} />
-          </section>
-        )}
-
-        {isHost && !over && <SeatsCard view={view} map={map} mapView={mapView} />}
-        {isHost && <BotSeats view={view} map={map} mapView={mapView} />}
-
-        {gameKey && <NotesCard map={map} ns={ns} />}
-
-        <section className="card">
-          <h3>{t('game.log')}</h3>
-          <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{tr(l)}</li>)}</ul>
-        </section>
+        {adminMode ? <>{powersPage}{logPage}</> : <SideTabs tabs={tabs} active={activeTab} onTab={setTab} />}
         </div>
         {action && (
           <div className="sidebar-action">
@@ -434,7 +494,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           </div>
         )}
       </aside>
-      {pending && <CheckDialog map={map} units={state.units} warnings={pending.warnings} onSelect={setSelected} onSubmit={pending.run} onClose={close} />}
+      {pending && <CheckDialog map={map} units={state.units} warnings={pending.warnings} onSelect={(id) => { setSelected(id); setTab('orders') }} onSubmit={pending.run} onClose={close} />}
       {replayOpen && frames && <Replay map={map} view={mapView} base={state} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>
   )
