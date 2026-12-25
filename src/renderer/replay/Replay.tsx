@@ -4,6 +4,8 @@ import { t, useLang } from '../i18n'
 import { MapView } from '../MapView'
 import type { MapView as View } from '../mapData'
 import { frameLabel, renderReplayGif, saveBlob } from './renderGif'
+import { ICON } from '../icon'
+import { ChevronLeft, ChevronRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 
 interface Props {
   map: GameMap
@@ -75,13 +77,13 @@ export function Replay({ map, view, base, frames, onClose }: Props) {
       </div>
       <div className="replay-bar card">
         <div className="row replay-controls">
-          <button className="small" onClick={() => step(-last)} disabled={i === 0} aria-label={t('replay.first')} title={t('replay.first')}>⏮</button>
-          <button className="small" onClick={() => step(-1)} disabled={i === 0} aria-label={t('replay.prev')} title={`${t('replay.prev')} (←)`}>‹</button>
+          <button className="small" onClick={() => step(-last)} disabled={i === 0} aria-label={t('replay.first')} title={t('replay.first')}><SkipBack {...ICON} /></button>
+          <button className="small" onClick={() => step(-1)} disabled={i === 0} aria-label={t('replay.prev')} title={`${t('replay.prev')} (←)`}><ChevronLeft {...ICON} /></button>
           <button className="small primary" onClick={togglePlay} autoFocus aria-label={playing ? t('replay.pause') : t('replay.play')} title={`${playing ? t('replay.pause') : t('replay.play')} (␣)`}>
-            {playing ? '⏸' : '▶'}
+            {playing ? <Pause {...ICON} /> : <Play {...ICON} />}
           </button>
-          <button className="small" onClick={() => step(1)} disabled={i === last} aria-label={t('replay.next')} title={`${t('replay.next')} (→)`}>›</button>
-          <button className="small" onClick={() => step(last)} disabled={i === last} aria-label={t('replay.last')} title={t('replay.last')}>⏭</button>
+          <button className="small" onClick={() => step(1)} disabled={i === last} aria-label={t('replay.next')} title={`${t('replay.next')} (→)`}><ChevronRight {...ICON} /></button>
+          <button className="small" onClick={() => step(last)} disabled={i === last} aria-label={t('replay.last')} title={t('replay.last')}><SkipForward {...ICON} /></button>
           <label>{t('replay.speed')}{' '}
             <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
               {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}

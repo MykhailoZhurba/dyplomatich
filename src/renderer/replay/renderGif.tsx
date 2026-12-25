@@ -38,13 +38,13 @@ function loadImage(svg: string): Promise<HTMLImageElement> {
 /** Таймлайн під картою: підпис фази, смуга прогресу з позначками ходів, переможці на останньому кадрі */
 function drawTimeline(ctx: CanvasRenderingContext2D, top: number, w: number, frames: readonly ReplayFrame[], i: number, map: GameMap, view: View, startWeek: number): void {
   const f = frames[i]!
-  ctx.fillStyle = '#1a2029'
+  ctx.fillStyle = '#241c13'
   ctx.fillRect(0, top, w, BAR)
-  ctx.fillStyle = '#f0d488'
-  ctx.font = 'bold 18px Georgia, serif'
+  ctx.fillStyle = '#eadfc6'
+  ctx.font = '20px Forum, Georgia, serif'
   ctx.textBaseline = 'middle'
   const winners = f.winners.map((p) => powerName(view.powers[p], p)).join(', ')
-  ctx.fillText(winners ? `${frameLabel(f, startWeek)} · 🏆 ${winners}` : frameLabel(f, startWeek), 16, top + 20)
+  ctx.fillText(winners ? `${frameLabel(f, startWeek)} · ${t('game.winners')} ${winners}` : frameLabel(f, startWeek), 16, top + 20)
   // Праворуч: скільки ЦС у кожної держави, кружечком її кольору
   const scs = Object.values(map.provinces).filter((p) => p.supplyCenter)
   let x = w - 16
@@ -52,7 +52,7 @@ function drawTimeline(ctx: CanvasRenderingContext2D, top: number, w: number, fra
   for (const p of [...map.powers].reverse()) {
     const n = scs.filter((sc) => f.owners[sc.id] === p).length
     if (!n) continue
-    ctx.fillStyle = '#f7efd8'
+    ctx.fillStyle = '#eadfc6'
     ctx.fillText(String(n), x, top + 20)
     x -= ctx.measureText(String(n)).width + 12
     ctx.fillStyle = view.powers[p]?.color ?? '#888'
@@ -66,13 +66,13 @@ function drawTimeline(ctx: CanvasRenderingContext2D, top: number, w: number, fra
   const span = w - 32
   const y = top + 46
   const at = (k: number) => x0 + (frames.length > 1 ? (span * k) / (frames.length - 1) : span)
-  ctx.fillStyle = '#3a4352'
+  ctx.fillStyle = '#3b2f20'
   ctx.fillRect(x0, y - 3, span, 6)
-  ctx.fillStyle = '#f0d488'
+  ctx.fillStyle = '#c9a45c'
   ctx.fillRect(x0, y - 3, at(i) - x0, 6)
   frames.forEach((g, k) => {
     if (g.phase !== 'move') return
-    ctx.fillStyle = k <= i ? '#f0d488' : '#6b7486'
+    ctx.fillStyle = k <= i ? '#c9a45c' : '#6d5830'
     ctx.fillRect(at(k) - 1, y - 8, 2, 16)
   })
   ctx.beginPath()

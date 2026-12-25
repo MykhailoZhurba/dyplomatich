@@ -6,6 +6,8 @@ import { t, useLang } from './i18n'
 import type { MapView as View } from './mapData'
 import { PowerIcon } from './PowerIcon'
 import { describeEvent } from './summaryText'
+import { ICON } from './icon'
+import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react'
 
 interface Props {
   map: GameMap
@@ -78,7 +80,7 @@ function Listing({ map, view, summary, you, onSelect, onClose }: Props) {
       <>
         {e.power && e.kind !== 'allianceBroken' && e.kind !== 'victory' ? <PowerIcon look={look} id={e.power} size={16} /> : null}
         <span>{describeEvent(map, view, e)}</span>
-        {isReplayable(e) && <span className="summary-go" aria-hidden="true">▶</span>}
+        {isReplayable(e) && <span className="summary-go"><ChevronRight {...ICON} /></span>}
       </>
     )
     const style = { '--i': Math.min(shown++, STAGGER_ROWS) } as React.CSSProperties
@@ -96,7 +98,7 @@ function Listing({ map, view, summary, you, onSelect, onClose }: Props) {
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } else trapTab(e) }}>
         <div className="summary-head">
           <h3 id="summary-title">{t('summary.title', { turn: summary.turn })}</h3>
-          <button type="button" className="small ghost" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}>✕</button>
+          <button type="button" className="small ghost icon-button" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X {...ICON} /></button>
         </div>
         {groups.length === 0 && <p className="empty">{t('summary.empty')}</p>}
         <div className="summary-scroll">
@@ -127,15 +129,15 @@ function Docked({ map, view, summary, event, index, onReplay, onStep, onSelect, 
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); back() } else trapTab(e) }}>
       <div className="summary-head">
         <span className="summary-count" aria-live="polite">{at + 1} / {all.length}</span>
-        <button type="button" className="small ghost" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}>✕</button>
+        <button type="button" className="small ghost icon-button" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X {...ICON} /></button>
       </div>
       <p className="summary-event" role="status">{describeEvent(map, view, event)}</p>
       <div className="summary-dock-actions">
-        <button type="button" className="small" onClick={() => onStep(-1)} disabled={at <= 0} aria-label={t('summary.prev')} title={t('summary.prev')}>◀</button>
-        <button type="button" className="small" onClick={onReplay}>↻ {t('summary.replay')}</button>
-        <button type="button" className="small" onClick={() => onStep(1)} disabled={at >= all.length - 1} aria-label={t('summary.next')} title={t('summary.next')}>▶</button>
+        <button type="button" className="small" onClick={() => onStep(-1)} disabled={at <= 0} aria-label={t('summary.prev')} title={t('summary.prev')}><ChevronLeft {...ICON} /></button>
+        <button type="button" className="small" onClick={onReplay}><RotateCcw {...ICON} /> {t('summary.replay')}</button>
+        <button type="button" className="small" onClick={() => onStep(1)} disabled={at >= all.length - 1} aria-label={t('summary.next')} title={t('summary.next')}><ChevronRight {...ICON} /></button>
       </div>
-      <button type="button" className="small ghost" onClick={back}>← {t('summary.back')}</button>
+      <button type="button" className="small ghost" onClick={back}><ArrowLeft {...ICON} /> {t('summary.back')}</button>
     </aside>
   )
 }

@@ -7,6 +7,7 @@ import { GameSetupPanel } from './GameSetup'
 import { DEFAULT_DRAFT, draftToSetup, type SetupDraft } from './setupDraft'
 import { powerName, safe, t, tr, useLang } from './i18n'
 import type { MapView } from './mapData'
+import { PowerIcon } from './PowerIcon'
 
 interface Props {
   view: PlayerView
@@ -42,7 +43,7 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
   const checked = draftToSetup(map, draft)
   return (
     <div className="menu">
-      <section className="card form-card">
+      <section className="card form-card room">
         <h2>{t('room.title')}</h2>
         {isHost && info && (
           <>
@@ -69,9 +70,8 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
             const isBot = botPowers.has(p)
             return (
               <span key={p} className="row">
-                <button className={mine ? 'power mine' : 'power'} disabled={(!!holder && !mine) || isBot || watching} onClick={() => window.net?.claim(p)}
-                  style={{ borderColor: mapView.powers[p]?.color }}>
-                  <span className="dot" style={{ background: mapView.powers[p]?.color }} />
+                <button className={mine ? 'power mine' : 'power'} disabled={(!!holder && !mine) || isBot || watching} onClick={() => window.net?.claim(p)}>
+                  <PowerIcon look={mapView.powers[p]} id={p} size={20} powers={mapView.powers} />
                   {powerName(mapView.powers[p], p)}
                   {holder && <small> · {holder}</small>}
                   {isBot && <small> · {t('bots.tag')}</small>}

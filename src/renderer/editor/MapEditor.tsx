@@ -14,6 +14,8 @@ import { NeighborsPanel } from './NeighborsPanel'
 import { PowersPanel } from './PowersPanel'
 import { LabelsPanel, PropertiesPanel } from './PropertiesPanel'
 import { ValidationPanel } from './ValidationPanel'
+import { ICON } from '../icon'
+import { Redo2, Undo2 } from 'lucide-react'
 
 const MODES: EditorMode[] = ['props', 'labels', 'neighbors', 'borders', 'powers']
 const START_MAP = 'europe'
@@ -173,8 +175,8 @@ export function MapEditor() {
           {MODES.map((m) => <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''} onClick={() => chooseMode(m)}>{t(`ed.mode.${m}`)}</button>)}
         </div>
         <span className="sep" />
-        <button disabled={h.past.length === 0} title="Ctrl+Z" onClick={() => dispatch({ type: 'undo' })}>↶ {t('ed.undo')}</button>
-        <button disabled={h.future.length === 0} title="Ctrl+Y" onClick={() => dispatch({ type: 'redo' })}>↷ {t('ed.redo')}</button>
+        <button disabled={h.past.length === 0} title="Ctrl+Z" onClick={() => dispatch({ type: 'undo' })}><Undo2 {...ICON} /> {t('ed.undo')}</button>
+        <button disabled={h.future.length === 0} title="Ctrl+Y" onClick={() => dispatch({ type: 'redo' })}><Redo2 {...ICON} /> {t('ed.redo')}</button>
         <span className="muted">{dirty ? t('ed.dirty') : ''}{message ? ` ${message}` : ''}</span>
       </div>
       <div className="game">

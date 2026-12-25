@@ -6,6 +6,7 @@ import { DEFAULT_DRAFT, draftToSetup, type SetupDraft } from './setupDraft'
 import { powerName, t, tr, useLang } from './i18n'
 import { MapSelect } from './MapSelect'
 import { useMapPack } from './mapRegistry'
+import { PowerIcon } from './PowerIcon'
 
 interface Props {
   mapId: string
@@ -37,8 +38,8 @@ export function SoloSetup({ mapId, onMap, onStart }: Props) {
         <h3>{t('solo.pickPower')}</h3>
         <div className="powers">
           {pack?.map.powers.map((p) => (
-            <button key={p} className={p === power ? 'power mine' : 'power'} onClick={() => setPower(p)} style={{ borderColor: pack.view.powers[p]?.color }}>
-              <span className="dot" style={{ background: pack.view.powers[p]?.color }} />
+            <button key={p} className={p === power ? 'power mine' : 'power'} aria-pressed={p === power} onClick={() => setPower(p)}>
+              <PowerIcon look={pack.view.powers[p]} id={p} size={20} powers={pack.view.powers} />
               {powerName(pack.view.powers[p], p)}
             </button>
           ))}

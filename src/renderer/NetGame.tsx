@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminEdit, GameMap, Order, Phase, ReplayFrame, RetreatChoice } from '../core'
-import { areFriends, nextPaintTurn, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
+import { areFriends, buildSlots, drawTally, fogActive, formStatus, provOf, validateOrder, visibleProvinces } from '../core'
 import type { PlayerView } from '../shared/protocol'
 import { BotSeats } from './BotSeats'
 import { AdminPanel, useAdminInfo, type AdminUi } from './admin/AdminPanel'
@@ -11,7 +11,6 @@ import { DeadlineBox } from './DeadlineBox'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
 import { powerName, safe, t, tr, useLang } from './i18n'
-import { turnLabel, weekLabel } from './i18n/calendar'
 import { MapView } from './MapView'
 import { NotesCard, useNotes } from './NotesPanel'
 import { loadNotes, saveNotes } from './notes'
@@ -32,6 +31,9 @@ import { useHotkeys } from './useHotkeys'
 import { buildsFromDraft, draftFromBuilds, moveOptions, ownNeighbors, pickOwnProvince, type BuildDraft, supportableUnits, withConvoys } from './orderDraft'
 import type { MapView as View } from './mapData'
 import { useDeadlineLeft } from './useDeadline'
+import { Hud } from './Hud'
+import { Seal } from './Seal'
+import { useSettings } from './settings'
 
 interface Props {
   view: PlayerView
@@ -51,6 +53,7 @@ interface Props {
 /** Партія по мережі: гравець бачить лише свої накази, здає їх хосту й чекає на інших */
 export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summaryUi, summaryBase, onLeave }: Props) {
   useLang()
+  const { tooltips } = useSettings()
   // Приватні мітки: лише на цьому ПК. Вікно перемальовується щофази, тож мітки читаються зі сховища
   const ns = useNotes(() => (gameKey ? loadNotes(localStorage, gameKey) : []))
   useEffect(() => {
@@ -217,6 +220,12 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     else return false
     return true
   }
+  // Здача наказів унизу аркуша: одна кнопка на фазу, лише коли є що здавати
+  const action = adminMode || !power || over ? null
+    : state.phase === 'move' ? { run: askSubmitOrders, text: done ? t('game.updateOrders') : t('game.submitOrders') }
+    : state.phase === 'retreat' && myRetreats.length > 0 ? { run: submitRetreats, text: done ? t('game.update') : t('game.submitRetreat') }
+    : state.phase === 'form' && canForm ? { run: askSubmitForm, text: done ? t('game.update') : t('game.submitForm') }
+    : null
   useHotkeys(!adminMode && !!power && !over && !replayOpen, (action) => {
     if (action.type === 'submit') return submitCurrent()
     if (state.phase !== 'move') return false
@@ -236,6 +245,10 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
 
   return (
     <div className="game">
+      <Hud map={map} state={state} view={mapView} power={power} menu={
+            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost}
+              draw={canDraw && power ? { voted: !!state.drawVotes?.includes(power), onToggle: () => net?.draw(!state.drawVotes?.includes(power)) } : undefined} />
+      } />
       <div className="board">
         <MapView map={map} view={mapView} state={state} visible={visible} selected={toolActive ? (ts.unit ?? null) : selected}
           orders={state.phase === 'move' ? (adminMode && info ? [...orders, ...othersOrders(info, state.units, power)] : orders) : []}
@@ -243,32 +256,25 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           ownTargets={ownTargets} onPickOwn={pickOwn} me={power ?? undefined}
           onPickTarget={(to) => (toolActive ? adminPickProvince(provOf(to)) : selectedUnit && setDrafts({ ...drafts, [selectedUnit.id]: { type: 'move', unit: selectedUnit.id, to } }))}
           onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? ns.open : undefined}
-          tooltip notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
+          tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
         {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} />}
       </div>
       <aside className="sidebar">
+        <div className="sidebar-scroll">
         <section className="card">
-          <div className="phase">
-            <span className="turn">{turnLabel(state)}</span>
-            <span className="badge">{t(`phase.${state.phase}`)}</span>
-            {state.options?.fog && <span className="badge fog" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
-          </div>
-          <p className="week">{weekLabel(state.turn, state.options?.startWeek)}</p>
-          {!state.winners.length && <p className="paint-when">{t('phase.paintAfter', { turn: nextPaintTurn(state) })}</p>}
           {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
           {!over && draw.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: draw.votes.map(pname).join(', '), n: draw.votes.length, total: draw.total })}</p>}
           {spectator && !over && <p className="hint">{t('spectator.note')}</p>}
           {!over && <DeadlineBox deadline={view.deadline} left={deadlineLeft} onSet={isHost ? (o) => net?.setDeadline(o) : undefined} />}
-          <p className="you-play">{power ? <>{icon(power, 22)}{t('game.youPlay')} <b style={{ color: pcolor(power) }}>{pname(power)}</b>.</> : t('game.observer')}</p>
-          {over && <div className="winner" role="status">{state.drawn ? `🤝 ${t('game.drawn')}` : `🏆 ${t('game.winners')}`} {state.winners.map(pname).join(', ')}</div>}
+          {!power && <p className="hint">{t('game.observer')}</p>}
+          {over && <div className="winner" role="status"><small>{state.drawn ? t('game.drawn') : t('game.winners')}</small>{state.winners.map(pname).join(', ')}</div>}
           <div className="row">
-            {summary && !summaryUi.open && <button className="small ghost" onClick={summaryUi.show}>{t('summary.open')}</button>}
+            {state.options?.fog && <span className="tag" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
+            {summary && !summaryUi.open && <button className="small" onClick={summaryUi.show}>{t('summary.open')}</button>}
             {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
             {isHost && !over && <button className={`small${due ? ' due' : ''}`} onClick={() => net?.force()}>{t('game.forceNow')}</button>}
             {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
-            <GameMenu nickname={view.players.find((x) => x.id === view.you)?.name} onRename={(n) => net?.setName(n)} onLeave={onLeave} onReport={report} reportHost={isHost} alerts
-              draw={canDraw && power ? { voted: !!state.drawVotes?.includes(power), onToggle: () => net?.draw(!state.drawVotes?.includes(power)) } : undefined} />
           </div>
         </section>
 
@@ -286,7 +292,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
                   {who && <small className={`player${who.offline ? ' offline' : ''}`}>{who.label}{who.offline && ` ${t('room.offline')}`}</small>}
                 </span>
                 <span className="bar" aria-hidden="true"><span style={{ width: `${(scOf(p) / totalSc) * 100}%`, background: pcolor(p) }} /></span>
-                <span className="num">{view.submitted.includes(p) && <span className="done" title={t('game.done')} aria-label={t('game.done')}>✓ </span>}{scOf(p)} / {totalSc}</span>
+                <span className="num">{view.submitted.includes(p) && <span role="img" title={t('game.done')} aria-label={t('game.done')}><Seal size={22} /></span>}{scOf(p)} / {totalSc}</span>
               </div>
               )
             })}
@@ -309,15 +315,12 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
                 asked={view.myHelp?.find((h) => h.unit === selectedUnit.id)}
                 onAsk={(bot, to) => net?.help(bot, selectedUnit.id, to)} />
             )}
-            <button className="primary" onClick={askSubmitOrders}>{done ? t('game.updateOrders') : t('game.submitOrders')}</button>
-            {done && <p className="hint" role="status">{t('game.submitted')}</p>}
           </section>
         )}
         {!adminMode && power && !over && state.phase === 'retreat' && myRetreats.length > 0 && (
           <section className="card">
             <h3>{t('game.retreat')}</h3>
             <RetreatPanel map={map} state={state} retreats={myRetreats} choices={retreats} onChange={setRetreats} />
-            <button className="primary" onClick={submitRetreats}>{done ? t('game.update') : t('game.submitRetreat')}</button>
           </section>
         )}
         {!adminMode && power && !over && state.phase === 'form' && st && (
@@ -325,7 +328,6 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
             <h3>{t('game.form')}</h3>
             <p>{t('game.unitsOf', { units: st.units, limit: st.limit })}</p>
             <FormPanel map={map} state={state} power={power} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChangesNet')} />
-            {canForm && <button className="primary" onClick={askSubmitForm}>{done ? t('game.update') : t('game.submitForm')}</button>}
           </section>
         )}
 
@@ -382,6 +384,13 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           <h3>{t('game.log')}</h3>
           <ul className="log">{[...view.log].reverse().map((l, i) => <li key={i}>{tr(l)}</li>)}</ul>
         </section>
+        </div>
+        {action && (
+          <div className="sidebar-action">
+            <button className="primary" onClick={action.run}><Seal />{action.text}</button>
+            {done && state.phase === 'move' && <p className="hint" role="status">{t('game.submitted')}</p>}
+          </div>
+        )}
       </aside>
       {pending && <CheckDialog map={map} units={state.units} warnings={pending.warnings} onSelect={setSelected} onSubmit={pending.run} onClose={close} />}
       {replayOpen && frames && <Replay map={map} view={mapView} base={state} frames={frames} onClose={() => setReplayOpen(false)} />}

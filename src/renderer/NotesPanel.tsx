@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { GameMap } from '../core'
 import { provinceName, safe, t, useLang } from './i18n'
 import { canAddNote, MAX_NOTE_LEN, MAX_NOTES, removeNote, setNote, type Note } from './notes'
+import { ICON } from './icon'
+import { MapPin } from 'lucide-react'
 
 /** Стан міток гравця: список, режим «Мітка» і провінція, чию мітку зараз змінюють. Зберігає той, хто викликає */
 export function useNotes(initial: Note[] | (() => Note[])) {
@@ -67,7 +69,7 @@ export function NotesCard({ map, ns }: { map: GameMap; ns: NotesState }) {
     <section className="card notes-card">
       <h3>{t('notes.title')}</h3>
       <div className="row">
-        <button type="button" className="small" aria-pressed={ns.mode} onClick={() => ns.setMode(!ns.mode)}>📍 {t('notes.mode')}</button>
+        <button type="button" className="small" aria-pressed={ns.mode} onClick={() => ns.setMode(!ns.mode)}><MapPin {...ICON} /> {t('notes.mode')}</button>
       </div>
       {ns.mode && <p className="hint">{t('notes.modeHint')}</p>}
       {ns.active && (

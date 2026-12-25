@@ -81,6 +81,12 @@ function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore)
     win.flashFrame(on && !win.isFocused())
   })
   win.on('focus', () => win.flashFrame(false))
+  ipcMain.on('app:fullscreen', (_e, on: unknown) => {
+    if (typeof on === 'boolean' && !win.isDestroyed()) win.setFullScreen(on)
+  })
+  // F11 і кнопка вікна теж міняють режим: перемикач у налаштуваннях має це показати
+  win.on('enter-full-screen', () => emit('app:fullscreen', true))
+  win.on('leave-full-screen', () => emit('app:fullscreen', false))
   ipcMain.on('net:addBot', (_e, power: unknown, level: unknown) => {
     if (typeof power === 'string' && power.length <= 64 && BOT_LEVELS.includes(level as BotLevel)) s.addBot(power, level as BotLevel)
   })
@@ -146,7 +152,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 1000,
     minHeight: 640,
-    backgroundColor: '#12161d',
+    backgroundColor: '#15110c',
     autoHideMenuBar: true,
     title: 'Diplomatych',
     webPreferences: {
