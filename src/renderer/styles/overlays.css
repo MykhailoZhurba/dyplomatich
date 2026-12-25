@@ -78,8 +78,8 @@ button.summary-row:hover, button.summary-row:focus-visible { background: var(--p
 
 /* Перегляд події на карті: удар, зникнення, поява юніта. Без переходів, коли дошку повертають на початок */
 .token { transform-box: fill-box; transform-origin: 50% 85%; }
-.fx-shake { animation: fx-shake 0.5s ease-in-out 0.55s; }
-.fx-dislodged { animation: fx-shake 0.5s ease-in-out 0.55s, fx-fade 0.7s ease-in 1.05s forwards; }
+.fx-shake { animation: fx-shake 0.5s ease-in-out calc(var(--move-ms) * 0.65); }
+.fx-dislodged { animation: fx-shake 0.5s ease-in-out calc(var(--move-ms) * 0.65), fx-fade 0.7s ease-in calc(var(--move-ms) * 0.65 + 0.5s) forwards; }
 .fx-fade { animation: fx-fade 0.8s ease-in 0.2s forwards; }
 .fx-pop { animation: rise 0.4s var(--ease) 0.15s backwards; }
 @keyframes fx-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px) rotate(-4deg); } 40% { transform: translateX(8px) rotate(4deg); } 60% { transform: translateX(-6px); } 80% { transform: translateX(5px); } }

@@ -6,7 +6,7 @@ describe('parseSettings', () => {
     for (const raw of [null, '', '{', '[]', '"x"', 'null']) expect(parseSettings(raw)).toEqual(DEFAULT_SETTINGS)
   })
   it('читає збережені значення', () => {
-    const s = { ...DEFAULT_SETTINGS, fullscreen: true, moveSpeed: 'fast' as const, legend: false, volume: 30 }
+    const s = { ...DEFAULT_SETTINGS, fullscreen: true, moveSpeed: 'fast' as const, idleUnits: false, legend: false, volume: 30 }
     expect(parseSettings(JSON.stringify(s))).toEqual(s)
   })
   it('неправильні типи стають типовими, гучність лишається в межах, зайві поля відкидаються', () => {
