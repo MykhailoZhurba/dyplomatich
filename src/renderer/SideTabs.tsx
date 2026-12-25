@@ -1,0 +1,65 @@
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
+import { t, useLang } from './i18n'
+import { ICON } from './icon'
+import { stepTab } from './sideTabKeys'
+
+export type SideTabId = 'orders' | 'units' | 'diplomacy' | 'powers' | 'log'
+
+export interface SideTab {
+  id: SideTabId
+  label: string
+  icon: LucideIcon
+  /** Скільки справ чекає у вкладці: число біля підпису */
+  count?: number
+  content: ReactNode
+}
+
+interface Props {
+  tabs: SideTab[]
+  active: SideTabId
+  onTab: (id: SideTabId) => void
+}
+
+/**
+ * Закладки бічного аркуша: кожен вид дій на своїй сторінці. Смужка прилипає вгорі, коли аркуш прокручують.
+ * Сховані сторінки лишаються в DOM, щоб недописана мітка чи договір не зникали при перемиканні.
+ */
+export function SideTabs({ tabs, active, onTab }: Props) {
+  useLang()
+  const strip = useRef<HTMLDivElement>(null)
+  const pages = useRef<HTMLDivElement>(null)
+  // Нова сторінка починається згори, навіть якщо попередню прокрутили далеко вниз
+  useEffect(() => {
+    const scroller = strip.current?.parentElement
+    if (!scroller || !strip.current || !pages.current) return
+    const top = pages.current.offsetTop - strip.current.offsetHeight
+    if (scroller.scrollTop > top) scroller.scrollTop = top
+  }, [active])
+  const onKeyDown = (e: KeyboardEvent) => {
+    const next = stepTab(tabs.map((x) => x.id), active, e.key)
+    if (!next) return
+    e.preventDefault()
+    onTab(next)
+    strip.current?.querySelector<HTMLElement>(`#side-tab-${next}`)?.focus()
+  }
+  return (
+    <>
+      <div className="side-tabs" role="tablist" aria-label={t('side.tabs')} ref={strip} onKeyDown={onKeyDown}>
+        {tabs.map(({ id, label, icon: Icon, count }) => (
+          <button key={id} id={`side-tab-${id}`} type="button" role="tab" aria-selected={id === active} aria-controls={`side-page-${id}`}
+            tabIndex={id === active ? 0 : -1} aria-label={count ? t('side.waiting', { label, n: count }) : undefined} onClick={() => onTab(id)}>
+            <Icon {...ICON} size={18} />
+            <span>{label}</span>
+            {!!count && <b className="side-count">{count}</b>}
+          </button>
+        ))}
+      </div>
+      <div ref={pages}>
+        {tabs.map(({ id, content }) => (
+          <div key={id} id={`side-page-${id}`} className="side-page" role="tabpanel" aria-labelledby={`side-tab-${id}`} hidden={id !== active}>{content}</div>
+        ))}
+      </div>
+    </>
+  )
+}

@@ -5,8 +5,8 @@ import { allianceControls, betrayalPairs } from './allianceControls'
 import { buildBugReport, saveBugReport } from './bugReport'
 import { GameMenu } from './GameMenu'
 import { HelpAsk } from './HelpAsk'
-import type { GameMap, GameSetup, GameState, MoveResult, Order, PowerId, RetreatChoice, TurnSummary as Summary } from '../core'
-import { acceptTreaty, announceTreaty, appendSummary, areFriends, cancelTreaty, checkTreaties, declineTreaty, proposeTreaty, recordViolations, type Clause, continuesSummary, drawTally, endInDraw, fogActive, fogged, recordFrame, summarizePhase, summaryVisibility, visibleProvinces, voteDraw, withdrawDraw, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
+import type { GameMap, GameSetup, GameState, MoveResult, Order, PowerId, RetreatChoice, TurnSummary as Summary, Unit } from '../core'
+import { acceptTreaty, announceTreaty, appendSummary, areFriends, cancelTreaty, checkTreaties, declineTreaty, proposeTreaty, recordViolations, type Clause, continuesSummary, drawTally, endInDraw, fogActive, fogged, recordFrame, summarizePhase, summaryVisibility, visibleProvinces, voteDraw, withdrawDraw, provOf, visibleTreaties, type ReplayFrame, acceptAlliance, buildSlots, formStatus, announceAlliance, applyFormPhase, breakAlliance, declineAlliance, proposeAlliance, applyMovePhase, applyPaintPhase, applyRetreatPhase, createGame, renameUnit, validateOrder } from '../core'
 import { getLang, powerName, provinceName, t, tr, useLang } from './i18n'
 import type { ChatMessage } from '../shared/protocol'
 import { ChatWindow } from './Chat'
@@ -37,7 +37,11 @@ import { Hud } from './Hud'
 import { ICON } from './icon'
 import { Seal } from './Seal'
 import { getSettings, useSettings } from './settings'
-import { ArrowLeftRight, ArrowRight } from 'lucide-react'
+import { SideTabs, type SideTab, type SideTabId } from './SideTabs'
+import { UnitList, UnitRows } from './UnitList'
+import { useMapFocus } from './useMapFocus'
+import { groupTreaties } from './treatyDraft'
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Flag, Handshake, ScrollText, Shield, Stamp } from 'lucide-react'
 
 interface Props {
   map: GameMap
@@ -78,6 +82,10 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   })
   const [drafts, setDrafts] = useState<Record<string, Order>>(restored.orders)
   const [selected, setSelected] = useState<string | null>(null)
+  // Закладка бічного аркуша: null = типова (накази, а після кінця гри держави). Кожна нова фаза повертає на типову
+  const [tab, setTab] = useState<SideTabId | null>(null)
+  useEffect(() => setTab(null), [game.turn, game.phase])
+  const mapFocus = useMapFocus()
   const [ownNote, setOwnNote] = useState<{ unit: string; key: 'order.ownReplaced' | 'order.ownBlocked' } | null>(null)
   const [retreats, setRetreats] = useState<Record<string, string>>(restored.retreats)
   const [builds, setBuilds] = useState<BuildDraft>(restored.builds)
@@ -165,6 +173,18 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const selectUnit = (id: string) => {
     if (selectedUnit && pickable.includes(id)) setDrafts({ ...drafts, [selectedUnit.id]: { type: 'supportMove', unit: selectedUnit.id, target: id } })
     else if (!solo || unitMap.get(id)?.owner === human) setSelected(id)
+    else return
+    setTab('orders')
+  }
+  // Список юнітів: клік завжди показує юніт на карті, а своїм чи тим, кого можна підтримати, ще й вибирає
+  const canOrder = (u: Unit) => game.phase === 'move' && !game.winners.length && (!solo || u.owner === human)
+  const pickFromList = (u: Unit) => {
+    if (canOrder(u) || pickable.includes(u.id)) selectUnit(u.id)
+    mapFocus.show(provOf(u.at))
+  }
+  const openNote = (province: string) => {
+    ns.open(province)
+    setTab('log')
   }
   // Накази Конвой для флотів на шляху армії додаються автоматично
   const orders = withConvoys(map, seen.units, validOrders)
@@ -233,13 +253,19 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     setDisbands([])
   }
 
+  // Відповідь на дію в «Союзах»: журнал лежить на іншій закладці, тож показуємо її тут
+  const [allyNote, setAllyNote] = useState<string | null>(null)
+  useEffect(() => setAllyNote(null), [game.turn, game.phase])
   const act = (f: () => GameState, text: string) => {
     try {
       const next = f()
       setGame(botTurn(game, next, []))
       note(text)
+      setAllyNote(text)
     } catch (e) {
-      note(t('log.error', { message: tr((e as Error).message) }))
+      const message = t('log.error', { message: tr((e as Error).message) })
+      note(message)
+      setAllyNote(message)
     }
   }
   const pname = (p: string) => powerName(view.powers[p], p)
@@ -324,7 +350,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   }
   const coachCtx = { map, state: game, power: human ?? '', drafts, selected, builds, log }
   const coach = useTutorial(coachCtx, tutorial)
-  // Навчання: панель наказів лежить нижче за лічильники держав, тож після вибору юніта показуємо її
+  // Навчання: панель тренера займає пів аркуша, тож після вибору юніта прокручуємо до наказу
   const ordersRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (tutorial && selected) ordersRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -340,11 +366,151 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     if (!r) return false
     if (r.drafts) setDrafts(r.drafts)
     if (r.selected !== undefined) setSelected(r.selected)
+    setTab('orders')
     return true
   })
   // Одиночна гра: людина бачить лише свої союзи й пропозиції (боти між собою таємні)
   const shownAlliances = solo ? playerState(game, human).alliances : game.alliances
   const shownProposals = solo ? game.proposals.filter((p) => p.from === human || p.to === human) : game.proposals
+  // Накази для списку: чернетка, а для флотів на шляху армії ще й автоматичний конвой
+  const given = { ...drafts, ...Object.fromEntries(orders.map((o) => [o.unit, o])) }
+  const incoming = solo
+    ? shownProposals.filter((p) => p.to === human).length + groupTreaties(human, visibleTreaties(game, human)).incoming.length
+    : 0
+  const ordersPage = (
+    <>
+      {!over && game.phase === 'move' && (
+        <section className="card" ref={ordersRef}>
+          {selectedUnit && <button type="button" className="small ghost unit-back" onClick={() => setSelected(null)}><ArrowLeft {...ICON} /> {t('units.back')}</button>}
+          {selectedUnit
+            ? <OrderPanel powerName={pname} map={map} units={seen.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}
+                onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
+                onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
+            : (
+              <>
+                <p className="hint">{t('game.orderHintLocal')}</p>
+                {solo && <UnitRows map={map} units={mineUnits} all={seen.units} orders={given} selected={selected} canOrder={canOrder} onPick={pickFromList} />}
+              </>
+            )}
+          {selectedUnit && ownNote?.unit === selectedUnit.id && <p className="hint" role="status">{t(ownNote.key)}</p>}
+          {solo && selectedUnit && (
+            <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
+              bots={powers.filter((p) => p !== human)} asked={help.find((h) => h.req.unit === selectedUnit.id)?.status}
+              onAsk={(bot, to) => askHelp(bot, selectedUnit.id, to)} />
+          )}
+        </section>
+      )}
+      {!over && game.phase === 'retreat' && (
+        <section className="card">
+          <h2>{t('game.retreat')}</h2>
+          <RetreatPanel map={map} state={game} retreats={game.retreats.filter((r) => !solo || r.unit.owner === human)} choices={retreats} onChange={setRetreats} ownerName={pname} />
+        </section>
+      )}
+      {!over && game.phase === 'paint' && (
+        <section className="card">
+          <h2>{t('game.paint')}</h2>
+          <p>{t('game.paintHint')}</p>
+        </section>
+      )}
+      {!over && game.phase === 'form' && (
+        <section className="card">
+          <h2>{t('game.form')}</h2>
+          {myPowers.map((p) => {
+            const st = formStatus(game, p)
+            return (
+              <fieldset key={p}>
+                <legend>{icon(p, 16)} {t('game.formStatus', { power: pname(p), units: st.units, limit: st.limit })}</legend>
+                <FormPanel map={map} state={game} power={p} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChanges')} />
+              </fieldset>
+            )
+          })}
+        </section>
+      )}
+    </>
+  )
+  const powersPage = (
+    <section className="card">
+      <div className="scores">
+        {powers.map((p) => {
+          const n = scOf(p)
+          return (
+            <div className={`score${solo && p === human ? ' mine' : ''}`} key={p}>
+              {icon(p)}
+              <span className="name">{pname(p)}
+                {solo && <small className="player">{p === human ? t('game.you') : t('bots.tag')}</small>}
+              </span>
+              <span className="bar" aria-hidden="true"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
+              <span className="num">{n} / {totalSc}</span>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+  const diplomacyPage = (
+    <section className="card">
+      {allyNote && <p role="status">{allyNote}</p>}
+      <div className="row">
+        {!solo && <><select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
+          {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
+        </select>
+        <ArrowRight {...ICON} /></>}
+        <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
+          {powers.filter((p) => !solo || p !== human).map((p) => <option key={p} value={p}>{pname(p)}</option>)}
+        </select>
+        <button className="small" onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), t('log.proposes', { from: pname(offer.from), to: pname(offer.to) }))}>{t('ally.propose')}</button>
+      </div>
+      {shownProposals.map((p) => (
+        <div className="alliance" key={`${p.from}-${p.to}`}>
+          <div className="who">{icon(p.from, 16)} {pname(p.from)} <ArrowRight {...ICON} /> {icon(p.to, 16)} {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
+          {(!solo || p.to === human) && <div className="row">
+            <button className="small" onClick={() => { act(() => acceptAlliance(game, p.to, p.from), t('log.allianceMade')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyAccepted', other: p.to }) }}>{t('ally.accept')}</button>
+            <button className="small danger" onClick={() => { act(() => declineAlliance(game, p.to, p.from), t('log.declined')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyDeclined', other: p.to }) }}>{t('ally.decline')}</button>
+          </div>}
+        </div>
+      ))}
+      {shownAlliances.map((s) => (
+        <div className="alliance" key={`${s.a}-${s.b}`}>
+          <div className="who">{icon(s.a, 16)} {pname(s.a)} <ArrowLeftRight {...ICON} /> {icon(s.b, 16)} {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
+          {allianceControls(human, s) && <div className="row">
+            {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), t('log.announced'))}>{t('ally.announce')}</button>}
+            <button className="small danger" onClick={() => { act(() => breakAlliance(game, s.a, s.b), t('log.broken')); if (solo) say({ from: s.a === human ? s.b : s.a, to: human, trigger: 'allyBroken', other: human }) }}>{t('ally.breakNow')}</button>
+            <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
+              onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} />{t('ally.betrayThisTurn')}</label>
+          </div>}
+        </div>
+      ))}
+      {!shownProposals.length && !shownAlliances.length && <p className="empty">{t('ally.none')}</p>}
+      <TreatyPanel map={map} state={game} power={solo ? human : powers.includes(treatyActor) ? treatyActor : (powers[0] ?? treatyActor)} others={powers} pname={pname} icon={icon}
+        {...(solo ? {} : { actors: powers, onActor: setTreatyActor })}
+        onPropose={(from, to, clauses: Clause[]) => act(() => proposeTreaty(map, game, from, to, clauses), t('log.treatyProposes', { from: pname(from), to: pname(to) }))}
+        onAccept={(me, x) => act(() => acceptTreaty(game, me, x.id), t('log.treatyMade'))}
+        onDecline={(me, x) => act(() => declineTreaty(game, me, x.id), t('log.treatyDeclined'))}
+        onCancel={(me, x) => act(() => cancelTreaty(game, me, x.id), t('log.treatyCancelled'))}
+        onAnnounce={(me, x) => act(() => announceTreaty(game, me, x.id), t('log.treatyAnnounced'))} />
+    </section>
+  )
+  const logPage = (
+    <>
+      <NotesCard map={map} ns={ns} />
+
+      <section className="card">
+        <h2>{t('game.log')}</h2>
+        {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">{t('game.logEmpty')}</p>}
+      </section>
+    </>
+  )
+  const tabs: SideTab[] = [
+    ...(over ? [] : [{ id: 'orders' as const, label: t('game.orders'), icon: Stamp, content: ordersPage }]),
+    { id: 'units', label: t('units.title'), icon: Shield, content: (
+      <UnitList map={map} units={seen.units} powers={map.powers} me={human} fog={!!visible} orders={game.phase === 'move' ? given : undefined}
+        selected={selected} canOrder={canOrder} onPick={pickFromList} pname={pname} icon={icon} />
+    ) },
+    { id: 'diplomacy', label: t('ally.title'), icon: Handshake, count: incoming, content: diplomacyPage },
+    { id: 'powers', label: t('game.powers'), icon: Flag, content: powersPage },
+    { id: 'log', label: t('game.log'), icon: ScrollText, content: logPage }
+  ]
+  const activeTab = tab && tabs.some((x) => x.id === tab) ? tab : over ? 'powers' : 'orders'
   return (
     <div className="game">
       <Hud map={map} state={game} view={view} power={human ?? null} menu={
@@ -354,7 +520,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
       } />
       <div className="board">
         <MapView map={map} view={view} state={seen} visible={visible} orders={game.phase === 'move' ? orders : []} selected={selected} onSelectUnit={selectUnit} targets={targets} onPickTarget={pickTarget} ownTargets={ownTargets} onPickOwn={pickOwn} me={human} pickableUnits={pickable}
-          onPickProvince={ns.mode ? ns.open : undefined} tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={ns.open} highlight={coach.highlight} {...summaryLayer.mapProps} />
+          onPickProvince={ns.mode ? openNote : undefined} tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={openNote} highlight={coach.highlight} focus={mapFocus.focus} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
         {solo && <ChatWindow open={chatOpen} setOpen={(o) => { setChatOpen(o); if (o) setChatUnread(0) }} messages={chat} looks={view.powers}
           unread={chatUnread} note={t('chat.botsOnly')} />}
@@ -373,116 +539,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           </div>
         </section>
 
-        <section className="card">
-          <h2>{t('game.powers')}</h2>
-          <div className="scores">
-            {powers.map((p) => {
-              const n = scOf(p)
-              return (
-                <div className={`score${solo && p === human ? ' mine' : ''}`} key={p}>
-                  {icon(p)}
-                  <span className="name">{pname(p)}
-                    {solo && <small className="player">{p === human ? t('game.you') : t('bots.tag')}</small>}
-                  </span>
-                  <span className="bar" aria-hidden="true"><span style={{ width: `${(n / totalSc) * 100}%`, background: pcolor(p) }} /></span>
-                  <span className="num">{n} / {totalSc}</span>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-
-        {!over && game.phase === 'move' && (
-          <section className="card" ref={ordersRef}>
-            <h2>{t('game.orders')}</h2>
-            {selectedUnit
-              ? <OrderPanel powerName={pname} map={map} units={seen.units} unit={selectedUnit} order={drafts[selectedUnit.id]} drafts={drafts} friends={friends}
-                  onRename={(name) => setGame(renameUnit(game, selectedUnit.owner, selectedUnit.id, name))}
-                  onChange={(o) => setDrafts({ ...drafts, [selectedUnit.id]: o })} />
-              : <p>{t('game.orderHintLocal')}</p>}
-            {selectedUnit && ownNote?.unit === selectedUnit.id && <p className="hint" role="status">{t(ownNote.key)}</p>}
-            {solo && selectedUnit && (
-              <HelpAsk key={selectedUnit.id} map={map} order={drafts[selectedUnit.id]} powerName={pname}
-                bots={powers.filter((p) => p !== human)} asked={help.find((h) => h.req.unit === selectedUnit.id)?.status}
-                onAsk={(bot, to) => askHelp(bot, selectedUnit.id, to)} />
-            )}
-          </section>
-        )}
-        {!over && game.phase === 'retreat' && (
-          <section className="card">
-            <h2>{t('game.retreat')}</h2>
-            <RetreatPanel map={map} state={game} retreats={game.retreats.filter((r) => !solo || r.unit.owner === human)} choices={retreats} onChange={setRetreats} ownerName={pname} />
-          </section>
-        )}
-        {!over && game.phase === 'paint' && (
-          <section className="card">
-            <h2>{t('game.paint')}</h2>
-            <p>{t('game.paintHint')}</p>
-          </section>
-        )}
-        {!over && game.phase === 'form' && (
-          <section className="card">
-            <h2>{t('game.form')}</h2>
-            {myPowers.map((p) => {
-              const st = formStatus(game, p)
-              return (
-                <fieldset key={p}>
-                  <legend>{icon(p, 16)} {t('game.formStatus', { power: pname(p), units: st.units, limit: st.limit })}</legend>
-                  <FormPanel map={map} state={game} power={p} disbands={disbands} builds={builds} onDisbands={setDisbands} onBuilds={setBuilds} emptyText={t('game.noChanges')} />
-                </fieldset>
-              )
-            })}
-          </section>
-        )}
-
-        <section className="card">
-          <h3>{t('ally.title')}</h3>
-          <div className="row">
-            {!solo && <><select value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })}>
-              {powers.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
-            </select>
-            <ArrowRight {...ICON} /></>}
-            <select value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })}>
-              {powers.filter((p) => !solo || p !== human).map((p) => <option key={p} value={p}>{pname(p)}</option>)}
-            </select>
-            <button className="small" onClick={() => act(() => proposeAlliance(game, offer.from, offer.to), t('log.proposes', { from: pname(offer.from), to: pname(offer.to) }))}>{t('ally.propose')}</button>
-          </div>
-          {shownProposals.map((p) => (
-            <div className="alliance" key={`${p.from}-${p.to}`}>
-              <div className="who">{icon(p.from, 16)} {pname(p.from)} <ArrowRight {...ICON} /> {icon(p.to, 16)} {pname(p.to)} <span className="tag">{t('ally.proposal')}</span></div>
-              {(!solo || p.to === human) && <div className="row">
-                <button className="small" onClick={() => { act(() => acceptAlliance(game, p.to, p.from), t('log.allianceMade')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyAccepted', other: p.to }) }}>{t('ally.accept')}</button>
-                <button className="small danger" onClick={() => { act(() => declineAlliance(game, p.to, p.from), t('log.declined')); if (solo) say({ from: p.from, to: p.to, trigger: 'allyDeclined', other: p.to }) }}>{t('ally.decline')}</button>
-              </div>}
-            </div>
-          ))}
-          {shownAlliances.map((s) => (
-            <div className="alliance" key={`${s.a}-${s.b}`}>
-              <div className="who">{icon(s.a, 16)} {pname(s.a)} <ArrowLeftRight {...ICON} /> {icon(s.b, 16)} {pname(s.b)} <span className="tag">{s.announced ? t('ally.announced') : t('ally.secret')}</span></div>
-              {allianceControls(human, s) && <div className="row">
-                {!s.announced && <button className="small" onClick={() => act(() => announceAlliance(game, s.a, s.b), t('log.announced'))}>{t('ally.announce')}</button>}
-                <button className="small danger" onClick={() => { act(() => breakAlliance(game, s.a, s.b), t('log.broken')); if (solo) say({ from: s.a === human ? s.b : s.a, to: human, trigger: 'allyBroken', other: human }) }}>{t('ally.breakNow')}</button>
-                <label><input type="checkbox" checked={betrayals.includes(`${s.a}|${s.b}`)}
-                  onChange={(e) => setBetrayals(e.target.checked ? [...betrayals, `${s.a}|${s.b}`] : betrayals.filter((k) => k !== `${s.a}|${s.b}`))} />{t('ally.betrayThisTurn')}</label>
-              </div>}
-            </div>
-          ))}
-          {!shownProposals.length && !shownAlliances.length && <p className="empty">{t('ally.none')}</p>}
-          <TreatyPanel map={map} state={game} power={solo ? human : powers.includes(treatyActor) ? treatyActor : (powers[0] ?? treatyActor)} others={powers} pname={pname} icon={icon}
-            {...(solo ? {} : { actors: powers, onActor: setTreatyActor })}
-            onPropose={(from, to, clauses: Clause[]) => act(() => proposeTreaty(map, game, from, to, clauses), t('log.treatyProposes', { from: pname(from), to: pname(to) }))}
-            onAccept={(me, x) => act(() => acceptTreaty(game, me, x.id), t('log.treatyMade'))}
-            onDecline={(me, x) => act(() => declineTreaty(game, me, x.id), t('log.treatyDeclined'))}
-            onCancel={(me, x) => act(() => cancelTreaty(game, me, x.id), t('log.treatyCancelled'))}
-            onAnnounce={(me, x) => act(() => announceTreaty(game, me, x.id), t('log.treatyAnnounced'))} />
-        </section>
-
-        <NotesCard map={map} ns={ns} />
-
-        <section className="card">
-          <h2>{t('game.log')}</h2>
-          {log.length ? <ul className="log" aria-live="polite">{log.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="empty">{t('game.logEmpty')}</p>}
-        </section>
+        <SideTabs tabs={tabs} active={activeTab} onTab={setTab} />
         </div>
         {!over && (
           <div className="sidebar-action">
@@ -493,7 +550,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           </div>
         )}
       </aside>
-      {pending && <CheckDialog map={map} units={game.units} warnings={pending.warnings} onSelect={setSelected} onSubmit={pending.run} onClose={close} />}
+      {pending && <CheckDialog map={map} units={game.units} warnings={pending.warnings} onSelect={(id) => { setSelected(id); setTab('orders') }} onSubmit={pending.run} onClose={close} />}
       {replayOpen && <Replay map={map} view={view} base={game} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>
   )

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { GameMap, Order, Unit } from '../core'
 import { MAX_UNIT_NAME, provOf } from '../core'
 import { nodeName, t, unitName, useLang } from './i18n'
@@ -63,22 +63,9 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
   const label = (u: Unit) => `${unitName(u)} (${powerName(u.owner)}, ${name(u.at)})`
   // Переміщення без атаки нікуди неможливе, конвой лише для флоту в морі: таких кнопок не показуємо
   const kinds = orderKinds(map, units, unit, type, drafts, friends)
-  return (
-    <div className="order-panel">
-      <UnitTitle key={unit.id} unit={unit} where={`${powerName(unit.owner)} · ${name(unit.at)}`} onRename={onRename} />
-      <div className="order-kinds" role="group" aria-label={t('order.label')}>
-        {kinds.map((k) => (
-          <button key={k} type="button" aria-pressed={type === k} className={type === k ? 'active' : undefined}
-            title={`${t(`order.hint.${k}`)} (${HOTKEY_LABELS[k]})`} aria-keyshortcuts={HOTKEY_LABELS[k]} onClick={() => type !== k && set(k)}>
-            <span className="swatch" style={{ background: ORDER_COLORS[k] }} aria-hidden="true" />
-            <span className="order-kind-copy">
-              <span>{t(`order.type.${k}`)}</span>
-              <small>{t(`order.summary.${k}`)}</small>
-            </span>
-            <kbd aria-hidden="true">{HOTKEY_LABELS[k]}</kbd>
-          </button>
-        ))}
-      </div>
+  // Подробиці лежать одразу під вибраним наказом, а не в кінці списку: видно, до якого наказу вони належать
+  const details = (
+    <>
       <p className="hint order-hint">{t(`order.hint.${type}`)}</p>
       {order?.type === 'move' && (
         <>
@@ -107,6 +94,27 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
           <label> {t('order.landing')} {pick(order.to, convoyDestinations(map), name, (to) => onChange({ ...order, to }))}</label>
         </>
       )}
+    </>
+  )
+  return (
+    <div className="order-panel">
+      <UnitTitle key={unit.id} unit={unit} where={`${powerName(unit.owner)} · ${name(unit.at)}`} onRename={onRename} />
+      <div className="order-kinds" role="group" aria-label={t('order.label')}>
+        {kinds.map((k) => (
+          <Fragment key={k}>
+            <button type="button" aria-pressed={type === k} className={type === k ? 'active' : undefined}
+              title={`${t(`order.hint.${k}`)} (${HOTKEY_LABELS[k]})`} aria-keyshortcuts={HOTKEY_LABELS[k]} onClick={() => type !== k && set(k)}>
+              <span className="swatch" style={{ background: ORDER_COLORS[k] }} aria-hidden="true" />
+              <span className="order-kind-copy">
+                <span>{t(`order.type.${k}`)}</span>
+                <small>{t(`order.summary.${k}`)}</small>
+              </span>
+              <kbd aria-hidden="true">{HOTKEY_LABELS[k]}</kbd>
+            </button>
+            {type === k && <div className="order-detail" style={{ borderColor: ORDER_COLORS[k] }}>{details}</div>}
+          </Fragment>
+        ))}
+      </div>
     </div>
   )
 }
