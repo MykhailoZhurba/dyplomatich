@@ -29,6 +29,8 @@ export const en: Record<Key, string> = {
   'settings.moveSpeed.normal': 'Normal',
   'settings.moveSpeed.fast': 'Fast',
   'settings.moveSpeed.off': 'No animation',
+  'settings.idleUnits': 'Living units',
+  'settings.idleUnits.note': 'Standing units look around and rock on the waves. Turn off on a slow computer or if it distracts you',
   'settings.tooltips': 'Province tooltip',
   'settings.tooltips.note': 'Owner, TRC and who can reach it, when the mouse is over the map',
   'settings.legend': 'Arrow legend',

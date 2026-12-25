@@ -28,6 +28,8 @@ export const uk = {
   'settings.moveSpeed.normal': 'Звичайний',
   'settings.moveSpeed.fast': 'Швидкий',
   'settings.moveSpeed.off': 'Без анімації',
+  'settings.idleUnits': 'Живі юніти',
+  'settings.idleUnits.note': 'Юніти на місці озираються й гойдаються на хвилях. Вимкніть, якщо комп’ютер слабкий чи рух відволікає',
   'settings.tooltips': 'Підказка над провінцією',
   'settings.tooltips.note': 'Власник, ТЦК і хто може дійти, коли миша над картою',
   'settings.legend': 'Легенда стрілок',

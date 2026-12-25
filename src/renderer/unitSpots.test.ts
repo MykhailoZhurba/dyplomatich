@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createGame, type Unit } from '../core'
+import { createGame } from '../core'
 import { MAPS, demoMap, demoView } from './mapData'
-import { CITY_BOX, FLEET_BOX, SQUAD_BOX, armySpot, boxesOverlap, facingOf, fleetSpot, inside, parsePolys, squadFits, squadSlots } from './unitSpots'
+import { boxesOverlap, boxOf, fits, inside, maskOf, parsePolys } from './fitShape'
+import { armySpot, CITY_OUTLINE, citySpot, facingOf, FLEET_OUTLINE, fleetSpot, SQUAD_OUTLINE, squadSlots } from './unitSpots'
 
 /** Фактично 29 пар (було 124) з невеликим запасом */
 const LIMIT = 32
@@ -21,46 +22,37 @@ describe('місця юнітів на карті', () => {
     expect(inside(polys, [20, 5])).toBe(false)
   })
 
-  it('флот у порту малюється у воді', () => {
-    const state = createGame(demoMap)
-    const seaPolys = (id: string) => parsePolys(demoView.geometry[id]!.path)
-    for (const u of state.units.filter((x: Unit) => x.type === 'fleet')) {
-      const p = fleetSpot(demoMap, demoView, u)!
-      const water = Object.values(demoMap.provinces).filter((x) => x.type === 'water')
-      expect(water.some((w) => inside(seaPolys(w.id), p))).toBe(true)
-    }
-  })
+  describe.each(['europe', 'demo'])('карта %s: значки не вилазять за кордони', (id) => {
+    const { map, view } = MAPS[id]!
+    const polysOf = (prov: string) => parsePolys(view.geometry[prov]!.path)
+    const land = Object.values(map.provinces).filter((p) => p.type !== 'water' && !p.impassable)
 
-  it('на карті Європи кожен стартовий флот стоїть на воді', () => {
-    const { map, view } = MAPS['europe']!
-    const state = createGame(map)
-    const water = Object.values(map.provinces).filter((x) => x.type === 'water').map((w) => parsePolys(view.geometry[w.id]!.path))
-    const fleets = state.units.filter((x: Unit) => x.type === 'fleet')
-    expect(fleets.length).toBeGreaterThan(0)
-    for (const u of fleets) expect(water.some((polys) => inside(polys, fleetSpot(map, view, u)!))).toBe(true)
-  })
+    it.each([1, 2, 3])('армії (%i в провінції) лежать цілком у ній', (count) => {
+      for (const p of land) {
+        const mask = maskOf([polysOf(p.id)])
+        const spots = Array.from({ length: count }, (_, i) => armySpot(map, view, { at: p.id }, i, count)!)
+        for (const s of spots) expect(fits(mask, SQUAD_OUTLINE, s.p, s.scale), p.id).toBe(true)
+        expect(new Set(spots.map((s) => s.p.join())).size, p.id).toBe(count)
+      }
+    })
 
-  it('кожен загін Європи лежить цілком у своїй провінції (за потреби зменшений) і зазвичай не накриває міст', () => {
-    const { map, view } = MAPS['europe']!
-    const state = createGame(map)
-    const cities = Object.values(map.provinces).flatMap((p) => (p.supplyCenter ? [view.geometry[p.id]!.sc] : []))
-    let overlapping = 0
-    for (const u of state.units.filter((x: Unit) => x.type === 'army')) {
-      const spot = armySpot(map, view, u)!
-      const polys = parsePolys(view.geometry[u.at]!.path)
-      expect(squadFits(polys, spot.p, spot.scale), `${u.id} у ${u.at}`).toBe(true)
-      const box = { l: SQUAD_BOX.l * spot.scale, r: SQUAD_BOX.r * spot.scale, t: SQUAD_BOX.t * spot.scale, b: SQUAD_BOX.b * spot.scale }
-      if (cities.some((c) => boxesOverlap(spot.p, box, c, CITY_BOX))) overlapping++
-    }
-    expect(overlapping).toBeLessThanOrEqual(14) // лише крихітні провінції, де місто займає майже все
-  })
+    it('міста ТЦК лежать цілком у своїй провінції й не збігаються із загоном', () => {
+      for (const p of land.filter((x) => x.supplyCenter)) {
+        const city = citySpot(map, view, p.id)!
+        const army = armySpot(map, view, { at: p.id })!
+        expect(fits(maskOf([polysOf(p.id)]), CITY_OUTLINE, city.p, city.scale), p.id).toBe(true)
+        expect(boxesOverlap(city.p, boxOf(CITY_OUTLINE, city.scale / 2), army.p, boxOf(SQUAD_OUTLINE, army.scale / 2)), p.id).toBe(false)
+      }
+    })
 
-  it('флоти стартової позиції Європи майже не накривають міст', () => {
-    const { map, view } = MAPS['europe']!
-    const state = createGame(map)
-    const cities = Object.values(map.provinces).flatMap((p) => (p.supplyCenter ? [view.geometry[p.id]!.sc] : []))
-    const covering = state.units.filter((u: Unit) => u.type === 'fleet' && cities.some((c) => boxesOverlap(fleetSpot(map, view, u)!, FLEET_BOX, c, CITY_BOX)))
-    expect(covering.length).toBeLessThanOrEqual(2) // лише тісні береги, де місце ділять із сусіднім флотом
+    it('кораблі лежать цілком у воді: у морі в своїй зоні, у порту в сусідніх морях', () => {
+      for (const at of Object.keys(map.fleetAdj)) {
+        const home = at.split('/')[0]!
+        const near = map.provinces[home]!.type === 'water' ? [home] : map.fleetAdj[at]!.map((n) => n.split('/')[0]!).filter((n) => map.provinces[n]!.type === 'water')
+        const s = fleetSpot(map, view, { at })!
+        expect(fits(maskOf(near.map(polysOf)), FLEET_OUTLINE, s.p, s.scale), at).toBe(true)
+      }
+    })
   })
 
   it('загін дивиться на чужу провінцію', () => {
@@ -72,9 +64,11 @@ describe('місця юнітів на карті', () => {
   describe('флоти Європи разом', () => {
     const { map, view } = MAPS['europe']!
     const nodes = Object.keys(map.fleetAdj).sort()
-    const spotOf = (at: string) => fleetSpot(map, view, { id: 'x', owner: 'GBR', type: 'fleet', at } as Unit)!
-    const overlaps = (a: string, b: string) => boxesOverlap(spotOf(a), FLEET_BOX, spotOf(b), FLEET_BOX)
-    const seaAt = (at: string): boolean => (map.fleetAdj[at] ?? []).some((n) => inside(parsePolys(view.geometry[n.split('/')[0]!]!.path), spotOf(at)))
+    const spotOf = (at: string) => fleetSpot(map, view, { at })!
+    const overlaps = (a: string, b: string) => {
+      const [s, o] = [spotOf(a), spotOf(b)]
+      return boxesOverlap(s.p, boxOf(FLEET_OUTLINE, s.scale), o.p, boxOf(FLEET_OUTLINE, o.scale))
+    }
 
     it('Лондон і Голландія, Ла-Манш і Пікардія не накладаються', () => {
       const first = (id: string) => nodes.find((n) => n === id || n.startsWith(`${id}/`))!
@@ -88,19 +82,15 @@ describe('місця юнітів на карті', () => {
       expect(n).toBeLessThanOrEqual(LIMIT)
     })
 
-    it('точка кожного флоту лежить у морі, сусідньому з його вузлом, і рахується швидко', () => {
-      for (const at of nodes) {
-        const sea = map.provinces[at.split('/')[0]!]?.type === 'water'
-        const ok = sea ? inside(parsePolys(view.geometry[at]!.path), spotOf(at)) : seaAt(at)
-        expect(ok, at).toBe(true)
-      }
-    })
-
-    it('обчислення місць усіх флотів швидше за 500 мс', () => {
-      const fresh = { ...view }
-      const t = performance.now()
-      fleetSpot(map, fresh, { id: 'x', owner: 'GBR', type: 'fleet', at: nodes[0]! } as Unit)
-      expect(performance.now() - t).toBeLessThan(500)
+    it('обчислення місць усіх флотів не гальмує відкриття карти', () => {
+      // Найкращий із трьох замірів: інші тести поруч можуть забрати процесор
+      const times = [1, 2, 3].map(() => {
+        const fresh = { ...view }
+        const t = performance.now()
+        fleetSpot(map, fresh, { at: nodes[0]! })
+        return performance.now() - t
+      })
+      expect(Math.min(...times)).toBeLessThan(500)
     })
   })
 })
