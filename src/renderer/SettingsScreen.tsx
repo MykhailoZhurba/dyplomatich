@@ -51,6 +51,7 @@ function ScreenTab() {
       <Option title={t('settings.moveSpeed')} note={t('settings.moveSpeed.note')}>
         <Choice label={t('settings.moveSpeed')} value={s.moveSpeed} options={MOVE_SPEEDS.map((x) => [x, t(`settings.moveSpeed.${x}`)] as const)} onChange={(moveSpeed) => setSettings({ moveSpeed })} />
       </Option>
+      <Toggle title={t('settings.idleUnits')} note={t('settings.idleUnits.note')} on={s.idleUnits} onChange={(idleUnits) => setSettings({ idleUnits })} />
       <Toggle title={t('settings.tooltips')} note={t('settings.tooltips.note')} on={s.tooltips} onChange={(tooltips) => setSettings({ tooltips })} />
       <Toggle title={t('settings.legend')} note={t('settings.legend.note')} on={s.legend} onChange={(legend) => setSettings({ legend })} />
     </>

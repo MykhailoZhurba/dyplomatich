@@ -11,6 +11,8 @@ export type MoveSpeed = (typeof MOVE_SPEEDS)[number]
 export interface Settings {
   fullscreen: boolean
   moveSpeed: MoveSpeed
+  /** Юніти на місці ворушаться (озираються, гойдаються на хвилях) */
+  idleUnits: boolean
   /** Підказка над провінцією під мишею */
   tooltips: boolean
   /** Легенда стрілок унизу карти */
@@ -28,6 +30,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   fullscreen: false,
   moveSpeed: 'normal',
+  idleUnits: true,
   tooltips: true,
   legend: true,
   autoSummary: true,
@@ -38,7 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const KEY = 'settings'
 /** Тривалість руху юніта, мс (CSS-змінна --move-ms) */
-const MOVE_MS: Record<MoveSpeed, number> = { normal: 900, fast: 350, off: 0 }
+const MOVE_MS: Record<MoveSpeed, number> = { normal: 1400, fast: 500, off: 0 }
 
 /** Читає збережене: невідомі поля й неправильні типи стають типовими значеннями */
 export function parseSettings(raw: string | null): Settings {
@@ -50,12 +53,13 @@ export function parseSettings(raw: string | null): Settings {
     // зіпсований запис: беремо типові
   }
   const d = DEFAULT_SETTINGS
-  const bool = (k: 'fullscreen' | 'tooltips' | 'legend' | 'autoSummary' | 'orderCheck' | 'chatOpen'): boolean => (typeof o[k] === 'boolean' ? o[k] : d[k])
+  const bool = (k: 'fullscreen' | 'idleUnits' | 'tooltips' | 'legend' | 'autoSummary' | 'orderCheck' | 'chatOpen'): boolean => (typeof o[k] === 'boolean' ? o[k] : d[k])
   const speed = MOVE_SPEEDS.find((s) => s === o['moveSpeed']) ?? d.moveSpeed
   const volume = typeof o['volume'] === 'number' && Number.isFinite(o['volume']) ? Math.min(100, Math.max(0, Math.round(o['volume']))) : d.volume
   return {
     fullscreen: bool('fullscreen'),
     moveSpeed: speed,
+    idleUnits: bool('idleUnits'),
     tooltips: bool('tooltips'),
     legend: bool('legend'),
     autoSummary: bool('autoSummary'),
@@ -84,6 +88,7 @@ function applyMotion(): void {
   const root = document.documentElement
   root.style.setProperty('--move-ms', `${MOVE_MS[current.moveSpeed]}ms`)
   root.toggleAttribute('data-still', current.moveSpeed === 'off')
+  root.toggleAttribute('data-calm', !current.idleUnits)
 }
 
 /** Змінює налаштування: діє одразу й запам'ятовується */

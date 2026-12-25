@@ -5,11 +5,10 @@ import { useA11y } from './a11y'
 import { PatternDef } from './PatternDef'
 import { SMALL_PATTERN_SCALE } from './PowerIcon'
 import { fitLabel, powerName, provinceName, safe, t, unitName, useLang } from './i18n'
-import soldierImg from './assets/soldier.png?inline'
 import { cityImage } from './cityStyles'
-import fleetImg from './assets/fleet.png?inline'
+import { ShipMark, SquadMark, TintFilter, trackMarch, UnitSheets } from './UnitMark'
 import { ORDER_COLORS } from './orderLook'
-import { armySpot, facingOf, fleetSpot, squadSlots } from './unitSpots'
+import { armySpot, facingOf, fleetSpot } from './unitSpots'
 import type { MapView as View } from './mapData'
 import type { UnitFx } from './eventReplay'
 import { DRAG_THRESHOLD, fitPoints, MAX_ZOOM, panBox, zoomAt, type Box } from './mapZoom'
@@ -86,9 +85,6 @@ const onActivate = (action: () => void) => (e: React.KeyboardEvent) => {
 }
 const TOKEN_R = 21
 const CITY_SIZE = 76
-const UNIT_SIZE = 74
-/** Розмір солдатика й відстань між ними: 70% від попереднього (-30%) */
-const SOLDIER_SIZE = 29.4
 
 /** Зірка ЦС з центром у (0,0) */
 export const STAR = (() => {
@@ -288,19 +284,8 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
           <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#000" floodOpacity="0.45" />
         </filter>
-        {/* Тонування білих частин 3D моделей кольором держави (темні деталі лишаються темними) */}
-        {Object.entries(view.powers).map(([id, look]) => (
-          <filter key={id} id={`tint-${id}`} colorInterpolationFilters="sRGB">
-            <feFlood floodColor={look.color} result="c" />
-            <feComposite in="c" in2="SourceAlpha" operator="in" result="cc" />
-            <feBlend in="SourceGraphic" in2="cc" mode="multiply" result="m" />
-            <feComponentTransfer in="m">
-              <feFuncR type="linear" slope="1.4" />
-              <feFuncG type="linear" slope="1.4" />
-              <feFuncB type="linear" slope="1.4" />
-            </feComponentTransfer>
-          </filter>
-        ))}
+        {Object.entries(view.powers).map(([id, look]) => <TintFilter key={id} id={`tint-${id}`} color={look.color} />)}
+        <UnitSheets map={map} units={state.units} />
         {colourblind && powerIds.map((id, i) => (
           <g key={`pat-${id}`}>
             <PatternDef id={`pat-${i}`} index={i} />
@@ -411,7 +396,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
             </text>
             {p.supplyCenter && (
               <g transform={`translate(${g.sc[0]} ${g.sc[1]})`}>
-                <image href={cityImage(p.id)} x={-CITY_SIZE / 2} y={-CITY_SIZE * 0.62} width={CITY_SIZE} height={CITY_SIZE} />
+                <image href={cityImage(map, p)} x={-CITY_SIZE / 2} y={-CITY_SIZE * 0.62} width={CITY_SIZE} height={CITY_SIZE} />
                 <g transform={`translate(${CITY_SIZE * 0.3} ${-CITY_SIZE * 0.45}) scale(0.9)`} filter="url(#shadow)">
                   <circle r={13} fill="#f7efd8" stroke={INK} strokeWidth={1.5} />
                   <polygon className="owner-fill" points={STAR} style={{ fill: ownerColor(p.id) ?? '#b9a57a' }} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
@@ -476,6 +461,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return (
           <g key={u.id} className={`unit${isSel ? ' selected' : ''}`} transform={`translate(${pos[0]} ${pos[1]})`} style={{ transform: `translate(${pos[0]}px, ${pos[1]}px)` }} data-unit={u.id}
             role={onSelectUnit ? 'button' : undefined} tabIndex={onSelectUnit ? 0 : undefined} aria-label={name} aria-pressed={onSelectUnit ? isSel : undefined}
+            onTransitionRun={trackMarch} onTransitionEnd={trackMarch} onTransitionCancel={trackMarch}
             onClick={pick} onKeyDown={onActivate(pick)}>
             {!tooltip && <title>{name}</title>}
             {/* Рамка вибору, підсвітка й клікабельна зона збігаються із силуетом значка */}
@@ -491,17 +477,14 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
                   <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
                   {patOf(u.owner, true) && <ellipse cy={12} rx={TOKEN_R + 5} ry={12} fill={patOf(u.owner, true)} />}
                   {/* Загін із шести солдатиків трикутником, вістрям до найближчої чужої країни */}
-                  {squadSlots(facingOf(map, view, state, u)).map(([sx, sy], i) => (
-                    <image key={i} href={soldierImg} x={sx - SOLDIER_SIZE / 2} y={sy * 0.7 - SOLDIER_SIZE * 0.78 + 6} width={SOLDIER_SIZE} height={SOLDIER_SIZE}
-                      filter={`url(#tint-${u.owner})`} />
-                  ))}
+                  <SquadMark unit={u} angle={facingOf(map, view, state, u)} />
                 </g>
               ) : (
                 <>
-                  <ellipse cy={14} rx={TOKEN_R + 6} ry={10} fill="#000" fillOpacity={0.3} />
-                  <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={color} stroke="#f7efd8" strokeWidth={2.5} />
-                  {patOf(u.owner, true) && <ellipse cy={13} rx={TOKEN_R + 3} ry={8} fill={patOf(u.owner, true)} />}
-                  <image href={fleetImg} x={-UNIT_SIZE / 2} y={-UNIT_SIZE * 0.72} width={UNIT_SIZE} height={UNIT_SIZE} filter={`url(#tint-${u.owner})`} />
+                  <ellipse cy={9} rx={TOKEN_R + 14} ry={11} fill="#000" fillOpacity={0.3} />
+                  <ellipse cy={8} rx={TOKEN_R + 11} ry={9} fill={color} fillOpacity={0.85} stroke="#f7efd8" strokeWidth={2.5} />
+                  {patOf(u.owner, true) && <ellipse cy={8} rx={TOKEN_R + 11} ry={9} fill={patOf(u.owner, true)} />}
+                  <ShipMark unit={u} />
                 </>
               )}
             </g>

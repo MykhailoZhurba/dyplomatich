@@ -31,6 +31,23 @@
 @keyframes unit-in { from { opacity: 0; } to { opacity: 1; } }
 /* Перефарбування провінцій і ТЦК: після прибуття юнітів */
 .owner-fill { transition: fill 0.7s ease, fill-opacity 0.7s ease; transition-delay: var(--move-ms); }
+/* Кадри юнітів (UnitMark.tsx): вікно 100 × 100 одиниць, смуга з 8 кадрів, 0-3 спокій і 4-7 рух. Кадри перемикаються
+   стрибком, без проміжних положень, тож карта перемальовується лише кілька разів на секунду */
+.army .frames { animation: army-idle 8s step-end infinite; }
+.fleet .frames { animation: fleet-idle 2s steps(4) infinite; }
+.unit[data-moving] .army .frames { animation: march 0.56s steps(4) infinite; }
+.unit[data-moving] .fleet .frames { animation: march 0.64s steps(4) infinite; }
+:root[data-calm] .unit:not([data-moving]) .frames { animation: none; }
+.unit[data-heading='left'] .fleet, .unit[data-moving][data-heading='left'] .army { transform: scaleX(-1); }
+.unit[data-heading='right'] .fleet, .unit[data-moving][data-heading='right'] .army { transform: none; }
+@keyframes army-idle {
+  0%, 37.5%, 50%, 75%, 93.75% { transform: translateX(0); }
+  31.25%, 43.75% { transform: translateX(-100px); }
+  62.5% { transform: translateX(-200px); }
+  81.25% { transform: translateX(-300px); }
+}
+@keyframes fleet-idle { to { transform: translateX(-400px); } }
+@keyframes march { from { transform: translateX(-400px); } to { transform: translateX(-800px); } }
 .unit:hover .token { filter: brightness(1.12); }
 .unit:focus-visible { outline: none; }
 .unit .focus-ring { opacity: 0; pointer-events: none; }

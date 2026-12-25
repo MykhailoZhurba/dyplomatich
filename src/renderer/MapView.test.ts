@@ -31,3 +31,13 @@ describe('MapView move animation markup', () => {
     expect(markup).toMatch(/class="owner-fill"[^>]*style="fill:#e6d8b0;fill-opacity:0"/)
   })
 })
+
+describe('MapView unit art', () => {
+  it('кладе кожну смугу кадрів у документ один раз, а солдатики на неї посилаються', () => {
+    const state = createGame(map)
+    const markup = renderToStaticMarkup(createElement(MapView, { map, view, state }))
+    const armies = state.units.filter((u) => u.type === 'army')
+    expect(markup.match(/id="sheet-army-AUH"/g)).toHaveLength(1)
+    expect(markup.match(/href="#sheet-army-/g)).toHaveLength(armies.length * 6)
+  })
+})
