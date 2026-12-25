@@ -49,3 +49,7 @@ the two plugins below from their GitHub marketplaces.
   editor`. Its automatic design-check hooks are not installed; see
   `skills/impeccable/SOURCE.md` for what was left out and how the engine
   binary is fetched.
+- `skills/unslop/`: the [unslop](https://github.com/heydamir/unslop) design
+  skill by Damir Sokolovsky (CC BY 4.0). Run e.g. `/unslop the lobby screen`:
+  it lists what looks AI-generated, proposes a direction and waits for your
+  answer before editing. No hooks; see `skills/unslop/SOURCE.md`.
