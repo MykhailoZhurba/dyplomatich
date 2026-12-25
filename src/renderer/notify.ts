@@ -1,6 +1,7 @@
 import type { GameMap, PowerId } from '../core'
 import { buildSlots, formStatus } from '../core'
 import type { ChatMessage, PlayerView } from '../shared/protocol'
+import { can } from '../shared/roles'
 
 /** Подія, про яку варто сповістити гравця, коли вікно не у фокусі */
 export type NotifyEvent =
@@ -35,6 +36,12 @@ function needsInput(map: GameMap, v: PlayerView, power: PowerId): boolean {
   }
 }
 
+/** Чи здаєте накази саме ви: радникам і міністрам про здачу не нагадуємо */
+const commands = (v: PlayerView): boolean => {
+  const me = v.players.find((p) => p.id === v.you)
+  return !me || can(me, 'army')
+}
+
 /** Держави з гравцем чи ботом, які мають здати щось і ще не здали */
 export function pendingPowers(map: GameMap, v: PlayerView): PowerId[] {
   const held = new Set<PowerId>([...v.players.flatMap((p) => (p.power ? [p.power] : [])), ...v.bots.map((b) => b.power)])
@@ -52,6 +59,7 @@ export function detectViewEvents(prev: PlayerView | null, next: PlayerView, map:
     if ((phase === 'move' || phase === 'retreat' || phase === 'form') && needsInput(map, next, me)) out.push({ kind: 'phase', turn: next.state.turn, phase })
     return out
   }
+  if (!commands(next)) return out
   const before = pendingPowers(map, prev)
   const after = pendingPowers(map, next)
   if (before.length > 1 && before.includes(me) && after.length === 1 && after[0] === me) out.push({ kind: 'last' })
@@ -62,16 +70,16 @@ export function detectViewEvents(prev: PlayerView | null, next: PlayerView, map:
 export function deadlineWarning(map: GameMap, v: PlayerView, hostNow: number, warnedAt: number | null): NotifyEvent | null {
   const d = v.deadline
   const me = v.yourPower
-  if (!d || !me || !v.started || d.at === warnedAt) return null
+  if (!d || !me || !v.started || !commands(v) || d.at === warnedAt) return null
   const left = d.at - hostNow
   if (left <= 0 || left > DEADLINE_WARN_MS) return null
   return pendingPowers(map, v).includes(me) ? { kind: 'deadline' } : null
 }
 
 /** Нові приватні повідомлення мені: не мої, ще не показані, не з історії чату */
-export function freshPrivateMessages(messages: ChatMessage[], me: PowerId | null, seen: ReadonlySet<number>, hostNow: number): ChatMessage[] {
+export function freshPrivateMessages(messages: ChatMessage[], me: PowerId | null, seen: ReadonlySet<number>, hostNow: number, you?: string): ChatMessage[] {
   if (!me) return []
-  return messages.filter((m) => m.to === me && m.from !== me && !seen.has(m.id) && hostNow - m.at <= FRESH_CHAT_MS)
+  return messages.filter((m) => m.to === me && (m.from !== me || (!!m.by && m.by.id !== you)) && !seen.has(m.id) && hostNow - m.at <= FRESH_CHAT_MS)
 }
 
 /** Різниця годинників: додайте її до свого `Date.now()`, щоб отримати час хоста */

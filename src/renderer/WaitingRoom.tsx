@@ -3,6 +3,8 @@ import type { BotLevel } from '../bot'
 import type { GameMap } from '../core'
 import type { HostInfo } from '../shared/api'
 import type { PlayerView } from '../shared/protocol'
+import { crewOf, powersWith, roleFree, roleOf, type Role } from '../shared/roles'
+import { crewLine, RoleSelect } from './Crew'
 import { GameSetupPanel } from './GameSetup'
 import { DEFAULT_DRAFT, draftToSetup, type SetupDraft } from './setupDraft'
 import { powerName, safe, t, tr, useLang } from './i18n'
@@ -23,7 +25,19 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
   const [copied, setCopied] = useState(false)
   const [level, setLevel] = useState<BotLevel>('easy')
   const [draft, setDraft] = useState<SetupDraft>(DEFAULT_DRAFT)
-  const taken = new Map(view.players.filter((p) => p.power).map((p) => [p.power as string, safe(p.name)]))
+  // Місце, яке ви займаєте чи займете: роль обирають до держави, а зміна ролі у своїй державі діє одразу
+  const me = view.players.find((p) => p.id === view.you)
+  const [wanted, setWanted] = useState<Role>('head')
+  const role = (me && roleOf(me)) ?? wanted
+  const crew = (p: string) => crewOf(view.players, p).filter((x) => x.id !== view.you)
+  const pickRole = (r: Role) => {
+    setWanted(r)
+    if (view.yourPower) window.net?.claim(view.yourPower, r)
+  }
+  const taken = new Map(view.players.flatMap((p) => (p.power ? [[p.power, crewLine(view.players, p.power)] as const] : [])))
+  // Кожній державі з людьми потрібен хтось, хто здаватиме накази
+  const led = powersWith(view.players, 'army')
+  const leaderless = [...taken.keys()].filter((p) => !led.includes(p))
   const botPowers = new Set(view.bots.map((b) => b.power))
   const copy = async () => {
     if (!info) return
@@ -62,6 +76,12 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
           <option value="hard">{t('solo.level.hard')}</option>
           <option value="veteran">{t('solo.level.veteran')}</option>
         </select></label>}
+        {!watching && (
+          <>
+            <label>{t('room.role')}<RoleSelect role={role} crew={view.yourPower ? crew(view.yourPower) : []} onChange={pickRole} /></label>
+            <p className="hint">{t(`role.can.${role}`)} {t('room.roleHint')}</p>
+          </>
+        )}
         <div className="powers">
           {map.powers.map((p) => {
             const holder = taken.get(p)
@@ -69,7 +89,8 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
             const isBot = botPowers.has(p)
             return (
               <span key={p} className="row">
-                <button className={mine ? 'power mine' : 'power'} disabled={(!!holder && !mine) || isBot || watching} onClick={() => window.net?.claim(p)}
+                <button className={mine ? 'power mine' : 'power'} disabled={isBot || watching || (!mine && !roleFree(crew(p), role))} title={!isBot && !mine && !roleFree(crew(p), role) ? t('room.roleTaken') : undefined}
+                  onClick={() => window.net?.claim(p, role)}
                   style={{ borderColor: mapView.powers[p]?.color }}>
                   <span className="dot" style={{ background: mapView.powers[p]?.color }} />
                   {powerName(mapView.powers[p], p)}
@@ -86,16 +107,17 @@ export function WaitingRoom({ view, map, mapView, info, isHost, onLeave }: Props
           ? <GameSetupPanel map={map} view={mapView} draft={draft} onChange={setDraft} unclaimed={listed} keep={claimed} />
           : <p className="hint">{t('room.neutralNote')}</p>}
         {isHost && (clash || !checked.ok) && <p className="error" role="alert">{clash ? t('setup.claimedRemoved') : tr(checked.ok ? '' : checked.error)}</p>}
+        {leaderless.length > 0 && <p className="error" role="alert">{t('room.leaderless', { powers: leaderless.map((p) => powerName(mapView.powers[p], p)).join(', ') })}</p>}
         <h3>{t('room.players')}</h3>
         <ul className="log">
           {view.players.filter((p) => !p.spectator).map((p) => (
-            <li key={p.id}>{p.name} {p.connected ? '' : t('room.offline')} {p.power ? `— ${powerName(mapView.powers[p.power], p.power)}` : ''}</li>
+            <li key={p.id}>{p.name} {p.connected ? '' : t('room.offline')} {p.power ? `— ${powerName(mapView.powers[p.power], p.power)}, ${t(`role.${roleOf(p) as Role}`)}` : ''}</li>
           ))}
         </ul>
         {spectators.length > 0 && <p className="hint">{t('room.spectators', { n: spectators.length })}: {spectators.map((p) => safe(p.name)).join(', ')}</p>}
         <div className="row">
           {isHost
-            ? <button className="primary" disabled={!ready || !checked.ok || clash} onClick={() => checked.ok && window.net?.start(checked.setup)}>{t('room.start')}</button>
+            ? <button className="primary" disabled={!ready || !checked.ok || clash || leaderless.length > 0} onClick={() => checked.ok && window.net?.start(checked.setup)}>{t('room.start')}</button>
             : <span className="hint">{t('room.waitHost')}</span>}
           <button className="ghost" onClick={onLeave}>{t('common.leave')}</button>
         </div>

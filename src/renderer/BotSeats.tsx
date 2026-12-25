@@ -17,10 +17,7 @@ export function BotSeats({ view, map, mapView }: Props) {
   const net = window.net
   const [level, setLevel] = useState<BotLevel>('easy')
   const botOf = new Map(view.bots.map((b) => [b.power, b]))
-  const away = (power: string) => {
-    const holder = view.players.find((p) => p.power === power)
-    return !holder || !holder.connected
-  }
+  const away = (power: string) => view.players.every((p) => p.power !== power || !p.connected)
   const rows = map.powers.filter((p) => !view.state.eliminated.includes(p) && (botOf.has(p) || away(p)))
   return (
     <section className="card">

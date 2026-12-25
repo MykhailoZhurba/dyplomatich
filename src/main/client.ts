@@ -1,5 +1,6 @@
 import WebSocket from 'ws'
 import type { Build, Clause, Order, PowerId, RetreatChoice } from '../core'
+import type { Role } from '../shared/roles'
 import { PROTOCOL_VERSION, parseMapPart, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
 
 export interface ClientEvents {
@@ -107,8 +108,8 @@ export class GameClient {
   getReplay(): void {
     this.send({ t: 'getReplay' })
   }
-  claim(power: PowerId): void {
-    this.send({ t: 'claim', power })
+  claim(power: PowerId, role?: Role): void {
+    this.send({ t: 'claim', power, ...(role ? { role } : {}) })
   }
   /** Голос за нічию чи його відкликання */
   draw(vote: boolean): void {

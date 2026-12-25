@@ -4,6 +4,7 @@ import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
 import type { MapIssue } from './mapCheck'
 import type { MapView } from './maps'
+import type { Role } from './roles'
 import type { GameRecord } from './stats'
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
@@ -70,7 +71,7 @@ export interface HostDebug {
   frames: ReplayFrame[]
   log: string[]
   orders: AdminInfo
-  players: { id: string; name: string; power: PowerId | null; connected: boolean }[]
+  players: { id: string; name: string; power: PowerId | null; role?: Role; connected: boolean }[]
   bots: [PowerId, BotLevel][]
 }
 
@@ -89,7 +90,9 @@ export interface NetApi {
   exportSave(id: string): Promise<Result<{ saved: boolean }>>
   /** Додати партію з файлу (діалог у main). id відсутній, якщо діалог закрито */
   importSave(): Promise<Result<{ id?: string }>>
-  claim(power: PowerId): void
+  claim(power: PowerId, role?: Role): void
+  /** Лише хост: посадити людину на роль у державі чи зняти з неї (`power` null), зокрема під час гри */
+  setSeat(player: string, power: PowerId | null, role?: Role): Promise<Result>
   /** Голос за нічию (`true`) чи його відкликання */
   draw(vote: boolean): void
   /** Лише хост: розпочати гру з режимом перемоги й налаштуваннями партії (їх перевіряє хост) */

@@ -1,5 +1,6 @@
 import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
+import { isRole, type Role } from './roles'
 import { MAX_CLAUSES, MAX_UNIT_NAME, type AdminEdit, type Build, type Clause, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice, type TurnSummary } from '../core'
 
 /** Версія протоколу. Нові можливості позначаються прапорцями в join, щоб новий клієнт міг грати зі старим хостом */
@@ -18,7 +19,8 @@ export const CHAT_SYSTEM = 'host'
 
 export type ClientMsg =
   | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true; /** приєднатися глядачем: без держави, зі затримкою в один хід */ spectate?: true }
-  | { t: 'claim'; power: PowerId }
+  /** `role`: місце в державі, без нього глава держави (так просять старі клієнти) */
+  | { t: 'claim'; power: PowerId; role?: Role }
   /** Голос за нічию (`true`) чи його відкликання; діє в будь-якій фазі, поки гра йде */
   | { t: 'draw'; vote: boolean }
   /** `betray`: з ким розірвати союз одночасно з виконанням цих наказів (таємно до розрахунку) */
@@ -31,7 +33,7 @@ export type ClientMsg =
   | { t: 'ally'; action: 'propose' | 'accept' | 'decline' | 'break' | 'announce'; other: PowerId }
   /** Договір з пунктами. `propose`: `other` і `clauses`; решта дій: `id` договору, `other` це друга сторона */
   | { t: 'treaty'; action: 'propose' | 'accept' | 'decline' | 'cancel' | 'announce'; other: PowerId; clauses?: Clause[]; id?: number }
-  /** `to`: 'all' (загальний чат) або держава (приватне повідомлення) */
+  /** `to`: 'all' (загальний чат) або держава (приватне повідомлення; власна держава це внутрішня рада) */
   | { t: 'chat'; to: string; text: string }
   /** Прохання до бота `bot` підтримати атаку юніта `unit` на провінцію `to` або (без `to`) його оборону */
   | { t: 'help'; bot: PowerId; unit: string; to?: string }
@@ -48,14 +50,18 @@ export interface ChatMessage {
   /** Час хоста, мс від епохи */
   at: number
   text: string
+  /** Хто з людей держави написав; лише коли державою керують кілька людей */
+  by?: { id: string; name: string; role: Role }
 }
 
 export type ErrorCode = 'bad_message' | 'bad_password' | 'bad_version' | 'not_joined' | 'wrong_phase' | 'not_allowed' | 'full'
 
-interface PlayerInfo {
+export interface PlayerInfo {
   id: string
   name: string
   power: PowerId | null
+  /** Роль у державі; старий хост її не надсилає, тоді це глава держави */
+  role?: Role
   connected: boolean
   /** Глядач: без держави, бачить гру із затримкою */
   spectator?: true
@@ -76,6 +82,8 @@ export interface PlayerView {
   state: GameState
   /** Держави, які вже здали накази поточної фази (самі накази не передаються) */
   submitted: PowerId[]
+  /** Хто з вашої держави останнім здав накази поточної фази (id гравця) */
+  submittedBy?: string
   myOrders: Order[]
   /** З ким ви вирішили розірвати союз у цей хід */
   myBetray: PowerId[]
@@ -167,7 +175,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
       return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}), ...(raw['spectate'] === true ? { spectate: true as const } : {}) }
     case 'claim':
-      return isStr(raw['power']) ? { t: 'claim', power: raw['power'] } : null
+      if (raw['role'] !== undefined && !isRole(raw['role'])) return null
+      return isStr(raw['power']) ? { t: 'claim', power: raw['power'], ...(raw['role'] !== undefined ? { role: raw['role'] } : {}) } : null
     case 'draw':
       return typeof raw['vote'] === 'boolean' ? { t: 'draw', vote: raw['vote'] } : null
     case 'orders': {

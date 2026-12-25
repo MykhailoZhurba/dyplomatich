@@ -5,6 +5,7 @@ import { buildMap, type ReplayFrame, type AdminEdit, type Build, type Clause, ty
 import type { AdminInfo, HostDebug, HostInfo, NetMap, Result, SavedGameInfo } from '../shared/api'
 import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
+import { crewOf, type Role } from '../shared/roles'
 import { findBanword } from '../shared/banwords'
 import type { GameRecord } from '../shared/stats'
 import { DEFAULT_MAP_ID, isMapId, MAPS, type MapView } from '../shared/maps'
@@ -395,7 +396,7 @@ export class NetSession {
         over: g.host.state.winners.length > 0,
         relay: !!g.relay,
         seats: [
-          ...g.host.players.flatMap((p) => (p.power ? [{ power: p.power, player: p.name }] : [])),
+          ...[...new Set(g.host.players.flatMap((p) => (p.power ? [p.power] : [])))].map((power) => ({ power, player: crewOf(g.host.players, power).map((p) => p.name).join(', ') })),
           ...g.host.bots.map(([power, bot]) => ({ power, bot }))
         ]
       }))
@@ -521,8 +522,8 @@ export class NetSession {
     }
   }
 
-  claim(power: PowerId): void {
-    this.client?.claim(power)
+  claim(power: PowerId, role?: Role): void {
+    this.client?.claim(power, role)
   }
   /** Голос за нічию (`true`) чи його відкликання */
   draw(vote: boolean): void {
@@ -550,6 +551,10 @@ export class NetSession {
   }
   removeBot(power: PowerId): void {
     this.host?.removeBot(power)
+  }
+  /** Лише хост: посадити людину на роль у державі чи зняти з неї (`power` null) */
+  setSeat(player: string, power: PowerId | null, role?: Role): Result {
+    return this.hostCall((h) => h.setSeat(player, power, role))
   }
   orders(orders: Order[], betray: PowerId[]): void {
     this.client?.submitOrders(orders, betray)

@@ -209,7 +209,7 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 .powers { display: flex; flex-wrap: wrap; gap: 8px; }
 .power { display: inline-flex; align-items: center; gap: 8px; border-width: 2px; border-style: solid; }
 .power.mine { background: rgba(214, 178, 94, 0.2); }
-.power .dot { width: 12px; height: 12px; border-radius: 50%; }
+.power .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
 .toast {
   position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
   max-width: min(640px, calc(100% - 36px)); padding: 12px 18px; border-radius: 10px;
@@ -325,7 +325,7 @@ button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
 /* Чат окремим вікном над картою: не змішується з журналом */
 .chat-window {
   position: absolute; top: 22px; left: 22px; z-index: 5;
-  width: 320px; height: 240px; min-width: 240px; min-height: 180px; max-width: calc(100% - 44px); max-height: calc(100% - 44px);
+  width: 320px; height: 340px; min-width: 240px; min-height: 180px; max-width: calc(100% - 44px); max-height: calc(100% - 44px);
   display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
   resize: both; overflow: hidden;
   background: rgba(26, 32, 41, 0.96); border: 1px solid var(--line-strong); border-radius: var(--radius);

@@ -1,3 +1,4 @@
+import { isRole } from '../shared/roles'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { isSaveId, NetSession, SAVE_MAX_BYTES } from './session'
@@ -60,9 +61,13 @@ function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore)
     if (!r.ok || r.text === undefined) return r
     return s.importSave(r.text)
   })
-  ipcMain.on('net:claim', (_e, power: unknown) => {
-    const m = parseClientMsg({ t: 'claim', power })
-    if (m?.t === 'claim') s.claim(m.power)
+  ipcMain.on('net:claim', (_e, power: unknown, role: unknown) => {
+    const m = parseClientMsg({ t: 'claim', power, role })
+    if (m?.t === 'claim') s.claim(m.power, m.role)
+  })
+  ipcMain.handle('net:setSeat', (_e, player: unknown, power: unknown, role: unknown) => {
+    if (typeof player !== 'string' || !(power === null || typeof power === 'string') || !(role === undefined || isRole(role))) return { ok: false, error: 'Некоректне повідомлення' }
+    return s.setSeat(player, power, role)
   })
   ipcMain.on('net:draw', (_e, vote: unknown) => {
     const m = parseClientMsg({ t: 'draw', vote })
