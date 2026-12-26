@@ -20,8 +20,8 @@ export class CrashScreen extends Component<{ children: ReactNode }, { error: unk
   override render(): ReactNode {
     if (this.state.error === null) return this.props.children
     return (
-      <main className="menu">
-        <section className="card" role="alert">
+      <main className="modal-back">
+        <section className="modal card" role="alert">
           <h2>{t('crash.title')}</h2>
           <p>{t('crash.text')}</p>
           <p className="hint">{String(this.state.error)}</p>
