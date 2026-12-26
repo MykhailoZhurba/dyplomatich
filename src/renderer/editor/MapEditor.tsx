@@ -13,9 +13,10 @@ import { addErrorText, addMap, hasMapLibrary } from '../mapRegistry'
 import { NeighborsPanel } from './NeighborsPanel'
 import { PowersPanel } from './PowersPanel'
 import { LabelsPanel, PropertiesPanel } from './PropertiesPanel'
+import { TraceScreen } from './trace/TraceScreen'
 import { ValidationPanel } from './ValidationPanel'
 import { ICON } from '../icon'
-import { Redo2, Undo2 } from 'lucide-react'
+import { ImageUp, Redo2, Undo2 } from 'lucide-react'
 
 const MODES: EditorMode[] = ['props', 'labels', 'neighbors', 'borders', 'powers']
 const START_MAP = 'europe'
@@ -35,7 +36,8 @@ export function MapEditor() {
   const [message, setMessage] = useState('')
   const [canvasKey, setCanvasKey] = useState(0)
   const [libTitle, setLibTitle] = useState<string | null>(null) // назва, яку вводять для «Моїх карт»; null: поле закрите
-  const saved = useRef(h.present)
+  const [tracing, setTracing] = useState(false)
+  const saved = useRef<EditorDoc | null>(h.present) // null: карта ще ніде не збережена
   const doc = h.present
   const dirty = doc !== saved.current
 
@@ -44,6 +46,7 @@ export function MapEditor() {
   const live = (next: EditorDoc) => dispatch({ type: 'live', doc: next })
 
   useEffect(() => {
+    if (tracing) return // на екрані обведення своє скасування
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && (el as HTMLInputElement).type !== 'range') return
@@ -55,7 +58,7 @@ export function MapEditor() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [tracing])
 
   const replaceDoc = (next: EditorDoc) => {
     dispatch({ type: 'reset', doc: next })
@@ -73,6 +76,15 @@ export function MapEditor() {
     setMapId(id)
     replaceDoc(bundledDoc(id))
     setMessage('')
+  }
+  /** Карта з обведення: лишається незбереженою, поки її не збережуть у файл */
+  const openTraced = (next: EditorDoc) => {
+    if (!confirmDiscard()) return
+    setMapId('')
+    replaceDoc(next)
+    saved.current = null
+    setMessage('')
+    setTracing(false)
   }
   const open = async () => {
     const r = await openBundle()
@@ -151,13 +163,17 @@ export function MapEditor() {
     })
   }
 
+  if (tracing) return <TraceScreen onBack={() => setTracing(false)} onDone={openTraced} />
+
   return (
     <div className="editor">
       <div className="editor-bar">
         <label>{t('ed.map')} <select value={mapId} onChange={(e) => changeMap(e.target.value)}>
+          {mapId === '' && <option value="">{t('trace.mapOption')}</option>}
           {bundledMapTitles().map(([id, t]) => <option key={id} value={id}>{t}</option>)}
         </select></label>
         <button onClick={() => void open()}>{t('ed.open')}</button>
+        <button onClick={() => setTracing(true)}><ImageUp {...ICON} /> {t('trace.entry')}</button>
         <button onClick={() => void save()}>{t('ed.saveAs')}</button>
         <button onClick={exportRepo}>{t('ed.export')}</button>
         {hasMapLibrary() && libTitle === null && (

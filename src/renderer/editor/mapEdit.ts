@@ -365,5 +365,5 @@ export function mergeProvinces(doc: EditorDoc, keepId: string, removeId: string)
 
 /** Перевірка карти: правила рушія плюс геометрія та ізольовані провінції (повідомлення в мові інтерфейсу) */
 export function validateDoc(doc: EditorDoc): string[] {
-  return [...new Set(checkPlayable(doc.map, doc.view).map(issueText))]
+  return [...new Set(checkPlayable(doc.map, doc.view).map((i) => issueText(i, doc.view.powers)))]
 }

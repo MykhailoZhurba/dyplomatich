@@ -44,12 +44,12 @@ describe('ліміти чужої карти', () => {
     d.map.provinces = Array.from({ length: MAP_LIMITS.provinces + 1 }, (_, i) => ({ id: `p${i}`, name: 'P', type: 'land' as const, supplyCenter: false }))
     expect(parseCode(d)).toBe('tooManyProvinces')
   })
-  it('держав менше 2 чи більше 12', () => {
+  it('держав менше або більше, ніж можна', () => {
     const one = fresh()
     one.map.powers = ['P']
     expect(parseCode(one)).toBe('powersCount')
     const many = fresh()
-    many.map.powers = Array.from({ length: 13 }, (_, i) => `P${i}`)
+    many.map.powers = Array.from({ length: MAP_LIMITS.powersMax + 1 }, (_, i) => `P${i}`)
     expect(parseCode(many)).toBe('powersCount')
   })
   it('забагато ребер', () => {

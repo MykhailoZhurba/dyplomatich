@@ -19,7 +19,12 @@ export function freePowerId(doc: EditorDoc): string {
 
 /** Колір для нової держави, ще не використаний іншою */
 export function freePowerColor(doc: EditorDoc): string {
-  const used = new Set(Object.values(doc.view.powers).map((p) => p.color.toLowerCase()))
+  return freeColor(Object.values(doc.view.powers).map((p) => p.color))
+}
+
+/** Перший колір палітри, якого немає серед зайнятих */
+export function freeColor(taken: string[]): string {
+  const used = new Set(taken.map((c) => c.toLowerCase()))
   const fromPalette = PALETTE.find((c) => !used.has(c))
   if (fromPalette) return fromPalette
   return hslHex((used.size * 47) % 360, 0.6, 0.45)

@@ -14,7 +14,7 @@ export function ValidationPanel({ doc, onSet }: { doc: EditorDoc; onSet: (doc: E
     if (!lang) return [] // мова змінює текст повідомлень
     const seen = new Map<string, Row>()
     for (const issue of checkPlayable(doc.map, doc.view)) {
-      const text = issueText(issue)
+      const text = issueText(issue, doc.view.powers)
       if (!seen.has(text)) seen.set(text, { text, issue, fixable: canFix(doc, issue) })
     }
     return [...seen.values()]

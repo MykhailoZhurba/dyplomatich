@@ -20,7 +20,8 @@ export interface MapBundle {
 export const MAP_LIMITS = {
   provinces: 400,
   powersMin: 2,
-  powersMax: 12,
+  /** На картах спільноти буває й 14 держав */
+  powersMax: 16,
   edges: 4000,
   pathLength: 20_000,
   nameLength: 40,

@@ -9,7 +9,7 @@ interface Props {
   onBack: () => void
 }
 
-const SECTION_IDS = ['goal', 'map', 'phases', 'orders', 'examples', 'battles', 'retreat', 'form', 'alliances', 'controls', 'net', 'led', 'editor'] as const
+const SECTION_IDS = ['goal', 'map', 'phases', 'orders', 'examples', 'battles', 'retreat', 'form', 'alliances', 'controls', 'net', 'led', 'editor', 'picture'] as const
 type SectionId = (typeof SECTION_IDS)[number]
 
 /** Простий розбір розмітки в рядках словника: **жирний** і `код` */
@@ -92,6 +92,7 @@ export function Guide({ onBack }: Props) {
         </Section>
         <Section id="led"><Items id="led" count={5} /></Section>
         <Section id="editor"><p>{rich(t('guide.editor.text'))}</p></Section>
+        <Section id="picture"><Items id="picture" count={5} ordered /></Section>
 
         <button className="ghost" onClick={onBack}><ArrowLeft {...ICON} />{t('guide.back')}</button>
       </article>
