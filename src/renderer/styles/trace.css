@@ -28,7 +28,8 @@
 
 .trace-tools { display: flex; }
 .trace-tools button { flex: 1; padding: 4px 8px; }
-.trace-brushes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.trace-brushes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.trace-brushes button { gap: 6px; padding: 4px 6px; font-size: 15px; }
 .trace-powers, .trace-names { list-style: none; margin: 0 0 8px; padding: 0; }
 .trace-powers li, .trace-names li { margin-bottom: 8px; }
 .trace-power { display: flex; align-items: center; gap: 4px; }
