@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_HOST_RECORDS, parseStats, STATS_MAX_BYTES, upsertRecord, type GameRecord } from '../shared/stats'
+import { replaceFile } from './replaceFile'
 
 const FILE = 'stats.json'
 
@@ -34,7 +35,7 @@ function read(path: string): GameRecord[] {
   return []
 }
 
-/** Запис через тимчасовий файл; найстаріші записи відкидаються, доки файл не вкладеться в ліміт */
+/** Найстаріші записи відкидаються, доки файл не вкладеться в ліміт */
 function write(path: string, records: GameRecord[]): void {
   let list = records
   let text = JSON.stringify({ v: 1, records: list })
@@ -43,8 +44,7 @@ function write(path: string, records: GameRecord[]): void {
     text = JSON.stringify({ v: 1, records: list })
   }
   try {
-    writeFileSync(`${path}.tmp`, text, 'utf8')
-    renameSync(`${path}.tmp`, path)
+    replaceFile(path, text)
   } catch (e) {
     console.error('Не вдалося зберегти статистику', e)
   }

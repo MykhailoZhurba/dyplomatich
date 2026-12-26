@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { parseFrames, type MapDef, type ReplayFrame } from '../core'
@@ -7,6 +7,7 @@ import { checkPlayable, parseMapBundleText, type MapBundle } from '../shared/map
 import type { MapView } from '../shared/maps'
 import { parseMapPart, parseReplayPart } from '../shared/protocol'
 import { customMapId } from './mapHash'
+import { replaceFile } from './replaceFile'
 
 /** Передача власної карти від хоста гравцям: gzip, збирання шматків, перевірка й кеш на диску */
 
@@ -129,8 +130,7 @@ export function fileMapCache(dir: string, limit = MAP_CACHE_LIMIT): MapCache {
       if (!path) return
       try {
         mkdirSync(dir, { recursive: true })
-        writeFileSync(`${path}.tmp`, canonicalJson({ map: bundle.map, view: bundle.view }), 'utf8')
-        renameSync(`${path}.tmp`, path)
+        replaceFile(path, canonicalJson({ map: bundle.map, view: bundle.view }))
         const files = readdirSync(dir)
           .filter((f) => f.endsWith('.json') && isCustomMapId(f.slice(0, -5)))
           .map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs }))

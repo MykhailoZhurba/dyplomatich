@@ -169,10 +169,11 @@ export function splitProvince(doc: EditorDoc, id: string, ringIdx: number, i: nu
   // Інші підшляхи (острови) лишаються при оригіналі
   const keepRings = rings.map((r, k) => (k === ringIdx ? keep : r))
   const parts: [string, Ring][] = [[id, keep], [newId, fresh]]
-  const joinArmy = prov.type !== 'water'
-  const joinFleet = prov.type !== 'land'
+  // Непрохідна земля сусідів не має, тож і половини її між собою не з'єднуємо
+  const joinArmy = prov.type !== 'water' && !prov.impassable
+  const joinFleet = prov.type !== 'land' && !prov.impassable
   const keptGeometry = { ...g, path: serializePath(keepRings) }
-  const provinces = [...doc.map.provinces, { id: newId, name: newName.trim(), ...(newNameEn.trim() ? { nameEn: newNameEn.trim() } : {}), type: prov.type, supplyCenter: false }]
+  const provinces = [...doc.map.provinces, { id: newId, name: newName.trim(), ...(newNameEn.trim() ? { nameEn: newNameEn.trim() } : {}), type: prov.type, supplyCenter: false, ...(prov.impassable ? { impassable: true } : {}) }]
   return {
     ok: true,
     doc: {

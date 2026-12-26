@@ -26,6 +26,7 @@ const RULES: [RegExp, string][] = [
   [/^Зв’язок із грою втрачено, перепідключаюся…$/, 'Connection to the game lost, reconnecting…'],
   [/^Збереженої гри немає$/, 'There is no saved game'],
   [/^Збереження не знайдено$/, 'Saved game not found'],
+  [/^Збереження пошкоджено$/, 'The saved game is damaged'],
   [/^Файл не схожий на збереження Diplomatych$/, 'The file does not look like a Diplomatych save'],
   [/^Ця гра зараз іде$/, 'This game is running now'],
   [/^Назва задовга$/, 'The name is too long'],
@@ -118,6 +119,8 @@ const RULES: [RegExp, string][] = [
   [/^Дедлайн задалекий: не більше 30 діб$/, 'The deadline is too far away: 30 days at most'],
   [/^Союз (\S+) і (\S+) розірвано$/, 'Alliance between $1 and $2 broken'],
   [/^Хід (\d+): рухнулось (\d+), вибито (\d+)$/, 'Turn $1: $2 moved, $3 dislodged'],
+  [/^Гру відновлено зі збереження$/, 'Game restored from a save'],
+  [/^За (\S+) грає бот$/, 'A bot now plays $1'],
   [/^Відступ виконано$/, 'Retreat resolved'],
   [/^Пофарбування виконано$/, 'Paint resolved'],
   [/^ФОРМ виконано$/, 'FORM resolved'],
@@ -133,6 +136,20 @@ const RULES: [RegExp, string][] = [
   [/^Просити допомоги можна лише в бота$/, 'You can only ask a bot for help'],
   [/^Для цього юніта вже просили допомоги$/, 'Help was already asked for this unit'],
   [/^Ім'я довше за (\d+) символів$/, 'Name is longer than $1 characters'],
+  // Чому наказ неможливий (core/validate.ts)
+  [/^Немає такої провінції$/, 'No such province'],
+  [/^Юніт уже в цій провінції$/, 'The unit is already in this province'],
+  [/^Флот не може піти туди$/, 'The fleet cannot go there'],
+  [/^Армія ходить у провінцію, а не на берег$/, 'An army moves to a province, not to a coast'],
+  [/^Армія не може йти в море$/, 'An army cannot go to sea'],
+  [/^Переміщення лише в сусідню провінцію$/, 'A relocation goes only to a neighbouring province'],
+  [/^Конвой лише між прибережними провінціями$/, 'A convoy goes only between coastal provinces'],
+  [/^Немає кого підтримувати$/, 'There is no unit to support'],
+  [/^Сапмув можна дати лише своєму чи союзному юніту$/, 'You can support the move of your own or an allied unit only'],
+  [/^Підтримуючий юніт не межує з підтримуваним$/, 'The supporting unit does not border the supported one'],
+  [/^Конвоювати може лише флот у морі$/, 'Only a fleet at sea can convoy'],
+  [/^Конвоювати можна лише армію$/, 'Only an army can be convoyed'],
+  [/^Висадка лише в прибережну провінцію$/, 'Landing is possible only in a coastal province'],
   // Перевірка карти (core/map.ts)
   [/^Армійське ребро з неправильною провінцією (.+)$/, 'Army edge with an invalid province $1'],
   [/^Армійське ребро (\S+)-(\S+) веде у воду або в нікуди$/, 'Army edge $1-$2 leads into water or nowhere'],
@@ -149,8 +166,8 @@ const RULES: [RegExp, string][] = [
   // main-процес: помилки створення гри й з'єднання
   [/^Вкажіть ім’я$/, 'Enter your name'],
   [/^Вкажіть ім’я та код запрошення$/, 'Enter your name and the invite code'],
-  [/^Адреса реле має виглядати як (.+)$/, 'The relay address must look like $1'],
-  [/^Некоректний код запрошення\. Він починається з (.+)\.$/, 'Invalid invite code. It starts with $1.'],
+  [/^Адреса реле має виглядати як wss:\/\/назва\.workers\.dev$/, 'The relay address must look like wss://name.workers.dev'],
+  [/^Некоректний код запрошення\. Він починається з (\S+) або (\S+)\.$/, 'Invalid invite code. It starts with $1 or $2.'],
   [/^Не вдалося створити гру: (.+)$/, 'Could not create the game: $1'],
   [/^Хост зараз не в мережі\. Нехай запустить гру й спробуйте ще раз\.$/, 'The host is offline right now. Ask them to start the game and try again.'],
   [/^У грі забагато підключень\.$/, 'Too many connections to the game.'],
@@ -166,14 +183,65 @@ const RULES: [RegExp, string][] = [
   [/^Порт не відкрито автоматично\. У коді вказано вашу публічну адресу (\S+), тож відкрийте на роутері проброс порту TCP (\d+) на цей ПК і дозвольте програму в брандмауері Windows\.$/, 'The port was not opened automatically. The code contains your public address $1, so set up TCP port forwarding for $2 to this PC on your router and allow the app in the Windows firewall.'],
   [/^(.*)Публічну адресу визначити не вдалося, тож код працює лише в локальній мережі \((.+)\)\.$/, '$1 Could not determine the public address, so the code only works on the local network ($2).'],
   [/^Роутер не дозволив відкрити порт автоматично \((.+)\)\. Відкрийте на роутері проброс порту TCP (\d+) на цей ПК, дозвольте програму в брандмауері Windows, а свою публічну адресу дізнайтесь на сайті на кшталт 2ip\.ua\.$/, 'The router did not allow opening the port automatically ($1). Set up TCP port forwarding for $2 to this PC on your router, allow the app in the Windows firewall, and look up your public address on a site like whatismyip.com.'],
+  // Власні карти (main/mapLibrary.ts, renderer/mapRegistry.ts)
+  [/^Бібліотека карт недоступна$/, 'The map library is unavailable'],
+  [/^Карта не пройшла перевірку$/, 'The map did not pass the check'],
+  [/^Некоректна карта$/, 'Invalid map'],
+  [/^Некоректний id карти$/, 'Invalid map id'],
+  [/^Карту не знайдено$/, 'Map not found'],
+  [/^Не вдалося зберегти карту$/, 'Could not save the map'],
+  // Версії й оновлення (main/versions)
+  [/^GitHub відповів (\d+)$/, 'GitHub answered $1'],
+  [/^Відповідь GitHub завелика$/, 'The answer from GitHub is too large'],
+  [/^Несподівана відповідь GitHub$/, 'Unexpected answer from GitHub'],
+  [/^Завантаження скасовано$/, 'Download cancelled'],
+  [/^Сервер не віддав файл$/, 'The server did not send the file'],
+  [/^Сервер відповів помилкою (\d+)$/, 'The server answered with error $1'],
+  [/^Файл більший, ніж очікувалось: завантаження зупинено$/, 'The file is larger than expected: the download was stopped'],
+  [/^Файл завантажився не повністю, спробуйте ще раз$/, 'The file did not download completely, try again'],
+  [/^Контрольна сума файлу не збігається: файл видалено, його не запущено$/, 'The file checksum does not match: the file was deleted and never run'],
+  [/^Не вдалося завантажити: (.+)$/, 'Could not download: $1'],
+  [/^Не вдалося завантажити файл$/, 'Could not download the file'],
+  [/^Немає файлу$/, 'There is no file'],
+  [/^Для цієї системи немає файлу цієї версії$/, 'This version has no file for your system'],
+  [/^Не вдалося розпакувати архів$/, 'Could not unpack the archive'],
+  [/^Не вдалося розпакувати архів: (.+)$/, 'Could not unpack the archive: $1'],
+  [/^В архіві немає (\S+)$/, 'The archive has no $1'],
+  [/^Не вдалося відкрити \.dmg$/, 'Could not open the .dmg'],
+  [/^Не вдалося відкрити \.dmg: (.+)$/, 'Could not open the .dmg: $1'],
+  [/^У \.dmg немає (\S+)$/, 'The .dmg has no $1'],
+  [/^Не вдалося скопіювати програму$/, 'Could not copy the app'],
+  [/^Не вдалося скопіювати програму: (.+)$/, 'Could not copy the app: $1'],
+  [/^Не вдалося встановити версію$/, 'Could not install the version'],
+  [/^Некоректна версія$/, 'Invalid version'],
+  [/^Некоректний номер версії$/, 'Invalid version number'],
+  [/^Шлях поза текою версій$/, 'The path is outside the versions folder'],
+  [/^Такої версії немає в списку релізів$/, 'This version is not in the list of releases'],
+  [/^Це поточна версія$/, 'This is the current version'],
+  [/^Ця версія вже запущена$/, 'This version is already running'],
+  [/^Ця версія вже завантажується$/, 'This version is already downloading'],
+  [/^Версію не завантажено$/, 'The version is not downloaded'],
+  [/^Запуск версій працює лише у Windows і macOS$/, 'Launching versions works only on Windows and macOS'],
+  [/^Поточну версію видалити не можна$/, 'The current version cannot be deleted'],
+  [/^Версія завантажується: спершу скасуйте завантаження$/, 'The version is downloading: cancel the download first'],
+  [/^Не вдалося видалити: можливо, ця версія зараз запущена$/, 'Could not delete: this version may be running right now'],
+  [/^Оновлення працює лише у зібраній грі$/, 'Updating works only in the packaged game'],
+  [/^Ця версія не новіша за поточну$/, 'This version is not newer than the current one'],
+  [/^Тестові версії не встановлюються кнопкою «Оновити»$/, 'Beta versions are not installed with the “Update” button'],
+  [/^Для цієї версії немає інсталятора$/, 'This version has no installer'],
+  [/^Не вдалося завантажити інсталятор$/, 'Could not download the installer'],
+  [/^Для цієї версії немає \.dmg$/, 'This version has no .dmg'],
+  [/^Не вдалося завантажити \.dmg$/, 'Could not download the .dmg'],
+  // Файли
   [/^Невідома помилка$/, 'Unknown error'],
   [/^Файл завеликий( \(понад 20 МБ\))?$/, 'The file is too large (over 20 MB)']
 ]
 
-/** Англійський переклад відомого повідомлення або вихідний рядок */
+/** Англійський переклад відомого повідомлення або вихідний рядок. Причина всередині («Не вдалося …: причина») теж перекладається */
 export function translateMessage(text: string): string {
   for (const [re, en] of RULES) {
-    if (re.test(text)) return text.replace(re, en)
+    const m = re.exec(text)
+    if (m) return en.replace(/\$(\d)/g, (_, i: string) => translateMessage(m[Number(i)] ?? ''))
   }
   return text
 }

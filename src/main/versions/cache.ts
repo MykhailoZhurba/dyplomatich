@@ -77,7 +77,7 @@ export function createReleasesSource(d: SourceDeps): (force?: boolean) => Promis
     } catch (e) {
       failedAt = now()
       if (mem) return result(mem, true)
-      return { ok: false, error: `Не вдалося отримати список версій${e instanceof Error && e.message ? `: ${e.message}` : ''}` }
+      return { ok: false, error: e instanceof Error && e.message ? e.message : 'Невідома помилка' }
     }
   }
 

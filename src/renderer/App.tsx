@@ -72,7 +72,9 @@ export function App() {
   }
   const returnToMenu = () => { setMode('menu'); setSoloPower(null); setResumed(null) }
   const matchActive = mode === 'local' || mode === 'tutorial' || (mode === 'solo' && !!soloPower)
-  const leaveGame = () => leaveWithConfirm(matchActive, () => window.confirm(t('gameMenu.localLeaveConfirm')), returnToMenu)
+  const [mapDirty, setMapDirty] = useState(false)
+  const unsavedMap = mode === 'editor' && mapDirty
+  const leaveGame = () => leaveWithConfirm(matchActive || unsavedMap, () => window.confirm(t(unsavedMap ? 'ed.discard' : 'gameMenu.localLeaveConfirm')), returnToMenu)
   const appInfo = useAppInfo()
   const [versionsFocus, setVersionsFocus] = useState<string>()
   const openVersions = (focus?: string) => { setVersionsFocus(focus); setMode('versions') }
@@ -125,7 +127,7 @@ export function App() {
       {mode === 'local' && ready && <LocalGame key={`${session}-${mapId}`} map={ready.map} mapId={mapId} customMap={customMapOf(mapId, ready)} initial={resumed ?? undefined} view={ready.view} onExit={returnToMenu} />}
       {mode === 'guide' && <Guide onBack={() => setMode('menu')} />}
       {mode === 'versions' && appInfo && <Versions info={appInfo} focus={versionsFocus} onBack={() => setMode('menu')} />}
-      {mode === 'editor' && <MapEditor />}
+      {mode === 'editor' && <MapEditor onDirty={setMapDirty} />}
       {(mode === 'host' || mode === 'join') && <NetApp mode={mode} onExit={() => setMode('menu')} />}
     </div>
   )

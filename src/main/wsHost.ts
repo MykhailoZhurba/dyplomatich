@@ -1,5 +1,6 @@
 import { WebSocketServer, type WebSocket } from 'ws'
 import { MAX_MESSAGE_BYTES } from '../shared/protocol'
+import { heartbeat } from './heartbeat'
 import type { Conn, GameHost } from './host'
 
 const JOIN_TIMEOUT_MS = 10_000
@@ -17,6 +18,7 @@ export function listen(host: GameHost, port: number, bind = '0.0.0.0'): Promise<
     wss.once('error', reject)
     wss.on('connection', (ws: WebSocket, req) => {
       if (wss.clients.size > MAX_CONNECTIONS) return void ws.terminate()
+      heartbeat(ws)
       const conn: Conn = { send: (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), close: () => ws.close(), ip: req.socket.remoteAddress }
       // Хто не приєднався за кілька секунд, відключається
       const timer = setTimeout(() => ws.close(), JOIN_TIMEOUT_MS)

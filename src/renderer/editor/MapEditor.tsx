@@ -22,8 +22,8 @@ const MODES: EditorMode[] = ['props', 'labels', 'neighbors', 'borders', 'powers'
 const START_MAP = 'europe'
 const reducer = (h: History<EditorDoc>, a: HistoryAction<EditorDoc>) => historyReducer(h, a)
 
-/** Редактор карти: правки зберігаються в пам'яті, у файл потрапляють через «Зберегти як…» */
-export function MapEditor() {
+/** Редактор карти: правки зберігаються в пам'яті, у файл потрапляють через «Зберегти як…». `onDirty` каже, чи є незбережені */
+export function MapEditor({ onDirty }: { onDirty: (dirty: boolean) => void }) {
   const lang = useLang()
   const [h, dispatch] = useReducer(reducer, START_MAP, (id) => initHistory(bundledDoc(id)))
   const [mapId, setMapId] = useState(START_MAP)
@@ -40,6 +40,7 @@ export function MapEditor() {
   const saved = useRef<EditorDoc | null>(h.present) // null: карта ще ніде не збережена
   const doc = h.present
   const dirty = doc !== saved.current
+  useEffect(() => onDirty(dirty), [dirty])
 
   const set = (next: EditorDoc) => dispatch({ type: 'set', doc: next })
   const settle = () => dispatch({ type: 'settle' })

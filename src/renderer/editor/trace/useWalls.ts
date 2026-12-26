@@ -15,7 +15,7 @@ export function useWalls(doc: TraceDoc, pixels: Pixels) {
 
   useEffect(() => {
     if (level === null) return
-    // пошук триває пів секунди: спершу даємо браузеру намалювати напис «шукаю»
+    // перший пошук триває секунду-дві: спершу даємо браузеру намалювати напис «шукаю»
     const timer = setTimeout(() => {
       const mask = cache.current.get(level) ?? detectWalls(pixels, level)
       cache.current.delete(level)

@@ -1,9 +1,12 @@
 import WebSocket from 'ws'
-import type { ToHost } from '../relay/core'
+import { MAX_FRAME, type FromHost, type ToHost } from '../relay/core'
 import { MAX_MESSAGE_BYTES } from '../shared/protocol'
+import { heartbeat } from './heartbeat'
 import type { Conn, GameHost } from './host'
 
 const JOIN_TIMEOUT_MS = 10_000
+/** Реле міряє кадр у символах, а в JSON символ займає до 6 байтів. З меншою межею чужинець розірвав би зв'язок хоста одним великим кадром */
+const MAX_RELAY_BYTES = MAX_FRAME * 6 + 1024
 const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000]
 
 export interface RelayLink {
@@ -15,7 +18,7 @@ export interface RelayLink {
  * Кожен гравець реле має id, і для GameHost це звичайний Conn. Обрив зв'язку з реле: гравців відключаємо
  * і підключаємося знову з паузами, поки хост не закриє гру.
  */
-export function connectRelay(host: GameHost, relayUrl: string, room: string, key: string, timeoutMs = 8000): Promise<RelayLink> {
+export function connectRelay(host: GameHost, relayUrl: string, room: string, key: string, timeoutMs = 8000, beatMs?: number): Promise<RelayLink> {
   const url = `${relayUrl.replace(/\/$/, '')}/room/${room}?key=${key}`
   const conns = new Map<string, { conn: Conn; timer: ReturnType<typeof setTimeout> }>()
   let ws: WebSocket | null = null
@@ -52,7 +55,11 @@ export function connectRelay(host: GameHost, relayUrl: string, room: string, key
     if (typeof f !== 'object' || f === null || typeof f.c !== 'string') return
     if ('open' in f) return open(sock, f.c, typeof f.ip === 'string' ? f.ip.slice(0, 64) : undefined)
     const entry = conns.get(f.c)
-    if (!entry) return
+    if (!entry) {
+      // Гравець зайшов через минуле з'єднання хоста: хай зайде знову, інакше його накази ніхто не почує
+      if ('m' in f) sock.send(JSON.stringify({ c: f.c, close: true } satisfies FromHost))
+      return
+    }
     if ('close' in f) {
       clearTimeout(entry.timer)
       conns.delete(f.c)
@@ -71,12 +78,13 @@ export function connectRelay(host: GameHost, relayUrl: string, room: string, key
 
   const connect = (): Promise<void> =>
     new Promise((resolve, reject) => {
-      const sock = new WebSocket(url, { handshakeTimeout: timeoutMs, maxPayload: MAX_MESSAGE_BYTES * 2 })
+      const sock = new WebSocket(url, { handshakeTimeout: timeoutMs, maxPayload: MAX_RELAY_BYTES })
       ws = sock
       let up = false
       sock.once('open', () => {
         up = true
         attempt = 0
+        heartbeat(sock, beatMs)
         resolve()
       })
       sock.on('message', (data) => onFrame(sock, data.toString()))

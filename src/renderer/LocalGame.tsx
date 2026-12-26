@@ -219,7 +219,8 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
     if (solo) botMemory.current = updateBotMemory(botMemory.current, game, state, allPairs, (p) => p !== human && createBot(botLevel).remembers === true)
     setHelp([])
     const moved = Object.values(result.report).filter((r) => r.moved).length
-    note(t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
+    // У тумані кількість рухів видала б юніти, яких гравець не бачить
+    note(visible ? t('log.turnFog', { turn: game.turn }) : t('log.turn', { turn: game.turn, moved, dislodged: result.dislodged.length }))
     setBetrayalCount((c) => addBetrayals(c, game, allPairs))
     showSummary(game, state, result, orders)
     setGame(botTurn(game, reportViolations(game, state, all, result), allPairs))
@@ -339,7 +340,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
   const { pending, guard, close } = useSubmitGuard()
   // Локальна партія за всі держави: «без наказу» не попереджаємо, бо стояти хоче більшість юнітів
   const moveWarnings = (): OrderWarning[] =>
-    myPowers.flatMap((p) => checkOrders(map, game, p, drafts, friends)).filter((w) => solo || w.kind !== 'noOrder')
+    myPowers.flatMap((p) => checkOrders(map, seen, p, drafts, friends)).filter((w) => solo || w.kind !== 'noOrder')
   const formWarnings = (): OrderWarning[] => myPowers.flatMap((p) => checkForm(map, game, p, builds, disbands))
   const submitPhase = () => {
     if (over) return
@@ -362,7 +363,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
       return true
     }
     if (game.phase !== 'move') return false
-    const r = runHotkey(action, { map, units: game.units, mine: mineUnits, drafts, selected, friends })
+    const r = runHotkey(action, { map, units: seen.units, mine: mineUnits, drafts, selected, friends })
     if (!r) return false
     if (r.drafts) setDrafts(r.drafts)
     if (r.selected !== undefined) setSelected(r.selected)
@@ -550,7 +551,7 @@ export function LocalGame({ map, mapId, customMap, view, human, botLevel = 'easy
           </div>
         )}
       </aside>
-      {pending && <CheckDialog map={map} units={game.units} warnings={pending.warnings} onSelect={(id) => { setSelected(id); setTab('orders') }} onSubmit={pending.run} onClose={close} />}
+      {pending && <CheckDialog map={map} units={seen.units} warnings={pending.warnings} onSelect={(id) => { setSelected(id); setTab('orders') }} onSubmit={pending.run} onClose={close} />}
       {replayOpen && <Replay map={map} view={view} base={game} frames={frames} onClose={() => setReplayOpen(false)} />}
     </div>
   )

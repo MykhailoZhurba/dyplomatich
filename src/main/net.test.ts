@@ -1,3 +1,4 @@
+import { createServer } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { testMap } from '../core/testkit'
 import type { PlayerView } from '../shared/protocol'
@@ -78,6 +79,25 @@ describe('вебсокет між хостом і клієнтами', () => {
     await until(() => a.view?.you === id && a.view?.players.find((p) => p.id === id)?.connected === true)
     expect(a.view?.yourPower).toBe('P')
     expect(closed).toBe(0)
+  })
+
+  it('дія під час перепідключення не валить програму, а повідомляє, що зв’язку немає', async () => {
+    const host = new GameHost({ map: testMap, password: 'pw' })
+    const srv = await listen(host, 0, '127.0.0.1')
+    const errors: string[] = []
+    let reconnecting = 0
+    const a = new GameClient({ onReconnecting: () => reconnecting++, onError: (code) => errors.push(code) }, [20, 60_000])
+    closers.push(() => a.close())
+    await a.connect({ host: '127.0.0.1', port: srv.port, password: 'pw' }, 'Піт')
+    await srv.close()
+    // сервер, що приймає з'єднання, але мовчить: нова спроба надовго лишається в стані «з'єднуюся»
+    const silent = createServer().listen(srv.port, '127.0.0.1')
+    closers.push(() => void silent.close())
+    await until(() => reconnecting > 0)
+    a.claim('P')
+    await until(() => a['ws']?.readyState === 0)
+    a.claim('P')
+    expect(errors).toEqual(['offline', 'offline'])
   })
 
   it('перепідключення з токеном повертає гравця', async () => {

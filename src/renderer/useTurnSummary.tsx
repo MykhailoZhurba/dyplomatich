@@ -55,7 +55,7 @@ interface Args {
 export function useSummaryLayer(ui: SummaryUi, a: Args): { dialog: ReactNode; mapProps: MapProps } {
   const { summary, base, now, map, ownOrders } = a
   const event = ui.open && summary && ui.selected !== null ? summary.events[ui.selected] : undefined
-  const stage = useMemo(() => (event ? eventStage(map, base, now, event, ownOrders) : null), [event, map, base, now, ownOrders])
+  const stage = useMemo(() => (event ? eventStage(base, now, event, ownOrders) : null), [event, base, now, ownOrders])
   const [step, setStep] = useState({ at: 'end' as 'start' | 'end', instant: false })
   useEffect(() => {
     if (!stage) return
