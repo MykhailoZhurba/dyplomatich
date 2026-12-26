@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { centerOn, clampBox, fitClear, fitPoints, FOCUS_ZOOM, MAX_ZOOM, panBox, zoomAt } from './mapZoom'
+import { clampBox, fitClear, fitPoints, FOCUS_ZOOM, MAX_ZOOM, panBox, zoomAt } from './mapZoom'
 
 const full = { x: 0, y: 0, w: 1000, h: 500 }
 
@@ -30,32 +30,19 @@ describe('mapZoom', () => {
   })
 })
 
-describe('centerOn', () => {
-  it('наближає всю карту до FOCUS_ZOOM і ставить точку в центр', () => {
-    const b = centerOn(full, full, [500, 250])
+describe('fitPoints', () => {
+  it('одна точка: наближає всю карту до FOCUS_ZOOM і ставить точку в центр', () => {
+    const b = fitPoints(full, full, [[500, 250]])
     expect(b.w).toBeCloseTo(full.w / FOCUS_ZOOM)
     expect(b.x + b.w / 2).toBeCloseTo(500)
     expect(b.y + b.h / 2).toBeCloseTo(250)
   })
 
-  it('вже наближене вікно не віддаляє', () => {
-    const near = { x: 100, y: 50, w: 100, h: 50 }
-    expect(centerOn(near, full, [600, 300]).w).toBe(100)
-  })
-
   it('біля краю карти лишається в її межах', () => {
-    expect(centerOn(full, full, [10, 10])).toMatchObject({ x: 0, y: 0 })
-    const b = centerOn(full, full, [995, 495])
+    expect(fitPoints(full, full, [[10, 10]])).toMatchObject({ x: 0, y: 0 })
+    const b = fitPoints(full, full, [[995, 495]])
     expect(b.x + b.w).toBeCloseTo(1000)
     expect(b.y + b.h).toBeCloseTo(500)
-  })
-})
-
-describe('fitPoints', () => {
-  it('одна точка: як centerOn', () => {
-    const b = fitPoints(full, full, [[500, 250]])
-    expect(b.w).toBeCloseTo(full.w / FOCUS_ZOOM)
-    expect(b.x + b.w / 2).toBeCloseTo(500)
   })
 
   it('далекі точки віддаляють вікно, щоб було видно обидві', () => {

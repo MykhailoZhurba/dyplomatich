@@ -62,7 +62,7 @@ export const newPress = (powers: readonly PowerId[]): PressState => ({
 })
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
-const isIntIn = (x: unknown, min: number, max: number): x is number => Number.isInteger(x) && (x as number) >= min && (x as number) <= max
+export const isIntIn = (x: unknown, min: number, max: number): x is number => Number.isInteger(x) && (x as number) >= min && (x as number) <= max
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n))
 
 /** Обрізаний текст без керівних символів (`multiline` лишає переноси рядків). null, якщо порожній чи довший за `max` */

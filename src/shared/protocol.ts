@@ -1,6 +1,6 @@
 import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
-import { cleanText, PAPER_TEXT_MAX, PAPER_TITLE_MAX, PAPERS_CAP, parseVerdict, type Paper, type PaperBody } from './press'
+import { cleanText, isIntIn, PAPER_TEXT_MAX, PAPER_TITLE_MAX, PAPERS_CAP, parseVerdict, type Paper, type PaperBody } from './press'
 import { isPhoto } from './pressPhotos'
 import { isRole, type Role } from './roles'
 import { MAX_CLAUSES, MAX_UNIT_NAME, type AdminEdit, type Build, type Clause, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice, type TurnSummary } from '../core'
@@ -260,26 +260,25 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
   }
 }
 
-/** Перевіряє шматок карти від хоста: id власної карти, межі `i < n <= 64`, base64 не довший за шматок */
-export function parseMapPart(raw: unknown): Extract<HostMsg, { t: 'mapPart' }> | null {
-  if (!isObj(raw) || raw['t'] !== 'mapPart') return null
-  const { id, i, n, data } = raw
-  if (!isCustomMapId(id) || !Number.isInteger(i) || !Number.isInteger(n)) return null
-  const [ix, nx] = [i as number, n as number]
-  if (nx < 1 || nx > MAX_MAP_PARTS || ix < 0 || ix >= nx) return null
+/** Шматок великого повідомлення від хоста: межі `i < n <= 64`, base64 не довший за шматок */
+function parsePart(raw: Record<string, unknown>): { i: number; n: number; data: string } | null {
+  const { i, n, data } = raw
+  if (!isIntIn(n, 1, MAX_MAP_PARTS) || !isIntIn(i, 0, n - 1)) return null
   if (typeof data !== 'string' || data.length === 0 || data.length > MAP_PART_CHARS || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return null
-  return { t: 'mapPart', id, i: ix, n: nx, data }
+  return { i, n, data }
 }
 
-/** Перевіряє шматок запису партії від хоста: межі `i < n <= 64`, base64 не довший за шматок */
+/** Перевіряє шматок власної карти від хоста */
+export function parseMapPart(raw: unknown): Extract<HostMsg, { t: 'mapPart' }> | null {
+  if (!isObj(raw) || raw['t'] !== 'mapPart' || !isCustomMapId(raw['id'])) return null
+  const part = parsePart(raw)
+  return part && { t: 'mapPart', id: raw['id'], ...part }
+}
+
+/** Перевіряє шматок запису партії від хоста */
 export function parseReplayPart(raw: unknown): Extract<HostMsg, { t: 'replayPart' }> | null {
-  if (!isObj(raw) || raw['t'] !== 'replayPart') return null
-  const { i, n, data } = raw
-  if (!Number.isInteger(i) || !Number.isInteger(n)) return null
-  const [ix, nx] = [i as number, n as number]
-  if (nx < 1 || nx > MAX_MAP_PARTS || ix < 0 || ix >= nx) return null
-  if (typeof data !== 'string' || data.length === 0 || data.length > MAP_PART_CHARS || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return null
-  return { t: 'replayPart', i: ix, n: nx, data }
+  const part = isObj(raw) && raw['t'] === 'replayPart' ? parsePart(raw) : null
+  return part && { t: 'replayPart', ...part }
 }
 
 /** Перевіряє форму газет від хоста */
