@@ -310,6 +310,32 @@ describe('мережева сесія застосунку (хост + кліє�
     expect(parseSavedGame(null)).toBeNull()
   })
 
+  it('зіпсоване збереження відхиляється й не ховає решту партій зі списку', async () => {
+    const { host } = await startedHost(memoryStore())
+    const good = JSON.parse(host.s.exportSave(host.s.savedGames()[0]!.id)!) as SavedGame
+    const broken = (patch: object) => ({ ...good, host: { ...good.host, ...patch } })
+    for (const patch of [
+      { state: {} }, { state: { ...good.host.state, units: null } }, { state: { ...good.host.state, phase: 'zzz' } }, { bots: undefined }, { bots: 'x' }, { bots: [['P', 'geniy']] },
+      { frames: null }, { frames: [{}] }, { log: null }, { log: [1] }, { chatLog: null }, { chatLog: [{}] }, { players: [{ id: 'a', name: 'b', token: 'c', power: 5 }] }
+    ]) {
+      expect(parseSavedGame(broken(patch)), JSON.stringify(patch).slice(0, 60)).toBeNull()
+      expect(host.s.importSave(JSON.stringify(broken(patch))).ok).toBe(false)
+    }
+    expect(host.s.savedGames().length).toBe(1)
+    // зіпсовані точки відкату просто зникають, гра від цього не псується
+    expect(parseSavedGame(broken({ checkpoints: [good.host.state, {}] }))?.host.checkpoints).toEqual([good.host.state])
+    expect(parseSavedGame(broken({ checkpoints: 'x' }))?.host.checkpoints).toEqual([])
+  })
+
+  it('партія, стан якої не відповідає її карті, не відкривається, а пояснює чому', async () => {
+    const { host } = await startedHost(memoryStore())
+    const good = JSON.parse(host.s.exportSave(host.s.savedGames()[0]!.id)!) as SavedGame
+    const units = [{ id: 'u1', type: 'army' as const, owner: 'P', at: 'nowhere' }]
+    const imp = host.s.importSave(JSON.stringify({ ...good, host: { ...good.host, state: { ...good.host.state, units } } }))
+    if (!imp.ok) throw new Error(imp.error)
+    expect(await host.s.resumeGame({ name: 'Хост', id: imp.id })).toEqual({ ok: false, error: 'Збереження пошкоджено' })
+  })
+
   it('parseSavedGame лишає правильний дедлайн і відкидає зіпсований, не ламаючи гру', async () => {
     const { host } = await startedHost(memoryStore())
     const good = JSON.parse(host.s.exportSave(host.s.savedGames()[0]!.id)!) as SavedGame

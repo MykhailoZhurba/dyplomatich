@@ -26,6 +26,7 @@ const RULES: [RegExp, string][] = [
   [/^Зв’язок із грою втрачено, перепідключаюся…$/, 'Connection to the game lost, reconnecting…'],
   [/^Збереженої гри немає$/, 'There is no saved game'],
   [/^Збереження не знайдено$/, 'Saved game not found'],
+  [/^Збереження пошкоджено$/, 'The saved game is damaged'],
   [/^Файл не схожий на збереження Diplomatych$/, 'The file does not look like a Diplomatych save'],
   [/^Ця гра зараз іде$/, 'This game is running now'],
   [/^Назва задовга$/, 'The name is too long'],
