@@ -1,9 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CustomMapInfo, MapAddResult } from '../shared/api'
 import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, parseMapBundle, parseMapBundleText, type MapBundle, type MapIssue } from '../shared/mapCheck'
 import { customMapId } from './mapHash'
+import { replaceFile } from './replaceFile'
 
 /** Файл бібліотеки: `<id>.json` */
 interface LibraryFile {
@@ -74,8 +75,7 @@ export function fileLibrary(dir: string): MapLibrary {
       if (readEntry(id)) return { ok: true, id } // та сама карта вже є: назву не чіпаємо
       const entry: LibraryFile = { v: 1, id, title: checked.title ?? parsed.bundle.title ?? map.id, addedAt: Date.now(), map, view }
       try {
-        writeFileSync(`${path}.tmp`, JSON.stringify(entry), 'utf8')
-        renameSync(`${path}.tmp`, path)
+        replaceFile(path, JSON.stringify(entry))
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : 'Не вдалося зберегти карту' }
       }
