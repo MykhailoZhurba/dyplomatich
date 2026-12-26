@@ -267,6 +267,7 @@ export const en: Record<Key, string> = {
   'help.reply.notAlly': 'refused: not an ally',
   'help.answer': '{power}: {reply}',
   'log.turn': 'Turn {turn}: {moved} moved, {dislodged} dislodged',
+  'log.turnFog': 'Turn {turn}: orders resolved',
   'log.retreatDone': 'Retreat resolved',
   'log.paintDone': 'Paint resolved',
   'log.formDone': 'FORM resolved',

@@ -266,6 +266,7 @@ export const uk = {
   'help.reply.notAlly': 'відмовив: не союзник',
   'help.answer': '{power}: {reply}',
   'log.turn': 'Хід {turn}: рухнулось {moved}, вибито {dislodged}',
+  'log.turnFog': 'Хід {turn}: накази виконано',
   'log.retreatDone': 'Відступ виконано',
   'log.paintDone': 'Пофарбування виконано',
   'log.formDone': 'ФОРМ виконано',
