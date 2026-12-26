@@ -2,7 +2,8 @@ import WebSocket from 'ws'
 import type { Build, Clause, Order, PowerId, RetreatChoice } from '../core'
 import type { Paper, PaperBody } from '../shared/press'
 import type { Role } from '../shared/roles'
-import { PROTOCOL_VERSION, parseMapPart, parsePapers, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { PROTOCOL_VERSION, RECONNECTING, parseMapPart, parsePapers, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { heartbeat } from './heartbeat'
 
 export interface ClientEvents {
   onView?: (v: PlayerView) => void
@@ -68,6 +69,7 @@ export class GameClient {
       ws.once('error', (e) => {
         if (!joined) fail(e)
       })
+      ws.on('open', () => heartbeat(ws))
       ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, maps: true, replay: true, led: true, name, password: invite.password, ...(this.token ? { token: this.token } : {}), ...(this.spectate ? { spectate: true } : {}) }))
       ws.on('message', (data) => {
         const msg = parseHostText(data.toString())
@@ -102,7 +104,9 @@ export class GameClient {
   }
 
   private send(m: ClientMsg): void {
-    this.ws?.send(JSON.stringify(m))
+    // Поки триває перепідключення, сокет закритий або ще з'єднується: такий send кинув би виняток у main-процесі
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m))
+    else this.events.onError?.('offline', RECONNECTING)
   }
 
   /** Попросити в хоста власну карту гри: відповідь іде шматками в `onMapPart` */

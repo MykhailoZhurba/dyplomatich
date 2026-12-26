@@ -3,12 +3,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // @ts-expect-error модуль надає середовище Cloudflare
 import { DurableObject } from 'cloudflare:workers'
-import { guestClosed, guestMessage, guestOpened, hostClosed, hostMessage, type Peers } from '../src/relay/core'
+import { guestClosed, guestMessage, guestOpened, hostClosed, hostMessage, hostOpened, type Peers } from '../src/relay/core'
 
 declare const WebSocketPair: any
 
 const ROOM_PATH = /^\/room\/([A-Za-z0-9_-]{8,64})$/
 const HOST_KEY = /^[A-Za-z0-9_-]{16,64}$/
+const OPEN = 1
 
 export default {
   async fetch(req: Request, env: any): Promise<Response> {
@@ -20,12 +21,16 @@ export default {
 }
 
 export class Room extends DurableObject {
+  /** Лише живі сокети: Cloudflare повертає й ті, що закриваються, а після тихого обриву вони лишаються такими надовго */
+  private live(tag: string): any[] {
+    return this.ctx.getWebSockets(tag).filter((ws: any) => ws.readyState === OPEN)
+  }
+
   private peers(): Peers {
-    const ctx = this.ctx
     return {
-      host: () => ctx.getWebSockets('host')[0],
-      guest: (id) => ctx.getWebSockets('g:' + id)[0],
-      guestCount: () => ctx.getWebSockets('guest').length
+      host: () => this.live('host')[0],
+      guest: (id) => this.live('g:' + id)[0],
+      guestCount: () => this.live('guest').length
     }
   }
 
@@ -38,8 +43,7 @@ export class Room extends DurableObject {
       const stored = await this.ctx.storage.get('hk')
       if (stored && stored !== key) return new Response('Кімнату зайнято', { status: 403 })
       if (!stored) await this.ctx.storage.put('hk', key)
-      // Нове підключення того ж хоста витісняє старе (воно могло зависнути після обриву мережі)
-      for (const old of this.ctx.getWebSockets('host')) old.close(1012, 'replaced')
+      hostOpened(this.live('host'), this.live('guest'))
       this.ctx.acceptWebSocket(server, ['host'])
     } else {
       const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
@@ -74,8 +78,8 @@ export class Room extends DurableObject {
     const tags: string[] = this.ctx.getTags(ws)
     if (tags.includes('host')) {
       // Якщо хост уже перепідключився, гравців не чіпаємо
-      if (this.ctx.getWebSockets('host').some((w: any) => w !== ws)) return
-      hostClosed(this.ctx.getWebSockets('guest'))
+      if (this.live('host').some((w) => w !== ws)) return
+      hostClosed(this.live('guest'))
       return
     }
     const id = tags.find((t) => t.startsWith('g:'))?.slice(2)

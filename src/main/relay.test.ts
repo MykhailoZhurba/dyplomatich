@@ -1,6 +1,6 @@
-import { WebSocketServer, type WebSocket } from 'ws'
+import WebSocket, { WebSocketServer } from 'ws'
 import { afterEach, describe, expect, it } from 'vitest'
-import { guestClosed, guestMessage, guestOpened, hostClosed, hostMessage, type Peers } from '../relay/core'
+import { guestClosed, guestMessage, guestOpened, hostClosed, hostMessage, hostOpened, type Peers } from '../relay/core'
 import { testMap } from '../core/testkit'
 import { decodeInvite, encodeInvite, isRelayUrl } from '../shared/protocol'
 import { GameClient } from './client'
@@ -26,10 +26,12 @@ async function fakeRelay() {
   await new Promise((r) => wss.once('listening', r))
   wss.on('connection', (ws, req) => {
     if (new URL(req.url ?? '', 'http://x').searchParams.get('key')) {
+      hostOpened(hostSock ? [hostSock] : [], [...guests.values()])
       hostSock = ws
       ws.on('message', (d) => hostMessage(peers, d.toString()))
       ws.on('close', () => {
-        if (hostSock === ws) hostSock = undefined
+        if (hostSock !== ws) return
+        hostSock = undefined
         hostClosed([...guests.values()])
       })
       return
@@ -43,7 +45,7 @@ async function fakeRelay() {
       guestClosed(peers, id)
     })
   })
-  return { url: `ws://127.0.0.1:${(wss.address() as { port: number }).port}`, close: () => new Promise<void>((r) => wss.close(() => r())), wss, kill: () => hostSock?.terminate(), hostUp: () => hostSock?.readyState === 1 }
+  return { url: `ws://127.0.0.1:${(wss.address() as { port: number }).port}`, close: () => new Promise<void>((r) => wss.close(() => r())), wss, kill: () => hostSock?.terminate(), hostUp: () => hostSock?.readyState === 1, host: () => hostSock }
 }
 
 describe('гра через реле', () => {
@@ -51,11 +53,11 @@ describe('гра через реле', () => {
   afterEach(async () => {
     for (const c of closers.splice(0).reverse()) await c()
   })
-  const setup = async () => {
+  const setup = async (beatMs?: number) => {
     const relay = await fakeRelay()
     closers.push(() => relay.close())
     const host = new GameHost({ map: testMap, password: 'pw' })
-    const link: RelayLink = await connectRelay(host, relay.url, 'room12345', 'key-key-key-key-key')
+    const link: RelayLink = await connectRelay(host, relay.url, 'room12345', 'key-key-key-key-key', 8000, beatMs)
     closers.push(() => link.close())
     const client = (): GameClient => {
       const c = new GameClient()
@@ -105,6 +107,51 @@ describe('гра через реле', () => {
     await until(() => a.view?.players.find((p) => p.id === id)?.connected === true && a.view.you === id, 8000)
     expect(closed).toBe(false)
   }, 15_000)
+
+  it('зв’язок хоста з реле тихо завис: хост це помічає, підключається знову, і гра йде далі', async () => {
+    const { relay, invite, client } = await setup(60)
+    const a = client()
+    let lost = 0
+    a['events'].onReconnecting = () => lost++
+    await a.connect(invite, 'Піт')
+    const old = relay.host()!
+    // реле більше не читає цей сокет, але й не закриває його: так виглядає зміна Wi-Fi чи сон ПК
+    old.pause()
+    closers.push(() => old.terminate())
+    await until(() => lost > 0 && a['ws']?.readyState === WebSocket.OPEN, 5000)
+    expect(relay.host()).not.toBe(old)
+    a.setName('Петро')
+    await until(() => a.view?.players[0]?.name === 'Петро')
+  }, 15_000)
+
+  it('гравця, якого хост після перепідключення не знає, хост просить зайти знову', async () => {
+    const { relay } = await setup()
+    const frames: string[] = []
+    relay.host()!.on('message', (d) => frames.push(d.toString()))
+    relay.host()!.send(JSON.stringify({ c: 'g99', m: '{"t":"setName","name":"x"}' }))
+    await until(() => frames.length > 0)
+    expect(JSON.parse(frames[0]!)).toEqual({ c: 'g99', close: true })
+  })
+
+  it('чужинець без пароля не може вибити хоста великим повідомленням', async () => {
+    const { relay, invite, client } = await setup()
+    const a = client()
+    let lost = 0
+    a['events'].onReconnecting = () => lost++
+    await a.connect(invite, 'Піт')
+    const old = relay.host()
+    for (const ch of ['€', '\u0001']) {
+      const evil = new WebSocket(`${relay.url}/room/room12345`)
+      await new Promise((r) => evil.once('open', r))
+      evil.send(ch.repeat(70 * 1024))
+      evil.close()
+      await new Promise((r) => evil.once('close', r))
+    }
+    a.setName('Петро')
+    await until(() => a.view?.players.some((p) => p.name === 'Петро') === true)
+    expect(relay.host()).toBe(old)
+    expect(lost).toBe(0)
+  })
 
   it('NetSession створює гру через реле й дає код DYP2 без UPnP', async () => {
     const relay = await fakeRelay()

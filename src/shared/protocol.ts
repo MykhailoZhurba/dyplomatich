@@ -11,6 +11,8 @@ export const PROTOCOL_VERSION = 2
 export const MAP_PART_BYTES = 32 * 1024
 export const MAX_MAP_PARTS = 64
 const MAP_PART_CHARS = Math.ceil(MAP_PART_BYTES / 3) * 4
+/** Текст про обрив зв'язку: показує main, а інтерфейс ховає, щойно гра повернулася */
+export const RECONNECTING = 'Зв’язок із грою втрачено, перепідключаюся…'
 export const MAX_ORDERS = 200
 export const MAX_MESSAGE_BYTES = 64 * 1024
 export const MAX_CHAT_TEXT = 500

@@ -10,7 +10,7 @@ import { findBanword } from '../shared/banwords'
 import type { Paper, PaperBody, Verdict } from '../shared/press'
 import type { GameRecord } from '../shared/stats'
 import { DEFAULT_MAP_ID, isMapId, MAPS, type MapView } from '../shared/maps'
-import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, RECONNECTING, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
 import { GameHost, type HostSave } from './host'
 import { customMapId } from './mapHash'
@@ -235,7 +235,7 @@ export class NetSession {
       onChat: (m) => this.emit('net:chat', m),
       onPapers: (m) => this.emit('net:papers', m),
       onError: (_code, message) => this.emit('net:error', message),
-      onReconnecting: () => this.emit('net:error', 'Зв’язок із грою втрачено, перепідключаюся…'),
+      onReconnecting: () => this.emit('net:error', RECONNECTING),
       onClose: () => this.emit('net:view', null)
     })
   }
