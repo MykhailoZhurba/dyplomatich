@@ -84,5 +84,5 @@ button.summary-row:hover, button.summary-row:focus-visible { background: var(--p
 .fx-pop { animation: rise 0.4s var(--ease) 0.15s backwards; }
 @keyframes fx-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px) rotate(-4deg); } 40% { transform: translateX(8px) rotate(4deg); } 60% { transform: translateX(-6px); } 80% { transform: translateX(5px); } }
 @keyframes fx-fade { to { opacity: 0; } }
-svg.instant .unit, svg.instant .owner-fill { transition: none !important; }
+.map.instant .unit, .map.instant .owner-fill { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .fx-fade, .fx-dislodged { visibility: hidden; } }

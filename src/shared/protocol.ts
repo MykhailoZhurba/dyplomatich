@@ -1,5 +1,7 @@
 import type { BotLevel, HelpReply } from '../bot'
 import { isCustomMapId } from './customMap'
+import { cleanText, PAPER_TEXT_MAX, PAPER_TITLE_MAX, PAPERS_CAP, parseVerdict, type Paper, type PaperBody } from './press'
+import { isPhoto } from './pressPhotos'
 import { isRole, type Role } from './roles'
 import { MAX_CLAUSES, MAX_UNIT_NAME, type AdminEdit, type Build, type Clause, type GameState, type Order, type PowerId, type ReplayFrame, type RetreatChoice, type TurnSummary } from '../core'
 
@@ -18,7 +20,7 @@ export const CHAT_ALL = 'all'
 export const CHAT_SYSTEM = 'host'
 
 export type ClientMsg =
-  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true; /** приєднатися глядачем: без держави, зі затримкою в один хід */ spectate?: true }
+  | { t: 'join'; v: number; name: string; password: string; token?: string; /** клієнт уміє отримати власну карту (getMap / mapPart) */ maps?: true; /** клієнт уміє отримати запис партії на вимогу (getReplay / replayPart) */ replay?: true; /** приєднатися глядачем: без держави, зі затримкою в один хід */ spectate?: true; /** клієнт знає гру з ведучим */ led?: true }
   /** `role`: місце в державі, без нього глава держави (так просять старі клієнти) */
   | { t: 'claim'; power: PowerId; role?: Role }
   /** Голос за нічию (`true`) чи його відкликання; діє в будь-якій фазі, поки гра йде */
@@ -37,6 +39,9 @@ export type ClientMsg =
   | { t: 'chat'; to: string; text: string }
   /** Прохання до бота `bot` підтримати атаку юніта `unit` на провінцію `to` або (без `to`) його оборону */
   | { t: 'help'; bot: PowerId; unit: string; to?: string }
+  /** Газета своєї держави (гра з ведучим, фаза ХІД); `withdraw` забирає її */
+  | ({ t: 'paper' } & PaperBody)
+  | { t: 'paper'; withdraw: true }
   /** Попросити в хоста власну карту гри (відповідь: шматки `mapPart`) */
   | { t: 'getMap' }
   /** Попросити запис партії (лише після кінця гри; відповідь: шматки `replayPart`) */
@@ -52,6 +57,8 @@ export interface ChatMessage {
   text: string
   /** Хто з людей держави написав; лише коли державою керують кілька людей */
   by?: { id: string; name: string; role: Role }
+  /** Написав ведучий (`from` тоді `CHAT_SYSTEM`); у службових повідомлень хоста поля немає */
+  leader?: true
 }
 
 export type ErrorCode = 'bad_message' | 'bad_password' | 'bad_version' | 'not_joined' | 'wrong_phase' | 'not_allowed' | 'full'
@@ -65,6 +72,8 @@ export interface PlayerInfo {
   connected: boolean
   /** Глядач: без держави, бачить гру із затримкою */
   spectator?: true
+  /** Ведучий гри */
+  leader?: true
 }
 
 /** Що бачить гравець: чужих наказів і чужих таємних союзів тут немає */
@@ -75,6 +84,10 @@ export interface PlayerView {
   yourPower: PowerId | null
   /** Ви глядач: стан затримано на хід, наказів і чату немає */
   spectator?: true
+  /** Гра з ведучим: фази рахує він */
+  led?: true
+  /** Гра з ведучим: стабільність держав із людьми й чернетка власної газети (без оцінки) */
+  press?: { decay: number; stability: Record<PowerId, number>; mine?: PaperBody & { author: string } }
   players: PlayerInfo[]
   started: boolean
   /** Держави, за які грає бот */
@@ -118,6 +131,8 @@ export type HostMsg =
   /** Нові повідомлення чату (або історія при вході), лише ті, що гравцю дозволено бачити */
   | { t: 'chat'; messages: ChatMessage[] }
   | { t: 'error'; code: ErrorCode; message: string }
+  /** Надруковані газети (не входять у `view`, щоб кадр лишався коротким); `reset` стирає наявні в клієнта, `old` це продовження історії */
+  | { t: 'papers'; papers: Paper[]; reset?: true; old?: true }
   /** Шматок `i` з `n` стиснутої (gzip) карти `id`; `data` це base64 */
   | { t: 'mapPart'; id: string; i: number; n: number; data: string }
   /** Шматок `i` з `n` стиснутого (gzip) запису партії: JSON масиву кадрів; `data` це base64 */
@@ -173,7 +188,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof raw['v'] !== 'number' || !isStr(raw['name'], 32) || typeof raw['password'] !== 'string' || raw['password'].length > 128) return null
       if (!raw['name'].trim()) return null
       if (raw['token'] !== undefined && !isStr(raw['token'], 128)) return null
-      return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}), ...(raw['spectate'] === true ? { spectate: true as const } : {}) }
+      return { t: 'join', v: raw['v'], name: raw['name'].trim(), password: raw['password'], ...(raw['token'] ? { token: raw['token'] as string } : {}), ...(raw['maps'] === true ? { maps: true as const } : {}), ...(raw['replay'] === true ? { replay: true as const } : {}), ...(raw['spectate'] === true ? { spectate: true as const } : {}), ...(raw['led'] === true ? { led: true as const } : {}) }
     case 'claim':
       if (raw['role'] !== undefined && !isRole(raw['role'])) return null
       return isStr(raw['power']) ? { t: 'claim', power: raw['power'], ...(raw['role'] !== undefined ? { role: raw['role'] } : {}) } : null
@@ -226,6 +241,14 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (!isStr(raw['bot']) || !isStr(raw['unit']) || !(raw['to'] === undefined || isStr(raw['to']))) return null
       return { t: 'help', bot: raw['bot'], unit: raw['unit'], ...(raw['to'] !== undefined ? { to: raw['to'] as string } : {}) }
     }
+    case 'paper': {
+      if (raw['withdraw'] === true) return { t: 'paper', withdraw: true }
+      const title = cleanText(raw['title'], PAPER_TITLE_MAX)
+      const text = cleanText(raw['text'], PAPER_TEXT_MAX, true)
+      const photo = raw['photo']
+      if (!title || !text || (photo !== undefined && !isPhoto(photo))) return null
+      return { t: 'paper', title, text, ...(photo !== undefined ? { photo } : {}) }
+    }
     case 'getMap':
       return { t: 'getMap' }
     case 'getReplay':
@@ -255,6 +278,17 @@ export function parseReplayPart(raw: unknown): Extract<HostMsg, { t: 'replayPart
   if (nx < 1 || nx > MAX_MAP_PARTS || ix < 0 || ix >= nx) return null
   if (typeof data !== 'string' || data.length === 0 || data.length > MAP_PART_CHARS || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return null
   return { t: 'replayPart', i: ix, n: nx, data }
+}
+
+/** Перевіряє форму газет від хоста */
+export function parsePapers(raw: unknown): Extract<HostMsg, { t: 'papers' }> | null {
+  if (!isObj(raw) || raw['t'] !== 'papers' || !Array.isArray(raw['papers']) || raw['papers'].length > PAPERS_CAP) return null
+  const ok = raw['papers'].every(
+    (p: unknown) =>
+      isObj(p) && Number.isInteger(p['turn']) && isStr(p['power']) && typeof p['title'] === 'string' && typeof p['text'] === 'string' &&
+      typeof p['author'] === 'string' && (p['photo'] === undefined || typeof p['photo'] === 'string') && (p['verdict'] === undefined || parseVerdict(p['verdict']) !== null)
+  )
+  return ok ? { t: 'papers', papers: raw['papers'] as Paper[], ...(raw['reset'] === true ? { reset: true as const } : {}), ...(raw['old'] === true ? { old: true as const } : {}) } : null
 }
 
 /** Правка адміна від renderer: перевіряємо лише форму, зміст перевіряє рушій */

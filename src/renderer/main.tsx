@@ -23,6 +23,8 @@ import './styles/menu.css'
 import './styles/game.css'
 import './styles/overlays.css'
 import './styles/pages.css'
+import './styles/press.css'
+import './styles/trace.css'
 
 document.documentElement.lang = getLang()
 applyUiScale(getUiScale())

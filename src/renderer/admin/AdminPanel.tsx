@@ -6,6 +6,7 @@ import type { PlayerView } from '../../shared/protocol'
 import { PrivateChats } from '../Chat'
 import { powerName, provinceName, safe, t, tr, unitName, useLang } from '../i18n'
 import type { MapView as View } from '../mapData'
+import { pendingPowers } from '../notify'
 import { PowerIcon } from '../PowerIcon'
 import { clauseLabel } from '../TreatyPanel'
 import { orderLine, type Tool, type ToolState } from './adminTools'
@@ -59,6 +60,8 @@ export function AdminPanel({ map, mapView, view, state, info, ui, message, onEdi
   const { tab, setTab, ts, setTs } = ui
   const pname = (p: string) => powerName(mapView.powers[p], p)
   const units = new Map(state.units.map((u) => [u.id, u]))
+  // Нейтральним державам і тим, кому в цій фазі нічого здавати, «ще не здала» не пишемо
+  const pending = pendingPowers(map, { ...view, state })
   const living = map.powers.filter((p) => !state.eliminated.includes(p))
   const chooseTab = (x: AdminTab) => {
     setTab(x)
@@ -78,7 +81,7 @@ export function AdminPanel({ map, mapView, view, state, info, ui, message, onEdi
         const submitted = view.submitted.includes(p)
         return (
           <div className="alliance" key={p}>
-            <div className="who"><PowerIcon look={mapView.powers[p]} id={p} size={16} powers={mapView.powers} /> {pname(p)} <span className="tag">{submitted ? t('game.done') : t('admin.orders.waiting')}</span></div>
+            <div className="who"><PowerIcon look={mapView.powers[p]} id={p} size={16} powers={mapView.powers} /> {pname(p)} {(submitted || pending.includes(p)) && <span className="tag">{submitted ? t('game.done') : t('admin.orders.waiting')}</span>}</div>
             <ul className="log">
               {orders.filter((o) => o.type !== 'hold').map((o) => <li key={o.unit}>{orderLine(o, units, map)}</li>)}
               {betray.length > 0 && <li>{t('admin.orders.betray')}: {betray.map(pname).join(', ')}</li>}

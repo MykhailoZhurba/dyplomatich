@@ -42,7 +42,12 @@ import { UnitList, UnitRows } from './UnitList'
 import { useMapFocus } from './useMapFocus'
 import { groupTreaties } from './treatyDraft'
 import { ICON } from './icon'
-import { ArrowLeft, Flag, Handshake, ScrollText, Shield, Stamp } from 'lucide-react'
+import { ArrowLeft, Flag, Gavel, Handshake, Newspaper, ScrollText, Shield, Stamp } from 'lucide-react'
+import { LeaderBar } from './press/LeaderBar'
+import { LeaderPress } from './press/LeaderPress'
+import { PressPage } from './press/PressPage'
+import { unratedPowers } from './press/pressModel'
+import type { Press } from './press/usePress'
 
 interface Props {
   view: PlayerView
@@ -56,11 +61,13 @@ interface Props {
   /** Вікно підсумку живе над грою (вона перемонтовується щофази), дошка до розрахунку теж */
   summaryUi: SummaryUi
   summaryBase: SummaryBase | null
+  /** Газети гри з ведучим: живуть у NetApp */
+  press: Press
   onLeave: () => void
 }
 
 /** Партія по мережі: гравець бачить лише свої накази, здає їх хосту й чекає на інших */
-export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summaryUi, summaryBase, onLeave }: Props) {
+export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summaryUi, summaryBase, press, onLeave }: Props) {
   useLang()
   const { tooltips } = useSettings()
   // Приватні мітки: лише на цьому ПК. Вікно перемальовується щофази, тож мітки читаються зі сховища
@@ -69,7 +76,9 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     if (gameKey) saveNotes(localStorage, gameKey, ns.notes)
   }, [gameKey, ns.notes])
   const net = window.net
-  const adminMode = isHost && admin.open
+  // Ведучий не грає: адмін-дані в нього завжди перед очима
+  const leader = view.players.some((x) => x.id === view.you && x.leader)
+  const adminMode = isHost && (leader || admin.open)
   const [adminMsg, setAdminMsg] = useState('')
   const [info, reloadInfo] = useAdminInfo(adminMode, `${view.state.turn}${view.state.phase}${view.log.length}`)
   // Власний вигляд хоста ховає чужі таємні союзи, адмін бачить усі
@@ -190,7 +199,8 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
 
   // Адмін-інструмент діє лише на вкладці «Правка»
   const ts: ToolState = admin.tab === 'edit' ? admin.ts : { ...admin.ts, tool: 'view' }
-  const toolActive = adminMode && ts.tool !== 'view'
+  // У ведучого інструменти правки діють лише на його вкладці
+  const toolActive = adminMode && (!leader || tab === null || tab === 'lead') && ts.tool !== 'view'
   const runEdit = (edit: AdminEdit) => {
     void net?.adminEdit(edit).then((r) => {
       setAdminMsg(r.ok ? '' : r.error)
@@ -348,6 +358,7 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
       {idle && <section className="card"><p className="empty">{t('side.nothing')}</p></section>}
     </>
   )
+  const adminPanel = adminMode && <AdminPanel map={map} mapView={mapView} view={view} state={state} info={info} ui={admin} message={adminMsg} onEdit={runEdit} onRollback={runRollback} />
   const powersPage = (
     <>
       {!adminMode && power && <CrewCard view={view} power={power} />}
@@ -433,7 +444,15 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     </>
   )
   const asks = power && canTalk ? incoming.length + groupTreaties(power, visibleTreaties(state, power)).incoming.length : 0
+  const unrated = state.phase === 'move' && !over ? unratedPowers(info?.press?.drafts ?? []).length : 0
+  const leadTab: SideTab = { id: 'lead', label: t('leader.tab'), icon: Gavel, content: adminPanel }
+  const pressTab: SideTab | null = view.led && view.press
+    ? { id: 'press', label: t('press.title'), icon: Newspaper, count: leader ? unrated : undefined, mark: press.unread, content: leader
+        ? <LeaderPress view={view} drafts={info?.press?.drafts} press={press} order={map.powers} pname={pname} icon={icon} onDone={reloadInfo} />
+        : <PressPage view={view} press={press} order={map.powers} pname={pname} pcolor={pcolor} icon={icon} /> }
+    : null
   const tabs: SideTab[] = [
+    ...(leader ? [leadTab, ...(pressTab ? [pressTab] : [])] : []),
     ...(power && !over ? [{ id: 'orders' as const, label: t('game.orders'), icon: Stamp, content: ordersPage }] : []),
     { id: 'units', label: t('units.title'), icon: Shield, content: (
       <UnitList map={map} units={state.units} powers={map.powers} me={power} fog={!!visible} orders={state.phase === 'move' ? given : undefined}
@@ -441,9 +460,10 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
     ) },
     ...(power ? [{ id: 'diplomacy' as const, label: t('ally.title'), icon: Handshake, count: asks, content: diplomacyPage }] : []),
     { id: 'powers', label: t('game.powers'), icon: Flag, content: powersPage },
-    { id: 'log', label: t('game.log'), icon: ScrollText, content: logPage }
+    { id: 'log', label: t('game.log'), icon: ScrollText, content: logPage },
+    ...(!leader && pressTab ? [pressTab] : [])
   ]
-  const homeTab: SideTabId = !power || over ? 'powers' : canArmy ? 'orders' : canTalk ? 'diplomacy' : 'powers'
+  const homeTab: SideTabId = leader ? 'lead' : !power || over ? 'powers' : canArmy ? 'orders' : canTalk ? 'diplomacy' : 'powers'
   const activeTab = tab && tabs.some((x) => x.id === tab) ? tab : homeTab
 
   return (
@@ -461,38 +481,39 @@ export function NetGame({ view, map, mapView, isHost, gameKey, chat, admin, summ
           onPickProvince={toolActive ? adminPickProvince : gameKey && ns.mode ? openNote : undefined}
           tooltip={tooltips} notes={ns.notes} activeNote={ns.active} onPinClick={openNote} focus={mapFocus.focus} {...summaryLayer.mapProps} />
         {summaryLayer.dialog}
-        {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power)} looks={mapView.powers} crewed={crew.length > 1} />}
+        {!spectator && <ChatPanel chat={chat} power={power} others={map.powers.filter((p) => p !== power && (!leader || crewOf(view.players, p).length > 0))} looks={mapView.powers} crewed={crew.length > 1} leader={leader} led={view.led} />}
       </div>
       <aside className="sidebar">
         <div className="sidebar-scroll">
         <section className="card">
-          {!state.winners.length && <p className="phase-hint">{t(`phase.hint.${state.phase}`)}</p>}
+          {!state.winners.length && <p className="phase-hint">{leader ? t('leader.hint') : t(`phase.hint.${state.phase}`)}</p>}
           {!over && draw.votes.length > 0 && <p className="draw-status" role="status">{t('draw.status', { powers: draw.votes.map(pname).join(', '), n: draw.votes.length, total: draw.total })}</p>}
           {spectator && !over && <p className="hint">{t('spectator.note')}</p>}
           {!over && <DeadlineBox deadline={view.deadline} left={deadlineLeft} onSet={isHost ? (o) => net?.setDeadline(o) : undefined} />}
-          {!power && <p className="hint">{t('game.observer')}</p>}
+          {!power && !leader && <p className="hint">{t('game.observer')}</p>}
           {over && <div className="winner" role="status"><small>{state.drawn ? t('game.drawn') : t('game.winners')}</small>{state.winners.map(pname).join(', ')}</div>}
           <div className="row">
             {state.options?.fog && <span className="tag" title={t('game.fogTitle')}>{t('game.fogBadge')}</span>}
             {summary && !summaryUi.open && <button className="small" onClick={summaryUi.show}>{t('summary.open')}</button>}
             {over && (frames || view.replayReady) && <button className="primary" disabled={replayLoading} onClick={openReplay}>{replayLoading ? t('replay.loading') : t('replay.open')}</button>}
-            {isHost && !over && <button className={`small${due ? ' due' : ''}`} onClick={() => net?.force()}>{t('game.forceNow')}</button>}
-            {isHost && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
+            {isHost && !leader && !over && <button className={`small${due ? ' due' : ''}`} onClick={() => net?.force({ turn: view.state.turn, phase: view.state.phase })}>{t('game.forceNow')}</button>}
+            {isHost && !leader && <button className="small" aria-pressed={adminMode} onClick={() => admin.setOpen(!admin.open)}>{adminMode ? t('admin.close') : t('admin.open')}</button>}
           </div>
         </section>
 
         {/* В адмін-панелі свої вкладки, тож решта карток лежить під нею підряд */}
-        {adminMode && <AdminPanel map={map} mapView={mapView} view={view} state={state} info={info} ui={admin} message={adminMsg} onEdit={runEdit} onRollback={runRollback} />}
+        {!leader && adminPanel}
 
-        {adminMode ? <>{powersPage}{logPage}</> : <SideTabs tabs={tabs} active={activeTab} onTab={setTab} />}
+        {adminMode && !leader ? <>{powersPage}{logPage}</> : <SideTabs tabs={tabs} active={activeTab} onTab={setTab} />}
         </div>
         {action && (
           <div className="sidebar-action">
             <button className="primary" onClick={action.run}><Seal />{action.text}</button>
-            {done && state.phase === 'move' && <p className="hint" role="status">{t('game.submitted')}</p>}
+            {done && state.phase === 'move' && <p className="hint" role="status">{t(view.led ? 'leader.submitted' : 'game.submitted')}</p>}
             {submitterLine}
           </div>
         )}
+        {leader && <LeaderBar map={map} view={view} press={press} drafts={info?.press?.drafts} pname={pname} />}
       </aside>
       {pending && <CheckDialog map={map} units={state.units} warnings={pending.warnings} onSelect={(id) => { setSelected(id); setTab('orders') }} onSubmit={pending.run} onClose={close} />}
       {replayOpen && frames && <Replay map={map} view={mapView} base={state} frames={frames} onClose={() => setReplayOpen(false)} />}

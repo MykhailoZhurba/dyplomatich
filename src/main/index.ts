@@ -15,6 +15,8 @@ import { BOT_LEVELS, type BotLevel } from '../bot'
 import { isCustomMapId } from '../shared/customMap'
 import { registerVersions } from './versions/ipc'
 import { isMapId } from '../shared/maps'
+import type { Phase } from '../core'
+import { parseVerdict } from '../shared/press'
 import { isRelayUrl, parseAdminEdit, parseClientMsg } from '../shared/protocol'
 
 let session: NetSession | null = null
@@ -27,13 +29,13 @@ function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore)
   session = new NetSession(emit, undefined, undefined, undefined, fileStore(app.getPath('userData')), { library, cache: fileMapCache(join(app.getPath('userData'), 'map-cache')) }, (rec) => stats.add(rec))
   const s = session
   const str = (x: unknown, max = 64): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
-  ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown; label?: unknown }) => {
+  ipcMain.handle('net:host', (_e, o: { name?: unknown; password?: unknown; port?: unknown; mapId?: unknown; relay?: unknown; lang?: unknown; label?: unknown; led?: unknown }) => {
     const name = str(o?.name, 32)
     const port = typeof o?.port === 'number' && Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : undefined
     if (!name) return { ok: false, error: 'Вкажіть ім’я' }
     const relay = isRelayUrl(o?.relay) ? o.relay : undefined
     if (o?.relay && !relay) return { ok: false, error: 'Адреса реле має виглядати як wss://назва.workers.dev' }
-    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) || isCustomMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk', label: typeof o?.label === 'string' ? o.label : undefined })
+    return s.hostGame({ name, password: str(o?.password, 64) ?? undefined, port, relay, mapId: isMapId(o?.mapId) || isCustomMapId(o?.mapId) ? o.mapId : undefined, lang: o?.lang === 'en' ? 'en' : 'uk', label: typeof o?.label === 'string' ? o.label : undefined, led: o?.led === true })
   })
   ipcMain.handle('net:join', (_e, o: { invite?: unknown; name?: unknown; spectate?: unknown }) => {
     const invite = str(o?.invite, 600)
@@ -74,7 +76,7 @@ function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore)
     if (m?.t === 'draw') s.draw(m.vote)
   })
   ipcMain.on('net:start', (_e, setup: unknown) => s.start(setup))
-  ipcMain.on('net:force', () => s.force())
+  ipcMain.on('net:force', (_e, at?: { turn?: unknown; phase?: unknown }) => s.force(at ? { turn: Number(at.turn), phase: at.phase as Phase } : undefined))
   ipcMain.handle('net:setDeadline', (_e, o: { at?: unknown; auto?: unknown; repeat?: unknown }) => {
     const at = o?.at === null ? null : typeof o?.at === 'number' && Number.isFinite(o.at) ? o.at : undefined
     if (at === undefined) return { ok: false, error: 'Некоректний дедлайн' }
@@ -148,6 +150,28 @@ function registerIpc(win: BrowserWindow, library: MapLibrary, stats: StatsStore)
     if (!okTurn || (phase !== 'move' && phase !== 'retreat' && phase !== 'paint' && phase !== 'form')) return { ok: false, error: 'Некоректна точка відкату' }
     return s.rollback(turn, phase)
   })
+  ipcMain.on('net:paper', (_e, o: unknown) => {
+    const rec = typeof o === 'object' && o !== null ? (o as Record<string, unknown>) : {}
+    const m = parseClientMsg(o === null ? { t: 'paper', withdraw: true } : { t: 'paper', title: rec['title'], text: rec['text'], photo: rec['photo'] })
+    if (m?.t !== 'paper') return
+    if ('withdraw' in m) return s.paper(null)
+    const { title, text, photo } = m
+    s.paper({ title, text, ...(photo ? { photo } : {}) })
+  })
+  const badRequest = { ok: false, error: 'Некоректне повідомлення' } as const
+  ipcMain.handle('net:reviewPaper', (_e, power: unknown, raw: unknown) => {
+    const id = str(power)
+    const verdict = raw === null ? null : parseVerdict(raw)
+    if (!id) return badRequest
+    if (raw !== null && !verdict) return { ok: false, error: 'Некоректна оцінка газети' }
+    return s.reviewPaper(id, verdict)
+  })
+  ipcMain.handle('net:setStability', (_e, power: unknown, value: unknown, reason: unknown) => {
+    const id = str(power)
+    if (!id || typeof value !== 'number') return badRequest
+    return s.setStability(id, value, typeof reason === 'string' ? reason : undefined)
+  })
+  ipcMain.handle('net:setDecay', (_e, n: unknown) => (typeof n === 'number' ? s.setDecay(n) : badRequest))
   ipcMain.on('net:leave', () => void s.leave())
 }
 

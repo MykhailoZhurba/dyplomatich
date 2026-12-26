@@ -5,18 +5,23 @@ import { getLang, powerName, safe, t, tr, useLang } from './i18n'
 import { PowerIcon, type PowerLook } from './PowerIcon'
 import { getSettings } from './settings'
 import { ICON } from './icon'
-import { MessageSquare, Minus } from 'lucide-react'
+import { Gavel, MessageSquare, Minus } from 'lucide-react'
 
 const hhmm = (at: number) => new Date(at).toLocaleTimeString(getLang() === 'en' ? 'en-GB' : 'uk-UA', { hour: '2-digit', minute: '2-digit' })
 
-/** Канал повідомлення з погляду гравця: 'all' або держава співрозмовника */
-const channelOf = (m: ChatMessage, power: string | null) => (m.to === CHAT_ALL || m.from === CHAT_SYSTEM ? CHAT_ALL : m.from === power ? m.to : m.from)
+/**
+ * Канал повідомлення з погляду гравця: 'all' або співрозмовник (держава чи ведучий).
+ * `power` ведучого це `CHAT_SYSTEM`; службові повідомлення хоста (без `leader`) йдуть у загальний потік.
+ */
+export const channelOf = (m: ChatMessage, power: string | null) => (m.to === CHAT_ALL || (m.from === CHAT_SYSTEM && !m.leader) ? CHAT_ALL : m.from === power ? m.to : m.from)
 
 /** Моє повідомлення: коли державою керують кілька людей, товаришеве моїм не рахується */
 export const isMine = (m: ChatMessage, power: string | null, you?: string) => (m.by ? m.by.id === you : m.from === power)
 
 /** Стан чату живе над NetGame (той перемонтовується щохвилі фази), тому тут, а не в панелі */
-export function useChat(power: string | null, you?: string) {
+export function useChat(own: string | null, you?: string, leader?: boolean) {
+  // Ведучий листується під адресою хоста, а не держави
+  const power = leader ? CHAT_SYSTEM : own
   const [all, setMessages] = useState<ChatMessage[]>([])
   // Хост міг пересадити вас в іншу державу: листування колишньої більше не показуємо
   const messages = all.filter((m) => m.to === CHAT_ALL || m.from === power || m.to === power)
@@ -43,7 +48,8 @@ const look = (looks: Record<string, PowerLook | undefined>, p: string): PowerLoo
 
 function Message({ m, looks }: { m: ChatMessage; looks: Record<string, PowerLook | undefined> }) {
   // Службове повідомлення хоста (напр. порушення таємного договору): його текст народився українською
-  if (m.from === CHAT_SYSTEM) return <li className="chat-msg system"><span className="time">{hhmm(m.at)}</span> <b>{t('chat.system')}</b>: {tr(m.text)}</li>
+  if (m.from === CHAT_SYSTEM && !m.leader) return <li className="chat-msg system"><span className="time">{hhmm(m.at)}</span> <b>{t('chat.system')}</b>: {tr(m.text)}</li>
+  if (m.leader) return <li className="chat-msg"><Gavel {...ICON} /><span className="time">{hhmm(m.at)}</span> <b>{t('leader.name')}</b>: {safe(m.text)}</li>
   const from = look(looks, m.from)
   return (
     <li className="chat-msg">
@@ -99,7 +105,7 @@ export function ChatWindow({ open, setOpen, messages, looks, tabs, unread, onSen
         <div className="chat-tabs">
           {tabs.map((x) => (
             <button key={x.id} className={`small chat-tab${x.active ? ' active' : ''}`} aria-pressed={x.active} aria-label={x.label} title={x.label} onClick={x.onPick}>
-              {x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={16} powers={looks} />}
+              {x.id === CHAT_SYSTEM ? <Gavel {...ICON} /> : x.id !== CHAT_ALL && <PowerIcon look={looks[x.id]} id={x.id} size={16} powers={looks} />}
               {(x.id === CHAT_ALL || x.active) && x.label}{x.unread > 0 && <span className="unread">{x.unread}</span>}
             </button>
           ))}
@@ -126,15 +132,20 @@ interface PanelProps {
   looks: Record<string, PowerLook | undefined>
   /** Державою керують кілька людей: є внутрішня рада */
   crewed?: boolean
+  /** Ви ведучий: пишете від себе, а не від держави */
+  leader?: boolean
+  /** Гра з ведучим: гравець може писати йому */
+  led?: boolean
 }
 
 /** Мережевий чат: загальний канал, рада держави й приватні розмови з кожною державою */
-export function ChatPanel({ chat, power, others, looks, crewed }: PanelProps) {
+export function ChatPanel({ chat, power: own, others, looks, crewed, leader, led }: PanelProps) {
   useLang()
-  const channels = [CHAT_ALL, ...(power && crewed ? [power] : []), ...(power ? others : [])]
+  const power = leader ? CHAT_SYSTEM : own
+  const channels = [CHAT_ALL, ...(own && crewed ? [own] : []), ...(own && led ? [CHAT_SYSTEM] : []), ...(power ? others : [])]
   const tabs = channels.map((ch) => ({
     id: ch,
-    label: ch === CHAT_ALL ? t('chat.all') : ch === power ? t('chat.crew') : powerName(looks[ch], ch),
+    label: ch === CHAT_ALL ? t('chat.all') : ch === CHAT_SYSTEM ? t('leader.name') : ch === power ? t('chat.crew') : powerName(looks[ch], ch),
     unread: chat.unread(ch),
     active: chat.channel === ch,
     onPick: () => chat.setChannel(ch),
@@ -171,7 +182,7 @@ export function PrivateChats({ looks }: { looks: Record<string, PowerLook | unde
       {pairs.size === 0 && <p className="empty">{t('admin.none')}</p>}
       {[...pairs].map(([key, list]) => (
         <div className="alliance" key={key}>
-          <div className="who">{[...new Set(key.split('|'))].map((p) => powerName(looks[p], p)).join(t('admin.and'))}</div>
+          <div className="who">{[...new Set(key.split('|'))].map((p) => (p === CHAT_SYSTEM ? t('leader.name') : powerName(looks[p], p))).join(t('admin.and'))}</div>
           <ul className="chat-log">{list.map((m) => <Message key={m.id} m={m} looks={looks} />)}</ul>
         </div>
       ))}

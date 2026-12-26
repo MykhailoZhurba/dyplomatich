@@ -4,15 +4,15 @@ import type { PowerId } from '../core'
 export const ROLES = ['head', 'marshal', 'foreign', 'culture', 'citizen'] as const
 export type Role = (typeof ROLES)[number]
 
-/** `army`: накази, відступи, ФОРМ, назви юнітів, прохання до ботів. `diplomacy`: союзи, зради, договори, нічия */
-export type Right = 'army' | 'diplomacy'
+/** `army`: накази, відступи, ФОРМ, назви юнітів, прохання до ботів. `diplomacy`: союзи, зради, договори, нічия. `press`: газета держави (гра з ведучим) */
+export type Right = 'army' | 'diplomacy' | 'press'
 
 const RIGHTS: Record<Role, readonly Right[]> = {
-  head: ['army', 'diplomacy'],
+  head: ['army', 'diplomacy', 'press'],
   marshal: ['army'],
   foreign: ['diplomacy'],
-  // Міністр культури поки без власних дій: газети з'являться пізніше
-  culture: [],
+  // Міністр культури пише газету (лише гра з ведучим)
+  culture: ['press'],
   citizen: []
 }
 

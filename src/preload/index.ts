@@ -17,7 +17,7 @@ const net: NetApi = {
   setSeat: (player, power, role) => ipcRenderer.invoke('net:setSeat', player, power, role),
   draw: (vote) => ipcRenderer.send('net:draw', vote),
   start: (setup) => ipcRenderer.send('net:start', setup),
-  force: () => ipcRenderer.send('net:force'),
+  force: (at) => ipcRenderer.send('net:force', at),
   setDeadline: (o) => ipcRenderer.invoke('net:setDeadline', o),
   addBot: (power, level) => ipcRenderer.send('net:addBot', power, level),
   removeBot: (power) => ipcRenderer.send('net:removeBot', power),
@@ -35,6 +35,15 @@ const net: NetApi = {
   debugSnapshot: () => ipcRenderer.invoke('net:debugSnapshot'),
   adminEdit: (edit) => ipcRenderer.invoke('net:adminEdit', edit),
   rollback: (turn, phase) => ipcRenderer.invoke('net:rollback', turn, phase),
+  paper: (o) => ipcRenderer.send('net:paper', o),
+  reviewPaper: (power, verdict) => ipcRenderer.invoke('net:reviewPaper', power, verdict),
+  setStability: (power, value, reason) => ipcRenderer.invoke('net:setStability', power, value, reason),
+  setDecay: (n) => ipcRenderer.invoke('net:setDecay', n),
+  onPapers: (cb) => {
+    const h = (_: unknown, m: Parameters<typeof cb>[0]) => cb(m)
+    ipcRenderer.on('net:papers', h)
+    return () => ipcRenderer.removeListener('net:papers', h)
+  },
   leave: () => ipcRenderer.send('net:leave'),
   onView: (cb) => {
     const h = (_: unknown, v: Parameters<typeof cb>[0]) => cb(v)

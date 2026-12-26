@@ -4,7 +4,7 @@ import { t, useLang } from './i18n'
 import { ICON } from './icon'
 import { stepTab } from './sideTabKeys'
 
-export type SideTabId = 'orders' | 'units' | 'diplomacy' | 'powers' | 'log'
+export type SideTabId = 'orders' | 'units' | 'diplomacy' | 'powers' | 'log' | 'lead' | 'press'
 
 export interface SideTab {
   id: SideTabId
@@ -12,6 +12,8 @@ export interface SideTab {
   icon: LucideIcon
   /** Скільки справ чекає у вкладці: число біля підпису */
   count?: number
+  /** Є нове: крапка біля значка */
+  mark?: boolean
   content: ReactNode
 }
 
@@ -43,15 +45,18 @@ export function SideTabs({ tabs, active, onTab }: Props) {
     onTab(next)
     strip.current?.querySelector<HTMLElement>(`#side-tab-${next}`)?.focus()
   }
+  // Шість вкладок у вузькому аркуші не вміщають підписів
+  const crowded = tabs.length > 5
   return (
     <>
-      <div className="side-tabs" role="tablist" aria-label={t('side.tabs')} ref={strip} onKeyDown={onKeyDown}>
-        {tabs.map(({ id, label, icon: Icon, count }) => (
+      <div className={`side-tabs${crowded ? ' crowded' : ''}`} role="tablist" aria-label={t('side.tabs')} ref={strip} onKeyDown={onKeyDown}>
+        {tabs.map(({ id, label, icon: Icon, count, mark }) => (
           <button key={id} id={`side-tab-${id}`} type="button" role="tab" aria-selected={id === active} aria-controls={`side-page-${id}`}
-            tabIndex={id === active ? 0 : -1} aria-label={count ? t('side.waiting', { label, n: count }) : undefined} onClick={() => onTab(id)}>
+            tabIndex={id === active ? 0 : -1} aria-label={count ? t('side.waiting', { label, n: count }) : mark ? `${label}: ${t('press.new')}` : crowded ? label : undefined} title={crowded ? label : undefined} onClick={() => onTab(id)}>
             <Icon {...ICON} size={18} />
             <span>{label}</span>
             {!!count && <b className="side-count">{count}</b>}
+            {!count && mark && <i className="side-mark" aria-hidden="true" />}
           </button>
         ))}
       </div>

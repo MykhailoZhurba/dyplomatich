@@ -18,7 +18,9 @@ export const frameLabel = (f: ReplayFrame, startWeek = 1): string => `${t('phase
 function svgOf(root: ReturnType<typeof createRoot>, host: HTMLElement, props: Parameters<typeof MapView>[0]): string {
   flushSync(() => root.render(<MapView {...props} />))
   const svg = host.querySelector('svg')!.cloneNode(true) as SVGSVGElement
+  svg.append(...host.querySelector('.units')!.cloneNode(true).childNodes) // юніти лежать в окремому шарі над картою
   svg.querySelectorAll('.focus-ring').forEach((n) => n.remove()) // кільце фокуса ховає CSS, якого в картинці немає
+  svg.querySelectorAll('.frames').forEach((n) => n.removeAttribute('transform')) // у картинці юніти стоять рівно
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   svg.setAttribute('width', String(props.view.width))
   svg.setAttribute('height', String(props.view.height))

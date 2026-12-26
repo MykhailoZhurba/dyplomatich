@@ -52,6 +52,7 @@ export function SavedGames({ disabled, onResume, onError }: Props) {
             )}
             <div className="hint">
               {t('lobby.saveRow', { map: mapLabel(g.mapId, g.customMap?.title), turn: g.turn, phase: t(`phase.${g.phase}`), date: when(g.savedAt) })}
+              {g.led && <span className="tag">{t('lobby.ledTag')}</span>}
               {g.over && <span className="tag">{t('lobby.saveOver')}</span>}
             </div>
             <div className="save-seats">

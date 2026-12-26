@@ -422,3 +422,58 @@ describe('публічна адреса, коли UPnP не вдався', () =>
     expect(await fetchPublicIp('http://127.0.0.1:1')).toBeUndefined()
   })
 })
+
+describe('гра з ведучим', () => {
+  const session = (store: SessionStore, views: PlayerView[], papers: unknown[]) =>
+    new NetSession((ch, v) => {
+      if (ch === 'net:view' && v) views.push(v as PlayerView)
+      if (ch === 'net:papers') papers.push(v)
+    }, undefined, async () => ({ ok: true, publicIp: '127.0.0.1' }), async () => undefined, store)
+
+  it('хост стає ведучим, і після «Продовжити» ним лишається', async () => {
+    const store = memoryStore()
+    const views: PlayerView[] = []
+    const papers: unknown[] = []
+    const s = session(store, views, papers)
+    const mine = () => views.at(-1)?.players.find((p) => p.id === views.at(-1)?.you)
+    await s.hostGame({ name: 'Ведучий', password: 'pw', port: 0, mapId: 'demo', led: true })
+    await until(() => mine()?.leader === true)
+    expect(views.at(-1)?.led).toBe(true)
+    await until(() => papers.length > 0)
+    expect(papers[0]).toEqual({ papers: [], reset: true })
+    s.start()
+    expect(s.setDecay(3).ok).toBe(true)
+    expect(s.setStability('P', 70, 'тест').ok).toBe(true)
+    expect(s.reviewPaper('P', null)).toEqual({ ok: false, error: 'Газети немає' })
+    // «Порахувати» для фази, що вже минула, нічого не робить
+    s.force({ turn: 1, phase: 'form' })
+    expect(s.adminInfo()?.rollback).toHaveLength(1)
+    s.force({ turn: 1, phase: 'move' })
+    expect(s.adminInfo()?.rollback.length).toBeGreaterThan(1)
+    await s.leave()
+    const [saved] = s.savedGames()
+    expect(saved?.led).toBe(true)
+
+    views.length = 0
+    await s.resumeGame({ name: 'Ведучий', id: saved!.id })
+    await until(() => mine()?.leader === true)
+    expect(views.at(-1)?.players).toHaveLength(1)
+    expect(views.at(-1)?.press?.decay).toBe(3)
+    await s.leave()
+  })
+
+  it('звичайна гра без ведучого, а led у збереженні лише рівно true', async () => {
+    const store = memoryStore()
+    const s = session(store, [], [])
+    await s.hostGame({ name: 'Хост', password: 'pw', port: 0, mapId: 'demo' })
+    s.claim('P')
+    s.start()
+    await until(() => store.listGames().length > 0)
+    await s.leave()
+    const g = store.listGames()[0]!
+    expect(g.host.led).toBeUndefined()
+    expect(s.savedGames()[0]?.led).toBeUndefined()
+    expect(parseSavedGame({ ...g, host: { ...g.host, led: 'true' } })?.host).not.toHaveProperty('led')
+    expect(parseSavedGame({ ...g, host: { ...g.host, led: true } })?.host.led).toBe(true)
+  })
+})
