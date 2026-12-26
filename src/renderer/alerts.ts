@@ -59,6 +59,8 @@ export function eventText(e: NotifyEvent, name: (power: string) => string): { ti
       return { title: 'Diplomatych', body: t('notify.over') }
     case 'last':
       return { title: 'Diplomatych', body: t('notify.last') }
+    case 'allIn':
+      return { title: 'Diplomatych', body: t('notify.allIn') }
     case 'deadline':
       return { title: 'Diplomatych', body: t('notify.deadline') }
     case 'chat':

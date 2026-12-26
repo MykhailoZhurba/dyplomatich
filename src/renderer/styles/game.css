@@ -106,7 +106,7 @@
 .score .num { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
 
 /* Закладки бічного аркуша: корінці тек, відкрита продовжує аркуш. Прилипають угорі під час прокручування */
-.side-tabs { position: sticky; top: 0; z-index: 2; display: flex; margin: 0 -20px 0 -17px; padding: 4px 8px 0 5px; background: var(--panel) url('../assets/paper.webp'); }
+.side-tabs { position: sticky; top: -4px; z-index: 2; display: flex; margin: 0 -20px 0 -17px; padding: 4px 8px 0 5px; background: var(--panel) url('../assets/paper.webp'); }
 .side-tabs::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line-strong); }
 .side-tabs button { position: relative; flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 2px; font-size: 14px; color: var(--muted); background: none; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; box-shadow: none; }
 .side-tabs button:hover { color: var(--text); background: var(--panel-2); }

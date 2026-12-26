@@ -10,6 +10,7 @@ describe('права ролей', () => {
     expect(rights('foreign')).toEqual([false, true])
     expect(rights('culture')).toEqual([false, false])
     expect(rights('citizen')).toEqual([false, false])
+    expect((['head', 'marshal', 'foreign', 'culture', 'citizen'] as const).filter((role) => can({ power: 'P', role }, 'press'))).toEqual(['head', 'culture'])
   })
 
   it('без ролі людина з державою вважається главою, а без держави ролі немає', () => {

@@ -1,5 +1,6 @@
 import type { AdminEdit, Alliance, AllianceProposal, Build, Clause, GameSetup, GameState, Order, Phase, PowerId, ReplayFrame, RetreatChoice, Treaty } from '../core'
 import type { BotLevel } from '../bot'
+import type { Paper, PaperBody, Verdict } from './press'
 import type { ChatMessage, ClientMsg, PlayerView } from './protocol'
 import type { MapDef } from '../core'
 import type { MapIssue } from './mapCheck'
@@ -33,6 +34,8 @@ export interface SavedGameInfo {
   over: boolean
   /** Гра йде через реле */
   relay: boolean
+  /** Гра з ведучим */
+  led?: true
   seats: { power: PowerId; player?: string; bot?: BotLevel }[]
   /** Лише для власної карти: її назва й держави з кольорами (карта лежить у самому збереженні) */
   customMap?: { title: string; powers: MapView['powers'] }
@@ -61,6 +64,8 @@ export interface AdminInfo {
   rollback: { turn: number; phase: Phase }[]
   /** Повний стан, лише коли в партії туман війни: власний вигляд хоста затуманений, а адмін-панель бачить усе */
   state?: GameState
+  /** Гра з ведучим: чернетки газет з оцінками */
+  press?: { drafts: Paper[] }
 }
 
 /** Знімок хоста для звіту про помилку: лише дозволені поля, без пароля, токенів, ключа реле й чату */
@@ -77,7 +82,7 @@ export interface HostDebug {
 
 /** Що renderer може просити в main (через preload). Усе, що торкається мережі, робить main. */
 export interface NetApi {
-  host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string }): Promise<Result<HostInfo>>
+  host(o: { name: string; password?: string; port?: number; mapId?: string; relay?: string; lang?: 'uk' | 'en'; label?: string; /** гра з ведучим: хост не грає, а рахує фази й оцінює газети */ led?: boolean }): Promise<Result<HostInfo>>
   /** `spectate`: приєднатися глядачем (без держави, стан із затримкою в один хід) */
   join(o: { invite: string; name: string; spectate?: boolean }): Promise<Result<{ gameKey?: string }>>
   /** Збережені партії хоста (автозбереження після кожної фази), від новішої */
@@ -97,7 +102,8 @@ export interface NetApi {
   draw(vote: boolean): void
   /** Лише хост: розпочати гру з режимом перемоги й налаштуваннями партії (їх перевіряє хост) */
   start(setup?: GameSetup): void
-  force(): void
+  /** Лише хост: порахувати поточну фазу. `at`: яку саме; якщо вона вже минула (дедлайн), виклик нічого не робить */
+  force(at?: { turn: number; phase: Phase }): void
   /** Лише хост: дедлайн поточної фази. `at` у мс від епохи, null прибирає. `auto` рахує хід сам, `repeat` ставить той самий інтервал щофази */
   setDeadline(o: { at: number | null; auto?: boolean; repeat?: boolean }): Promise<Result>
   /** Лише хост: віддати державу боту, або забрати в нього (`removeBot`) */
@@ -124,6 +130,16 @@ export interface NetApi {
   adminEdit(edit: AdminEdit): Promise<Result>
   /** Лише хост: відкат до початку фази */
   rollback(turn: number, phase: Phase): Promise<Result>
+  /** Газета своєї держави (гра з ведучим); null забирає її */
+  paper(o: PaperBody | null): void
+  /** Лише ведучий: оцінка газети держави; null знімає оцінку */
+  reviewPaper(power: PowerId, verdict: Verdict | null): Promise<Result>
+  /** Лише ведучий: стабільність держави 0..100; причина йде в журнал */
+  setStability(power: PowerId, value: number, reason?: string): Promise<Result>
+  /** Лише ведучий: на скільки стабільність зменшується щоходу */
+  setDecay(n: number): Promise<Result>
+  /** Надруковані газети: `reset` означає, що наявні треба замінити */
+  onPapers(cb: (m: { papers: Paper[]; reset?: true; old?: true }) => void): () => void
   leave(): void
   /** Підписка на вигляд гри; null означає, що з'єднання закрито */
   onView(cb: (v: PlayerView | null) => void): () => void

@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
 import type { GameMap } from '../core'
-import type { ChatMessage, PlayerView } from '../shared/protocol'
+import { CHAT_SYSTEM, type ChatMessage, type PlayerView } from '../shared/protocol'
 import { alertEvents } from './alerts'
 import { clockOffset, deadlineWarning, detectViewEvents, freshPrivateMessages, type NotifyEvent } from './notify'
 
+/** Замість держави відправника, коли пише ведучий: `name` перетворює це на «Ведучий» */
+export const LEADER_NAME = 'leader'
 /** Як часто перевіряємо наближення дедлайну */
 const DEADLINE_CHECK_MS = 30_000
 
@@ -32,9 +34,10 @@ export function useNotifications(view: PlayerView | null, map: GameMap | null, m
 
   useEffect(() => {
     if (!view) return
-    const fresh = freshPrivateMessages(messages, view.yourPower, seen.current, Date.now() + offset.current, view.you)
+    const leader = view.players.some((p) => p.id === view.you && p.leader)
+    const fresh = freshPrivateMessages(messages, leader ? CHAT_SYSTEM : view.yourPower, seen.current, Date.now() + offset.current, view.you)
     for (const m of messages) seen.current.add(m.id)
-    alertEvents(fresh.map((m): NotifyEvent => ({ kind: 'chat', from: m.from, text: m.text })), nameRef.current)
+    alertEvents(fresh.map((m): NotifyEvent => ({ kind: 'chat', from: m.leader ? LEADER_NAME : m.from, text: m.text })), nameRef.current)
   }, [messages, view])
 
   useEffect(() => {

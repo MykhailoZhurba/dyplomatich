@@ -1,11 +1,14 @@
 import WebSocket from 'ws'
 import type { Build, Clause, Order, PowerId, RetreatChoice } from '../core'
+import type { Paper, PaperBody } from '../shared/press'
 import type { Role } from '../shared/roles'
-import { PROTOCOL_VERSION, parseMapPart, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { PROTOCOL_VERSION, parseMapPart, parsePapers, parseReplayPart, type ClientMsg, type ChatMessage, type HostMsg, type Invite, type PlayerView } from '../shared/protocol'
 
 export interface ClientEvents {
   onView?: (v: PlayerView) => void
   onChat?: (messages: ChatMessage[]) => void
+  /** Надруковані газети (гра з ведучим) */
+  onPapers?: (m: { papers: Paper[]; reset?: true; old?: true }) => void
   /** Шматок власної карти від хоста (форму вже перевірено) */
   onMapPart?: (part: Extract<HostMsg, { t: 'mapPart' }>) => void
   /** Шматок запису партії від хоста (форму вже перевірено) */
@@ -65,7 +68,7 @@ export class GameClient {
       ws.once('error', (e) => {
         if (!joined) fail(e)
       })
-      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, maps: true, replay: true, name, password: invite.password, ...(this.token ? { token: this.token } : {}), ...(this.spectate ? { spectate: true } : {}) }))
+      ws.on('open', () => this.send({ t: 'join', v: PROTOCOL_VERSION, maps: true, replay: true, led: true, name, password: invite.password, ...(this.token ? { token: this.token } : {}), ...(this.spectate ? { spectate: true } : {}) }))
       ws.on('message', (data) => {
         const msg = parseHostText(data.toString())
         if (!msg) return
@@ -78,6 +81,8 @@ export class GameClient {
           this.events.onView?.(msg.view)
         } else if (msg.t === 'chat') {
           this.events.onChat?.(msg.messages)
+        } else if (msg.t === 'papers') {
+          this.events.onPapers?.({ papers: msg.papers, ...(msg.reset ? { reset: true as const } : {}), ...(msg.old ? { old: true as const } : {}) })
         } else if (msg.t === 'mapPart') {
           this.events.onMapPart?.(msg)
         } else if (msg.t === 'replayPart') {
@@ -144,6 +149,10 @@ export class GameClient {
   chat(to: string, text: string): void {
     this.send({ t: 'chat', to, text })
   }
+  /** Газета своєї держави; null забирає її */
+  paper(o: PaperBody | null): void {
+    this.send(o ? { t: 'paper', ...o } : { t: 'paper', withdraw: true })
+  }
   /** Покинути гру: більше не перепідключатися */
   close(): void {
     this.closed = true
@@ -164,6 +173,7 @@ export function parseHostText(text: string): HostMsg | null {
   const t = (m as { t?: unknown }).t
   if (t === 'mapPart') return parseMapPart(m)
   if (t === 'replayPart') return parseReplayPart(m)
+  if (t === 'papers') return parsePapers(m)
   return t === 'welcome' || t === 'view' || t === 'chat' || t === 'error' ? (m as HostMsg) : null
 }
 

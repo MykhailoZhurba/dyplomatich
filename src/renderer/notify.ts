@@ -9,6 +9,8 @@ export type NotifyEvent =
   | { kind: 'over' }
   | { kind: 'last' }
   | { kind: 'deadline' }
+  /** Лише ведучому: останні накази здано */
+  | { kind: 'allIn' }
   | { kind: 'chat'; from: PowerId; text: string }
 
 /** За скільки до дедлайну попереджаємо */
@@ -48,9 +50,16 @@ export function pendingPowers(map: GameMap, v: PlayerView): PowerId[] {
   return [...held].filter((pw) => needsInput(map, v, pw) && !v.submitted.includes(pw))
 }
 
+/** Ведучому: у цій фазі щойно здав останній, кого чекали */
+const leaderEvents = (prev: PlayerView, next: PlayerView, map: GameMap): NotifyEvent[] =>
+  phaseKey(prev) === phaseKey(next) && !next.state.winners.length && pendingPowers(map, prev).length > 0 && pendingPowers(map, next).length === 0
+    ? [{ kind: 'allIn' }]
+    : []
+
 /** Події, які видно з переходу від попереднього вигляду до нового. Перший вигляд подій не дає */
 export function detectViewEvents(prev: PlayerView | null, next: PlayerView, map: GameMap): NotifyEvent[] {
   const me = next.yourPower
+  if (prev && next.started && prev.started && next.players.some((p) => p.id === next.you && p.leader)) return leaderEvents(prev, next, map)
   if (!prev || !me || !next.started || !prev.started) return []
   const out: NotifyEvent[] = []
   if (next.state.winners.length > 0) return prev.state.winners.length > 0 ? [] : [{ kind: 'over' }]

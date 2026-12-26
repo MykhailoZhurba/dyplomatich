@@ -140,3 +140,22 @@ describe('годинник і відлік', () => {
     expect(formatLeft(26 * 3600_000 + 5 * 60_000, 'd')).toBe('1 d 02:05')
   })
 })
+
+describe('ведучий', () => {
+  const players = [{ id: 'h', name: 'H', power: null, connected: true, leader: true as const }, ...view().players]
+  const lead = (patch: Partial<PlayerView> = {}, state: Partial<GameState> = {}) => view({ you: 'h', yourPower: null, led: true, players, ...patch }, state)
+
+  it('дізнається, коли здав останній', () => {
+    expect(detectViewEvents(lead({ submitted: ['P', 'Q'] }), lead({ submitted: ['P', 'Q', 'R'] }), testMap)).toEqual([{ kind: 'allIn' }])
+  })
+
+  it('мовчить, поки когось чекають, і після зміни фази', () => {
+    expect(detectViewEvents(lead(), lead({ submitted: ['P'] }), testMap)).toEqual([])
+    expect(detectViewEvents(lead({ submitted: ['P', 'Q'] }), lead({ submitted: ['P', 'Q', 'R'] }, { turn: 2 }), testMap)).toEqual([])
+  })
+
+  it('отримує приватні повідомлення, а власні новими не є', () => {
+    const msg = (id: number, from: string, to: string): ChatMessage => ({ id, from, to, at: 0, text: 'т' })
+    expect(freshPrivateMessages([msg(1, 'P', 'host'), { ...msg(2, 'host', 'P'), leader: true }], 'host', new Set(), 0).map((m) => m.id)).toEqual([1])
+  })
+})
