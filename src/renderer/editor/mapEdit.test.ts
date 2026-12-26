@@ -143,6 +143,16 @@ describe('splitProvince', () => {
     expect(r.ok && hasEdge(r.doc, 'fleet', 'sea', 'sea2')).toBe(true)
     expect(r.ok && hasEdge(r.doc, 'army', 'sea', 'sea2')).toBe(false)
   })
+  it('обидві половини непрохідної землі лишаються непрохідними й без сусідів', () => {
+    const doc = bigDoc()
+    doc.map.provinces = doc.map.provinces.map((p) => (p.id === 'a' ? { ...p, type: 'land', supplyCenter: false, initialOwner: undefined, impassable: true } : p))
+    doc.map.armyEdges = []
+    doc.map.fleetEdges = []
+    const r = splitProvince(doc, 'a', 0, 1, 4, 'a2', 'А-2')
+    if (!r.ok) throw new Error(r.error)
+    expect(r.doc.map.provinces.find((p) => p.id === 'a2')).toMatchObject({ impassable: true })
+    expect(hasEdge(r.doc, 'army', 'a', 'a2')).toBe(false)
+  })
 })
 
 describe('validateDoc', () => {
