@@ -109,6 +109,17 @@ describe('автоматичні межі', () => {
     const px = paint(W, H, (x, y) => (Math.abs(x - 150 - 12 * Math.sin(y / 12)) <= 1.6 && y % 60 > 1 ? [40, 40, 40] : BEIGE))
     expect(regionsIn(px).count).toBe(2)
   })
+  it('покручений берег між різними кольорами не літера, хоч і рветься', () => {
+    const coast = (y: number) => 150 + 16 * Math.sin(y / 4)
+    const px = paint(W, H, (x, y) => {
+      // відстань до звивистої лінії впоперек неї, а не по рядку
+      const slope = 4 * Math.cos(y / 4)
+      const d = Math.abs(x - coast(y)) / Math.hypot(1, slope)
+      if (d <= 1.5 && y % 50 > 2) return [20, 20, 20]
+      return x < coast(y) ? BEIGE : [255, 255, 255]
+    })
+    expect(regionsIn(px).count).toBe(2)
+  })
   const token = (cx: number, x: number, y: number): Rgb | null => {
     const d = Math.hypot(x - cx, y - 100)
     if (d > 34) return null

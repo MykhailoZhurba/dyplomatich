@@ -78,7 +78,7 @@ export function detectWalls(px: Pixels, sensitivity: number): Uint8Array {
   }
 
   const circles = findCircles(light, w)
-  const { junk, rest } = findClutter(strokes, contrast, w, threshold, circles)
+  const { junk, rest } = findClutter(strokes, contrast, channels, w, threshold, circles)
   const halo = spread(junk, w, HALO)
   for (let i = 0; i < wall.length; i++) if (halo[i] && !rest[i]) wall[i] = 0
 

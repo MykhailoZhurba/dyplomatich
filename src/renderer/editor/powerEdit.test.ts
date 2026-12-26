@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledDoc } from './bundledMaps'
 import { addCoast } from './coastEdit'
+import { MAP_LIMITS } from '../../shared/mapCheck'
 import { setProvince, setStartUnit, validateDoc, type EditorDoc } from './mapEdit'
 import { addPower, freePowerColor, freePowerId, powerStats, removePower, setPower } from './powerEdit'
 
@@ -39,7 +40,7 @@ describe('powerEdit', () => {
     expect(addPower(base(), { name: 'Н', color: 'red' }).ok).toBe(false)
     let d = base()
     for (let i = 0; i < 10; i++) d = ok(addPower(d, { name: `N${i}`, color: '#ffffff' }))
-    expect(d.map.powers).toHaveLength(12)
+    expect(d.map.powers).toHaveLength(MAP_LIMITS.powersMax)
     expect(addPower(d, { name: 'Ще', color: '#ffffff' }).ok).toBe(false)
   })
   it('новий колір ще не використаний', () => {

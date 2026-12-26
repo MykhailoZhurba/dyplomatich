@@ -32,10 +32,11 @@ describe('нова чернетка', () => {
     expect(powers[0]!.color).not.toBe(powers[1]!.color)
   })
 
-  it('додає не більше 12 держав і не лишає менше двох', () => {
+  it('додає не більше 16 держав і не лишає менше двох', () => {
     let doc = newTraceDoc(300, 200)
     for (let i = 0; i < 20; i++) doc = addPower(doc)
-    expect(doc.powers).toHaveLength(12)
+    expect(doc.powers).toHaveLength(16)
+    expect(new Set(doc.powers.map((p) => p.color)).size).toBe(16)
     expect(removePower(newTraceDoc(300, 200), 'P1').powers).toHaveLength(2)
   })
 
