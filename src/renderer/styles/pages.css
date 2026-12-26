@@ -25,7 +25,7 @@
 .guide-example-cap { margin-bottom: 4px; font-size: 15px; color: var(--muted); }
 .guide-example figcaption p { margin: 8px 0 0; }
 .board.guide-board { flex: none; aspect-ratio: 4 / 3; padding: 4px; }
-.board.guide-board > svg { width: 100%; height: 100%; box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 3px var(--panel), 0 0 0 4px var(--line-strong); }
+.board.guide-board > .map { width: 100%; height: 100%; box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 3px var(--panel), 0 0 0 4px var(--line-strong); }
 .guide-board .map-zoom, .guide-board .map-legend { display: none; }
 @media (max-width: 760px) { .guide-example-maps { grid-template-columns: 1fr; } .toc { columns: 1; } .guide-scroll { padding: 16px; } .guide { padding: 24px; } }
 
