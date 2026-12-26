@@ -1,8 +1,9 @@
 /** «Знайти межі»: темні лінії, світлі лінії на темному тлі та межі кольорів без лінії, але не написи й фішки */
 import { findBlobs } from './blobs'
-import { findCircles, type Circle } from './circles'
+import { findCircles } from './circles'
 import { findClutter } from './clutter'
 import { brightness, colorGradient, morph, smoothChannels, spread } from './imageOps'
+import { bridgeTokens } from './tokens'
 import type { Pixels } from './types'
 
 /** Чорне: жоден канал не яскравіший за це */
@@ -23,8 +24,6 @@ const SOFT_RUN = 7
 const SPECK_SIDE = 18
 /** Розмитий ореол навколо літери чи фішки, який зникає разом з нею */
 const HALO = 3
-/** Наскільки нутрощі фішки менші за її коло: сам обідок і так межа */
-const RIM = 2
 
 /** Поріг контрасту: 40 при чутливості 0, 18 при 0.5, 5 при 1 */
 export function wallThreshold(sensitivity: number): number {
@@ -69,18 +68,6 @@ function softEdges([r, g, b]: Float32Array[], strokes: Uint8Array, w: number, li
   return out
 }
 
-/** Пікселі кола, меншого чи більшого за дане на `grow` */
-function disc({ x, y, r }: Circle, grow: number, w: number, h: number): number[] {
-  const R = r + grow
-  const out: number[] = []
-  for (let Y = Math.max(0, Math.ceil(y - R)); Y <= Math.min(h - 1, y + R); Y++) {
-    for (let X = Math.max(0, Math.ceil(x - R)); X <= Math.min(w - 1, x + R); X++) {
-      if ((X - x) ** 2 + (Y - y) ** 2 <= R * R) out.push(Y * w + X)
-    }
-  }
-  return out
-}
-
 /** Прибирає (на місці) дрібні окремі плями; усе, що з'єднане з довгою лінією, лишається */
 function dropSpecks(wall: Uint8Array, w: number, h: number): void {
   const { labels, list } = findBlobs(wall, w)
@@ -112,19 +99,16 @@ export function detectWalls(px: Pixels, sensitivity: number): Uint8Array {
   }
 
   const circles = findCircles(light, w)
-  const { junk, rest } = findClutter(strokes, contrast, channels, w, threshold, circles)
-  const halo = spread(junk, w, HALO)
+  const clutter = findClutter(strokes, contrast, channels, w, threshold, circles)
+  const halo = spread(clutter.junk, w, HALO)
   const soft = softEdges(channels, strokes, w, SOFT_STEP * step)
   for (let i = 0; i < wall.length; i++) {
-    if (halo[i] && !rest[i]) wall[i] = 0
+    if (halo[i] && !clutter.rest[i]) wall[i] = 0
     else if (soft[i]) wall[i] = 1
   }
 
   const out = spread(wall, w, 1) // закриває щілинки в пунктирі й блідих лініях
   dropSpecks(out, w, h)
-  for (const c of circles) {
-    // фішка на межі: нутрощі стають стіною, і сусідні ділянки продовжують межу крізь неї
-    if (disc(c, RIM, w, h).some((i) => rest[i])) for (const i of disc(c, -RIM, w, h)) out[i] = 1
-  }
+  bridgeTokens(out, circles, strokes, clutter, channels, w)
   return out
 }

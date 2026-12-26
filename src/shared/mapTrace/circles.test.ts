@@ -20,14 +20,12 @@ const token = (r: number, fill: Rgb, over: (x: number, y: number) => Rgb | null 
   })
 
 describe('пошук кіл', () => {
-  it.each([[40, [200, 40, 40]], [24, [40, 40, 200]], [40, LAND]] as [number, Rgb][])('знаходить фішку радіуса %i', (r, fill) => {
+  it.each([[40, [200, 40, 40]], [24, [40, 40, 200]], [40, LAND]] as [number, Rgb][])('знаходить фішку радіуса %i один раз і точно по центру', (r, fill) => {
     const circles = find(noisy(token(r, fill), 6))
-    expect(circles.length).toBeGreaterThan(0)
-    for (const c of circles) {
-      expect(Math.abs(c.x - 90), 'центр по x').toBeLessThanOrEqual(4)
-      expect(Math.abs(c.y - 80), 'центр по y').toBeLessThanOrEqual(4)
-      expect(Math.abs(c.r - r), 'радіус').toBeLessThanOrEqual(5)
-    }
+    expect(circles.length).toBe(1)
+    const [c] = circles
+    expect(Math.hypot(c!.x - 90, c!.y - 80), 'центр').toBeLessThanOrEqual(2.5)
+    expect(Math.abs(c!.r - r), 'радіус').toBeLessThanOrEqual(3)
   })
   it('бачить фішку й під стрілкою', () => {
     const arrow = token(40, [40, 40, 200], (x, y) => (x >= 90 && Math.abs(y - 80 - (x - 90) / 2) <= 5 ? [230, 20, 20] : null))

@@ -150,6 +150,47 @@ describe('автоматичні межі', () => {
     expect(regionAt(regions, [140, 100])).toBe(regionAt(regions, [5, 5]))
     expect(regionAt(regions, [160, 100])).toBe(regionAt(regions, [295, 5]))
   })
+  it('пунктирна межа повз саму фішку лишається межею', () => {
+    // лінія навскіс проходить повз коло, але зачіпає кут квадрата, у який воно вписане
+    const line = (x: number, y: number) => Math.abs((x - 75 - (y - 100)) / Math.SQRT2 - 42) <= 1 && (x + y) % 14 < 9
+    const px = paint(W, H, (x, y) => token(75, x, y) ?? (line(x, y) ? [20, 20, 20] : BEIGE))
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(2)
+    expect(regionAt(regions, [75, 100])).not.toBe(regionAt(regions, [200, 50]))
+  })
+  it('дві країни не зливаються по обідку фішки, у яку впирається тонка межа', () => {
+    const brown: Rgb = [170, 92, 10]
+    const green: Rgb = [20, 165, 0]
+    // межа навскіс, тож замість суцільного штриха від неї лишаються окремі крапки
+    const side = (x: number, y: number) => (x - 150 + 0.55 * (y - 100)) / Math.hypot(1, 0.55)
+    const px = paint(W, H, (x, y) => {
+      const d = Math.hypot(x - 150, y - 100)
+      if (d <= 34) return d > 32.6 ? [10, 80, 5] : Math.abs(x - 150) < 6 && Math.abs(y - 100) < 18 ? [90, 90, 60] : green
+      return Math.abs(side(x, y)) <= 0.5 ? [70, 60, 10] : side(x, y) < 0 ? brown : green
+    })
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(2)
+    expect(regionAt(regions, [20, 100])).not.toBe(regionAt(regions, [280, 100]))
+  })
+  it('кружечок ТЦК не роз\'їдає вузьку провінцію, у якій стоїть', () => {
+    const colors: Rgb[] = [[230, 210, 155], [250, 250, 20], [60, 60, 60]]
+    const px = paint(W, H, (x, y) => {
+      const d = Math.hypot(x - 150, y - 100)
+      if (d <= 15) return d > 10 ? [5, 5, 5] : [255, 255, 255]
+      return Math.abs(x - 128) <= 1 || Math.abs(x - 172) <= 1 ? [30, 30, 30] : colors[x < 128 ? 0 : x < 172 ? 1 : 2]!
+    })
+    const regions = regionsIn(px)
+    expect(regions.count).toBe(3)
+    const middle = regionAt(regions, [150, 30])
+    for (const at of [[150, 100], [135, 100], [165, 100], [150, 170]] as Pt[]) expect(regionAt(regions, at)).toBe(middle)
+  })
+  it('літера, наполовину накрита фішкою, зникає разом із нею', () => {
+    const letter = (x: number, y: number) => x >= 43 && x < 53 && y >= 66 && y < 80 && GLYPHS.Н[Math.floor((y - 66) / 2)]![Math.floor((x - 43) / 2)] === '#'
+    const px = paint(W, H, (x, y) => token(75, x, y) ?? (letter(x, y) || Math.abs(x - 150) <= 1 ? [15, 15, 15] : BEIGE))
+    const walls = detectWalls(px, 0.5)
+    expect(walls[70 * W + 44]).toBe(0)
+    expect(regionsIn(px).count).toBe(2)
+  })
   it('не змінює картинку', () => {
     const px = cross([20, 20, 20])
     const before = Uint8ClampedArray.from(px.data)
