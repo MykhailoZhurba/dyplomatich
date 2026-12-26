@@ -13,6 +13,12 @@ const INK_REACH = 10
 const DARK_GROUND = 90
 /** Межа кольорів потребує помітного перепаду навіть на найбільшій чутливості: інакше кожне зерно межа */
 const MIN_COLOR_STEP = 12
+/** Для розмитої межі порівнюємо заливки на такій відстані по обидва боки від неї */
+const SOFT_REACH = 6
+/** Наскільки більшим за поріг різкої межі має бути перепад між ними */
+const SOFT_STEP = 1.5
+/** Вужчий перепад це край риски чи літери, а не дві заливки */
+const SOFT_RUN = 7
 /** Плями, не довші за це по жодній осі: крапки й шум. Довгі лінії значно більші */
 const SPECK_SIDE = 18
 /** Розмитий ореол навколо літери чи фішки, який зникає разом з нею */
@@ -33,6 +39,34 @@ function inkLines([r, g, b]: Float32Array[], w: number): Uint8Array {
   const dark = Uint8Array.from(r!, (v, i) => (v < INK && g![i]! < INK && b![i]! < INK ? 1 : 0))
   const solid = spread(inverted(spread(inverted(dark), w, INK_REACH)), w, INK_REACH)
   return dark.map((v, i) => v & (1 - solid[i]!))
+}
+
+/**
+ * Розмиті межі заливок: перепад розтягнутий на кілька пікселів, тож різкого краю немає ніде. У рядках і стовпцях
+ * шукаємо відрізки, де кольори по боках різні, і лишаємо середину кожного.
+ */
+function softEdges([r, g, b]: Float32Array[], strokes: Uint8Array, w: number, limit: number): Uint8Array {
+  const out = new Uint8Array(strokes.length)
+  const far = (c: Float32Array, i: number, j: number): boolean => Math.abs(c[i]! - c[j]!) > limit
+  const scan = (lines: number, length: number, line: number, step: number): void => {
+    const reach = SOFT_REACH * step
+    for (let l = 0; l < lines; l++) {
+      let from = -1
+      for (let k = SOFT_REACH; k <= length - SOFT_REACH; k++) {
+        const i = l * line + k * step - reach
+        const j = i + 2 * reach
+        if (k < length - SOFT_REACH && !strokes[i] && !strokes[j] && (far(r!, i, j) || far(g!, i, j) || far(b!, i, j))) {
+          if (from < 0) from = k
+        } else if (from >= 0) {
+          if (k - from >= SOFT_RUN) out[l * line + ((from + k - 1) >> 1) * step] = 1
+          from = -1
+        }
+      }
+    }
+  }
+  scan(strokes.length / w, w, w, 1)
+  scan(w, strokes.length / w, 1, w)
+  return out
 }
 
 /** Пікселі кола, меншого чи більшого за дане на `grow` */
@@ -80,7 +114,11 @@ export function detectWalls(px: Pixels, sensitivity: number): Uint8Array {
   const circles = findCircles(light, w)
   const { junk, rest } = findClutter(strokes, contrast, channels, w, threshold, circles)
   const halo = spread(junk, w, HALO)
-  for (let i = 0; i < wall.length; i++) if (halo[i] && !rest[i]) wall[i] = 0
+  const soft = softEdges(channels, strokes, w, SOFT_STEP * step)
+  for (let i = 0; i < wall.length; i++) {
+    if (halo[i] && !rest[i]) wall[i] = 0
+    else if (soft[i]) wall[i] = 1
+  }
 
   const out = spread(wall, w, 1) // закриває щілинки в пунктирі й блідих лініях
   dropSpecks(out, w, h)

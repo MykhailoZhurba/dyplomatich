@@ -109,6 +109,18 @@ describe('автоматичні межі', () => {
     const px = paint(W, H, (x, y) => (Math.abs(x - 150 - 12 * Math.sin(y / 12)) <= 1.6 && y % 60 > 1 ? [40, 40, 40] : BEIGE))
     expect(regionsIn(px).count).toBe(2)
   })
+  /** Перехід між двома кольорами завширшки `width` пікселів посеред картинки */
+  const fade = (from: Rgb, to: Rgb, width: number) =>
+    paint(W, H, (x) => {
+      const t = Math.min(1, Math.max(0, (x - 150) / width + 0.5))
+      return from.map((v, k) => v + (to[k]! - v) * t) as Rgb
+    })
+  it('розмитий берег без лінії теж межа', () => {
+    expect(regionsIn(fade([198, 235, 255], [240, 241, 227], 14)).count).toBe(2)
+  })
+  it('плавна тінь на заливці не межа', () => {
+    expect(regionsIn(fade([150, 200, 240], [118, 172, 220], 40)).count).toBe(1)
+  })
   it('покручений берег між різними кольорами не літера, хоч і рветься', () => {
     const coast = (y: number) => 150 + 16 * Math.sin(y / 4)
     const px = paint(W, H, (x, y) => {
