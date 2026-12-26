@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { checkPlayable } from '../../../shared/mapCheck'
 import { regionAt, regionsOf } from '../../../shared/mapTrace/regions'
 import { tracedProvinces } from '../../../shared/mapTrace/provinces'
 import { rasterWalls } from '../../../shared/mapTrace/walls'
@@ -162,12 +163,35 @@ describe('готова карта', () => {
   it('непідписана непрохідна земля стає однією провінцією без сусідів', () => {
     let doc = paint(stripes(), LEFT, 'blocked').doc
     doc = paint(doc, RIGHT, 'blocked').doc
+    doc = paint(doc, MID, { power: 'P1' }).doc
     const r = finishTrace(regionsFor(doc), doc)
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.bundle.map.provinces.map((p) => [p.name, p.impassable])).toEqual([['Поза грою', true], ['Провінція 1', undefined]])
     expect(r.bundle.map.armyEdges).toEqual([])
     expect(Object.keys(r.bundle.view.geometry)).toEqual(['x1', 'p1'])
+  })
+
+  it('озеро посеред непрохідної землі теж поза грою, а біля ігрової провінції лишається', () => {
+    // квадрат усередині лівої смуги й ще один на межі середньої та правої
+    const box = (x: number, y: number, r: number): Pt[] => [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]]
+    const base = stripes()
+    const doc: TraceDoc = { ...base, strokes: [...base.strokes, { kind: 'wall', width: 3, pts: box(50, 100, 20) }, { kind: 'wall', width: 3, pts: box(200, 100, 20) }] }
+    let next = paint(doc, [10, 10], 'blocked').doc
+    for (const at of [LEFT, [195, 100], [210, 100]] as Pt[]) next = paint(next, at, 'sea').doc
+    const r = finishTrace(regionsFor(next), next)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.bundle.map.provinces.map((p) => [p.name, p.type])).toEqual([['Поза грою', 'land'], ['Провінція 1', 'coast'], ['Провінція 2', 'coast'], ['Море 1', 'water'], ['Море 2', 'water']])
+    expect(checkPlayable(r.bundle.map, r.bundle.view).map((i) => i.code)).not.toContain('isolated')
+  })
+
+  it('держава посеред непрохідної землі лишається: це помилка, яку покаже перевірка', () => {
+    const base = stripes()
+    const doc: TraceDoc = { ...base, strokes: [...base.strokes, { kind: 'wall', width: 3, pts: [[30, 80], [70, 80], [70, 120], [30, 120], [30, 80]] }] }
+    const next = paint(paint(doc, [10, 10], 'blocked').doc, LEFT, { power: 'P1' }).doc
+    const r = finishTrace(regionsFor(next), next)
+    expect(r.ok && checkPlayable(r.bundle.map, r.bundle.view).map((i) => i.code)).toContain('isolated')
   })
 
   it('забагато ділянок дає зрозумілу помилку без побудови', () => {

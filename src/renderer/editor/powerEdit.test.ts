@@ -39,8 +39,7 @@ describe('powerEdit', () => {
     expect(addPower(base(), { name: ' ', color: '#ffffff' }).ok).toBe(false)
     expect(addPower(base(), { name: 'Н', color: 'red' }).ok).toBe(false)
     let d = base()
-    for (let i = 0; i < 10; i++) d = ok(addPower(d, { name: `N${i}`, color: '#ffffff' }))
-    expect(d.map.powers).toHaveLength(MAP_LIMITS.powersMax)
+    while (d.map.powers.length < MAP_LIMITS.powersMax) d = ok(addPower(d, { name: 'Нова', color: '#ffffff' }))
     expect(addPower(d, { name: 'Ще', color: '#ffffff' }).ok).toBe(false)
   })
   it('новий колір ще не використаний', () => {

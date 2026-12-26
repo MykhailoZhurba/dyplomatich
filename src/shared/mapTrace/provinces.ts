@@ -1,5 +1,6 @@
 /** Ділянки та позначки гравця в провінції */
 import { regionAt } from './regions'
+import { regionStats } from './stats'
 import type { Kind, Mark, Regions, TraceDoc, TracedProvince } from './types'
 
 type Fields = Omit<Mark, 'at'>
@@ -38,6 +39,17 @@ export function tracedProvinces(regions: Regions, doc: TraceDoc, fallbackName: F
       supplyCenter: kind === 'land' && mark.supplyCenter === true,
       ...(owner && mark.unit ? { unit: mark.unit } : {})
     }
+  })
+}
+
+/** Нічиї озера й острівці, з усіх боків оточені непрохідною землею: туди ніхто не дістанеться. Номери ділянок */
+export function enclosed(regions: Regions, provinces: TracedProvince[]): number[] {
+  const { shared } = regionStats(regions)
+  const open = (p: TracedProvince): boolean => !p.impassable && !p.owner && !p.supplyCenter
+  return provinces.flatMap((p, i) => {
+    if (!open(p)) return []
+    const near = provinces.filter((_, o) => o !== i && shared(i, o) > 0)
+    return near.length && near.every((o) => o.impassable) ? [i] : []
   })
 }
 
