@@ -88,7 +88,6 @@ function applyMotion(): void {
   const root = document.documentElement
   root.style.setProperty('--move-ms', `${MOVE_MS[current.moveSpeed]}ms`)
   root.toggleAttribute('data-still', current.moveSpeed === 'off')
-  root.toggleAttribute('data-calm', !current.idleUnits)
 }
 
 /** Змінює налаштування: діє одразу й запам'ятовується */

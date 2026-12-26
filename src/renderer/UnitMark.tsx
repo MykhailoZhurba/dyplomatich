@@ -1,8 +1,9 @@
 import type { GameMap, Unit, UnitType } from '../core'
+import { idleFrame, useIdleTick } from './idle'
 import { FRAMES, nationOf, unitSheet } from './unitArt'
 import { squadSlots } from './unitSpots'
 
-/** Розмір кадру у власних одиницях смуги: на стільки CSS зсуває смугу, щоб показати наступний кадр (game.css) */
+/** Розмір кадру у власних одиницях смуги: на стільки смуга зсувається, щоб показати наступний кадр (марш у game.css) */
 const CELL = 100
 /** Розмір значків на карті. Солдатик у кадрі має поля для кроку й гвинтівки, тож кадр більший за нього */
 const SOLDIER_SIZE = 40
@@ -41,30 +42,29 @@ export function TintFilter({ id, color }: { id: string; color: string }) {
   )
 }
 
-/** Один солдатик чи корабель: вікно на один кадр смуги. `delay` розводить юніти в часі, щоб не рухались хором */
-function Sprite({ type, power, size, foot, left, delay }: { type: UnitType; power: string; size: number; foot: number; left: boolean; delay: number }) {
+/** Один солдатик чи корабель: вікно на один кадр смуги. `frame` це кадр спокою, а в дорозі його перекриває марш із CSS */
+function Sprite({ type, power, size, foot, left, frame }: { type: UnitType; power: string; size: number; foot: number; left: boolean; frame: number }) {
   return (
     <g className={`facing ${type}`} transform={left ? 'scale(-1 1)' : undefined}>
       <svg x={-size / 2} y={-size * foot} width={size} height={size} viewBox={`0 0 ${CELL} ${CELL}`}>
-        <use className="frames" href={`#${sheetId(type, power)}`} style={{ animationDelay: `${-delay}ms` }} />
+        <use className="frames" href={`#${sheetId(type, power)}`} transform={`translate(${-CELL * frame} 0)`} />
       </svg>
     </g>
   )
 }
 
-/** Кадри спокою змінюються лише на поділках у 500 мс: усі юніти разом, тож карта перемальовується не частіше двох разів на секунду */
-const TICK = 500
-/** Сталий зсув у часі для юніта, у поділках */
+/** Сталий зсув у часі для юніта, у поділках спокою, щоб юніти не рухались хором */
 const phaseOf = (id: string): number => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 0) % 16
 
 /** Загін із шести солдатиків трикутником; `angle` це куди він дивиться */
 export function SquadMark({ unit, angle }: { unit: Unit; angle: number }) {
+  const tick = useIdleTick()
   const phase = phaseOf(unit.id)
   return (
     <g filter={`url(#tint-${unit.owner})`}>
       {squadSlots(angle).map(([x, y], i) => (
         <g key={i} transform={`translate(${x} ${y * 0.7 + 8})`}>
-          <Sprite type="army" power={unit.owner} size={SOLDIER_SIZE} foot={0.86} left={Math.cos(angle) < 0} delay={(phase + i * 5) * TICK} />
+          <Sprite type="army" power={unit.owner} size={SOLDIER_SIZE} foot={0.86} left={Math.cos(angle) < 0} frame={idleFrame('army', tick, phase + i * 5)} />
         </g>
       ))}
     </g>
@@ -72,9 +72,10 @@ export function SquadMark({ unit, angle }: { unit: Unit; angle: number }) {
 }
 
 export function ShipMark({ unit }: { unit: Unit }) {
+  const tick = useIdleTick()
   return (
     <g filter={`url(#tint-${unit.owner})`}>
-      <Sprite type="fleet" power={unit.owner} size={SHIP_SIZE} foot={0.56} left={false} delay={phaseOf(unit.id) * TICK} />
+      <Sprite type="fleet" power={unit.owner} size={SHIP_SIZE} foot={0.56} left={false} frame={idleFrame('fleet', tick, phaseOf(unit.id))} />
     </g>
   )
 }

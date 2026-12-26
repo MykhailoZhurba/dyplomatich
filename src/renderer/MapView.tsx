@@ -99,7 +99,7 @@ export const STAR = (() => {
 
 /** Де над картою лежить відкрите вікно чату, у частках видимої карти (SVG вписує карту по центру, тож з полями) */
 function chatCover(svg: SVGSVGElement | null, aspect: number): Cover | null {
-  const chat = svg?.parentElement?.querySelector('.chat-window')?.getBoundingClientRect()
+  const chat = svg?.closest('.board')?.querySelector('.chat-window')?.getBoundingClientRect()
   if (!svg || !chat) return null
   const r = svg.getBoundingClientRect()
   const w = Math.min(r.width, r.height * aspect)
@@ -217,21 +217,21 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     h.timer = window.setTimeout(() => setTip({ id, x: h.x, y: h.y }), TIP_DELAY)
   }
   // З клавіатури підказка з'являється разом з фокусом на юніті чи клітинці
-  const onFocus = (e: React.FocusEvent<SVGSVGElement>) => {
+  const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
     if (!tooltip || e.target === e.currentTarget || !(e.target as Element).matches(':focus-visible')) return
     const id = provAt(e.target)
     const r = (e.target as Element).getBoundingClientRect()
     if (id) setTip({ id, x: r.left + r.width / 2, y: r.top + r.height / 2 })
   }
 
-  const toMap = (svg: SVGSVGElement, cx: number, cy: number): [number, number] => {
-    const m = svg.getScreenCTM()
+  const toMap = (cx: number, cy: number): [number, number] => {
+    const m = svgRef.current?.getScreenCTM()
     if (!m) return [box.x, box.y]
     const p = new DOMPoint(cx, cy).matrixTransform(m.inverse())
     return [p.x, p.y]
   }
   const zoomCenter = (factor: number) => setBox((b) => zoomAt(b, full, [b.x + b.w / 2, b.y + b.h / 2], factor))
-  const onKeyDown = (e: React.KeyboardEvent<SVGSVGElement>) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return
     const step = box.w * 0.15
     const pan: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
@@ -242,20 +242,20 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     else return
     e.preventDefault()
   }
-  const onWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     hideTip()
     // Точку й силу беремо одразу: у функції setBox подія вже неактуальна (currentTarget стає null)
-    const at = toMap(e.currentTarget, e.clientX, e.clientY)
+    const at = toMap(e.clientX, e.clientY)
     const factor = Math.exp(-e.deltaY * 0.0015)
     setBox((b) => zoomAt(b, full, at, factor))
   }
-  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     hideTip()
     if (e.button !== 0) return
     drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, box, moved: false }
     justDragged.current = false
   }
-  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (tooltip) trackHover(e)
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
@@ -266,10 +266,10 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
       d.moved = true
       e.currentTarget.setPointerCapture(e.pointerId)
     }
-    const scale = e.currentTarget.getScreenCTM()?.a || 1 // пікселів екрана на одиницю карти
+    const scale = svgRef.current?.getScreenCTM()?.a || 1 // пікселів екрана на одиницю карти
     setBox(panBox(d.box, full, -dx / scale, -dy / scale))
   }
-  const onPointerEnd = (e: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     if (drag.current?.moved) justDragged.current = true
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     drag.current = null
@@ -281,12 +281,14 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
     e.stopPropagation()
   }
 
+  const viewBox = `${box.x} ${box.y} ${box.w} ${box.h}`
   return (
     <>
-    <svg ref={svgRef} className={instant ? 'instant' : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
-      style={{ fontFamily: 'Georgia, Cambria, serif', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
+    <div className={`map${instant ? ' instant' : ''}`} role="group" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('map.keys')}
+      style={{ aspectRatio: `${box.w} / ${box.h}`, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: drag.current?.moved ? 'grabbing' : undefined }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerLeave={tooltip ? hideTip : undefined} onFocus={onFocus} onBlur={tooltip ? hideTip : undefined} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
       onClickCapture={onClickCapture}>
+    <svg ref={svgRef} viewBox={viewBox} role="presentation" style={{ fontFamily: 'Georgia, Cambria, serif' }}>
       <defs>
         <pattern id="paper" width="6" height="6" patternUnits="userSpaceOnUse">
           <circle cx="1" cy="1" r="0.6" fill="#7a6440" fillOpacity="0.12" />
@@ -465,8 +467,9 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         return <line key={`port-${u.id}`} className="port-link" x1={city[0]} y1={city[1]} x2={pos[0]} y2={pos[1]} stroke={view.powers[u.owner]?.color ?? '#888'}
           strokeWidth={2} strokeDasharray="5 4" strokeOpacity={0.85} pointerEvents="none" />
       })}
-
-      {/* Юніти */}
+    </svg>
+    {/* Юніти в окремому шарі: їхні кадри змінюються постійно, а карта під ними тоді не перемальовується */}
+    <svg className="units" viewBox={viewBox} role="presentation">
       {state.units.map((u) => {
         const spot = placeOf(u)
         if (!spot) return null
@@ -514,6 +517,7 @@ export function MapView({ map, view, state, orders = [], selected, onSelectUnit,
         )
       })}
     </svg>
+    </div>
     <div className="map-zoom" role="group" aria-label={t('map.zoom')}>
       <button type="button" onClick={() => zoomCenter(ZOOM_STEP)} disabled={box.w <= full.w / MAX_ZOOM + 0.5} aria-label={t('map.zoomIn')} title={`${t('map.zoomIn')} (+)`}><Plus {...ICON} /></button>
       <button type="button" onClick={() => zoomCenter(1 / ZOOM_STEP)} disabled={!zoomed} aria-label={t('map.zoomOut')} title={`${t('map.zoomOut')} (−)`}><Minus {...ICON} /></button>

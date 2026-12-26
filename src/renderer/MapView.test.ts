@@ -41,3 +41,17 @@ describe('MapView unit art', () => {
     expect(markup.match(/href="#sheet-army-/g)).toHaveLength(armies.length * 6)
   })
 })
+
+describe('MapView units layer', () => {
+  it('тримає юніти в окремому шарі над картою, щоб їхній рух не перемальовував її', () => {
+    const state = createGame(map)
+    const markup = renderToStaticMarkup(createElement(MapView, { map, view, state }))
+    const at = markup.indexOf('<svg class="units"')
+    expect(at).toBeGreaterThan(0)
+    expect(markup.slice(0, at)).not.toContain('data-unit=')
+    expect(markup.slice(at).match(/data-unit=/g)).toHaveLength(state.units.length)
+    // Обидва шари показують ту саму ділянку карти
+    const boxes = [...markup.matchAll(/<svg[^>]*viewBox="(0 0 [^"]+)"[^>]*>/g)].map((m) => m[1]).filter((b) => b === `0 0 ${view.width} ${view.height}`)
+    expect(boxes).toHaveLength(2)
+  })
+})
