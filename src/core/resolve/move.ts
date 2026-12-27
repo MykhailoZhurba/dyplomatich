@@ -174,9 +174,10 @@ export function resolveMoves(
   // Мув від переміщень не залежить. Переміщенню треба, щоб туди більше ніхто не йшов.
   for (const m of moves) if (isRelocate(m) ? rivalsOf(m).length === 0 : enters(m)) movedTo.set(m.unit.id, m.order.to)
 
-  // Ланцюг: переміщення відбувається, лише якщо свій юніт із цілі пішов і чужого не союзного там не було. Хто не може зайти,
+  // Ланцюг: переміщення відбувається, лише якщо з цілі пішли всі, а стояли там тільки свої й союзники. Хто не може зайти,
   // зупиняє того, хто за ним, тож повторюємо, доки є кого зупиняти. Замкнене коло не зупиняє ніхто, і воно рухається разом.
-  const isStuck = (m: Attempt): boolean => targetsOf(m).some((occ) => occ.owner !== m.unit.owner || !movedTo.has(occ.id))
+  const isStuck = (m: Attempt): boolean =>
+    (occupants.get(provOf(m.order.to)) ?? []).some((occ) => !friends(m.unit.owner, occ.owner) || !movedTo.has(occ.id))
   let stuck: Attempt[]
   do {
     stuck = moves.filter((m) => isRelocate(m) && movedTo.has(m.unit.id) && isStuck(m))

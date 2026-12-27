@@ -44,7 +44,7 @@ export function moveOptions(map: GameMap, unit: Unit, units: Unit[] = [], drafts
 }
 
 /**
- * Куди можна переміститися без атаки: сусідня провінція порожня, у ній союзник,
+ * Куди можна переміститися без атаки: сусідня провінція порожня, у ній союзник (чи піде він сам, гравець не знає),
  * або всі свої юніти там самі йдуть геть (мув чи переміщення в чернетці). Інакше переміщення неможливе.
  */
 export function relocateOptions(map: GameMap, unit: Unit, units: Unit[], drafts: Record<string, Order> = {}, friends: (a: string, b: string) => boolean = (a, b) => a === b): Node[] {

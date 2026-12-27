@@ -18,7 +18,7 @@ interface Props {
   onRename?: (name: string) => void
   /** Назва держави для підписів (без неї видно id) */
   powerName?: (power: string) => string
-  /** Чи союзні держави: переміщення до союзника можливе */
+  /** Чи союзні держави: переміщення за союзником можливе, якщо він сам піде */
   friends?: (a: string, b: string) => boolean
 }
 
@@ -76,7 +76,10 @@ export function OrderPanel({ map, units, unit, order, onChange, drafts, onRename
         </>
       )}
       {order?.type === 'relocate' && (
-        <label> {t('order.to')} {pick(order.to, relocations.includes(order.to) ? relocations : [order.to, ...relocations], name, (to) => onChange({ ...order, to }))}</label>
+        <>
+          <label> {t('order.to')} {pick(order.to, relocations.includes(order.to) ? relocations : [order.to, ...relocations], name, (to) => onChange({ ...order, to }))}</label>
+          {others.some((u) => u.owner !== unit.owner && provOf(u.at) === provOf(order.to) && friends?.(unit.owner, u.owner)) && <p className="hint">{t('order.allyAhead')}</p>}
+        </>
       )}
       {order?.type === 'supportMove' && (
         <>

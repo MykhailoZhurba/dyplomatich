@@ -111,6 +111,50 @@ describe('ланцюг і союзи', () => {
     expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
   })
 
+  it('союзник лишився на місці: переміщення за ним не відбувається', () => {
+    const { state, result } = applyMovePhase(testMap, allied(stateWith(units), 'P', 'Q'), [rel('a1', 'p2')])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p2'])
+    expect(result.dislodged).toEqual([])
+  })
+
+  it('союзник може звільнити місце й мувом', () => {
+    const { state } = applyMovePhase(testMap, allied(stateWith(units), 'P', 'Q'), [rel('a1', 'p2'), { type: 'move', unit: 'a2', to: 'p3' }])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
+  })
+
+  it('союзник на чолі ланцюга не взяв провінцію: переміщення за ним анулюється', () => {
+    const s = allied(stateWith([...units, ['r1', 'R', 'army', 'p4']]), 'P', 'Q')
+    const { state } = applyMovePhase(testMap, s, [...orders, { type: 'move', unit: 'r1', to: 'p3' }])
+    expect([at(state, 'a1'), at(state, 'a2'), at(state, 'r1')]).toEqual(['p1', 'p2', 'p3'])
+  })
+
+  it('атака на союзника всередині ланцюга: попереду йдуть далі, він стоїть, позаду зупиняються', () => {
+    const s = allied(stateWith([...units, ['a3', 'P', 'army', 'p3'], ['r1', 'R', 'army', 'p0']]), 'P', 'Q')
+    const { state } = applyMovePhase(testMap, s, [...orders, rel('a3', 'p4'), { type: 'move', unit: 'r1', to: 'p2' }])
+    expect([at(state, 'a1'), at(state, 'a2'), at(state, 'a3')]).toEqual(['p1', 'p2', 'p4'])
+  })
+
+  it('союзники міняються місцями переміщеннями', () => {
+    const { state } = applyMovePhase(testMap, allied(stateWith(units), 'P', 'Q'), [rel('a1', 'p2'), rel('a2', 'p1')])
+    expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p1'])
+  })
+
+  it('зі спільної провінції мають піти всі, інакше переміщення туди не відбувається', () => {
+    const s = allied(allied(stateWith([...units, ['r1', 'R', 'army', 'p2']]), 'P', 'Q'), 'P', 'R')
+    const one = applyMovePhase(testMap, s, orders).state
+    expect([at(one, 'a1'), at(one, 'a2'), at(one, 'r1')]).toEqual(['p1', 'p3', 'p2'])
+    const both = applyMovePhase(testMap, s, [...orders, rel('r1', 'p0')]).state
+    expect([at(both, 'a1'), at(both, 'a2'), at(both, 'r1')]).toEqual(['p2', 'p3', 'p0'])
+  })
+
+  it('союзник стоїть там, де міняються свої: ніхто не йде, у якому б порядку не були юніти', () => {
+    const swap = [['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p2']] as Parameters<typeof stateWith>[0]
+    for (const list of [swap, [...swap].reverse()]) {
+      const { state } = applyMovePhase(testMap, allied(stateWith(list), 'P', 'Q'), [rel('a1', 'p2'), rel('a2', 'p1')])
+      expect(['a1', 'a2', 'q1'].map((id) => at(state, id))).toEqual(['p1', 'p2', 'p2'])
+    }
+  })
+
   it('після розриву союзу ланцюг знову не працює', () => {
     const { state } = applyMovePhase(testMap, breakAlliance(allied(stateWith(units), 'P', 'Q'), 'P', 'Q'), orders)
     expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p1', 'p3'])
