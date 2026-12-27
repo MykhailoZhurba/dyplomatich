@@ -68,6 +68,13 @@ describe('зрада союзу', () => {
     expect(areAllied(state, 'P', 'Q')).toBe(false)
   })
 
+  it('обмін своїх юнітів, коли біля одного стоїть колишній союзник: ніхто не йде і нікого не вибито', () => {
+    const s = allied(stateWith([['a1', 'P', 'army', 'p1'], ['a2', 'P', 'army', 'p2'], ['q1', 'Q', 'army', 'p2']]), 'P', 'Q')
+    const { state, result } = applyMovePhase(testMap, s, [rel('a1', 'p2'), rel('a2', 'p1')], [['P', 'Q']])
+    expect(['a1', 'a2', 'q1'].map((id) => at(state, id))).toEqual(['p1', 'p2', 'p2'])
+    expect(result.dislodged).toEqual([])
+  })
+
   it('без зради той самий хід є ланцюгом', () => {
     const { state } = applyMovePhase(testMap, allied(stateWith(units), 'P', 'Q'), chain)
     expect([at(state, 'a1'), at(state, 'a2')]).toEqual(['p2', 'p3'])
@@ -177,6 +184,25 @@ describe('союзники в одній провінції', () => {
     ])
     expect(result.dislodged).toEqual([])
     expect(at(state, 'r1')).toBe('p1')
+  })
+
+  describe('зустрічна атака двох союзників зі спільної провінції', () => {
+    const sup = (unit: string, target: string): Order => ({ type: 'supportMove', unit, target })
+    const clash: Parameters<typeof stateWith>[0] = [['p1u', 'P', 'army', 'p1'], ['p2u', 'P', 'army', 'p3'], ['q1', 'Q', 'army', 'p2'], ['r1', 'R', 'army', 'p2']]
+    const attack = [mv('p1u', 'p2'), sup('p2u', 'p1u'), mv('q1', 'p1'), mv('r1', 'p1')]
+
+    it('хто сильніший за кожного з них, той заходить і вибиває обох', () => {
+      const { state, result } = applyMovePhase(testMap, allied(stateWith(clash), 'Q', 'R'), attack)
+      expect(at(state, 'p1u')).toBe('p2')
+      expect(result.dislodged.map((d) => d.unit.id).sort()).toEqual(['q1', 'r1'])
+    })
+
+    it('хто слабший хоч за одного, того вибито, і місцями вони не міняються', () => {
+      const s = allied(stateWith([...clash, ['r2', 'R', 'army', 'p0'], ['r3', 'R', 'army', 'p6']]), 'Q', 'R')
+      const { state, result } = applyMovePhase(testMap, s, [...attack, sup('r2', 'r1'), sup('r3', 'r1')])
+      expect([at(state, 'r1'), at(state, 'q1')]).toEqual(['p1', 'p2'])
+      expect(result.dislodged.map((d) => d.unit.id)).toEqual(['p1u'])
+    })
   })
 
   it('пофарбування і захоплення ЦС у спільній провінції не відбувається', () => {
