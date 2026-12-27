@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { replaceFile } from './replaceFile'
 import { isSaveId, parseSavedGame, type SavedGame, type SessionStore } from './session'
 
 /** Єдине збереження старих версій: при першому відкритті переїздить у net-saves */
@@ -17,11 +18,9 @@ const readJson = (path: string): unknown => {
   }
 }
 
-/** Запис через тимчасовий файл: обрив посеред запису не псує попереднє збереження */
 const writeJson = (path: string, data: unknown): void => {
   try {
-    writeFileSync(`${path}.tmp`, JSON.stringify(data), 'utf8')
-    renameSync(`${path}.tmp`, path)
+    replaceFile(path, JSON.stringify(data))
   } catch (e) {
     console.error('Не вдалося зберегти', path, e)
   }

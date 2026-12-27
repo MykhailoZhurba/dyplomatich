@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HostInfo } from '../shared/api'
-import type { PlayerView } from '../shared/protocol'
+import { RECONNECTING, type PlayerView } from '../shared/protocol'
 import { useAdminUi } from './admin/AdminPanel'
 import { useChat } from './Chat'
 import { Lobby } from './Lobby'
@@ -18,9 +18,6 @@ import { makeCustomPack, registerPack, useMapPack } from './mapRegistry'
 import { ICON } from './icon'
 import { getSettings } from './settings'
 import { X } from 'lucide-react'
-
-/** Повідомлення main під час перепідключення (src/main/session.ts) */
-const RECONNECTING = 'Зв’язок із грою втрачено, перепідключаюся…'
 
 /** Мережева гра: лобі → кімната очікування → партія */
 export function NetApp({ mode, onExit }: { mode: 'host' | 'join'; onExit: () => void }) {

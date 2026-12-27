@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
-import type { BotLevel } from '../bot'
-import { buildMap, type ReplayFrame, type AdminEdit, type Build, type Clause, type GameMap, type MapDef, type Order, Phase, PowerId, RetreatChoice } from '../core'
+import { BOT_LEVELS, type BotLevel } from '../bot'
+import { buildMap, isGameState, parseFrames, type ReplayFrame, type AdminEdit, type Build, type Clause, type GameMap, type MapDef, type Order, Phase, PowerId, RetreatChoice } from '../core'
 import type { AdminInfo, HostDebug, HostInfo, NetMap, Result, SavedGameInfo } from '../shared/api'
 import { isCustomMapId } from '../shared/customMap'
 import { checkPlayable, checkTitle, MAP_LIMITS, parseMapBundle } from '../shared/mapCheck'
@@ -10,7 +10,7 @@ import { findBanword } from '../shared/banwords'
 import type { Paper, PaperBody, Verdict } from '../shared/press'
 import type { GameRecord } from '../shared/stats'
 import { DEFAULT_MAP_ID, isMapId, MAPS, type MapView } from '../shared/maps'
-import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
+import { decodeInvite, encodeInvite, isRelayUrl, isRoomId, RECONNECTING, type ChatMessage, type ClientMsg, type Invite, type PlayerView } from '../shared/protocol'
 import { GameClient } from './client'
 import { GameHost, type HostSave } from './host'
 import { customMapId } from './mapHash'
@@ -125,13 +125,19 @@ function checkLabel(x: unknown): Result<{ label?: string }> {
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 
+const isStr = (x: unknown): x is string => typeof x === 'string'
+const isSavedPlayer = (p: unknown): boolean => isObj(p) && isStr(p['token']) && isStr(p['name']) && isStr(p['id']) && (p['power'] === null || p['power'] === undefined || isStr(p['power']))
+const isSavedBot = (b: unknown): boolean => Array.isArray(b) && isStr(b[0]) && (BOT_LEVELS as readonly unknown[]).includes(b[1])
+const isSavedChat = (m: unknown): boolean => isObj(m) && Number.isInteger(m['id']) && typeof m['at'] === 'number' && isStr(m['from']) && isStr(m['to']) && isStr(m['text'])
+
 /** Перевіряє форму збереження з диска чи з імпортованого файлу. Недійсне дає null. */
 export function parseSavedGame(raw: unknown): SavedGame | null {
   if (!isObj(raw) || !isSaveId(raw['id']) || !isObj(raw['host'])) return null
   const host = raw['host']
   const customMap = parseSavedMap(host['mapId'], host['customMap'])
-  if (host['v'] !== 1 || !customMap || !isObj(host['state']) || typeof host['password'] !== 'string') return null
-  if (!Array.isArray(host['players']) || !host['players'].every((p) => isObj(p) && typeof p['token'] === 'string' && typeof p['name'] === 'string' && typeof p['id'] === 'string')) return null
+  if (host['v'] !== 1 || !customMap || !isGameState(host['state']) || typeof host['password'] !== 'string') return null
+  const list = (x: unknown, ok: (e: unknown) => boolean) => Array.isArray(x) && x.every(ok)
+  if (!list(host['players'], isSavedPlayer) || !list(host['bots'], isSavedBot) || !list(host['log'], isStr) || !list(host['chatLog'], isSavedChat) || !parseFrames(host['frames'])) return null
   if (typeof raw['savedAt'] !== 'number' || typeof raw['name'] !== 'string') return null
   const relay = raw['relay']
   if (relay !== undefined && !(isObj(relay) && isRelayUrl(relay['url']) && isRoomId(relay['room']) && typeof relay['key'] === 'string')) return null
@@ -142,7 +148,9 @@ export function parseSavedGame(raw: unknown): SavedGame | null {
   const game = raw as unknown as SavedGame
   const { deadline: rawDeadline, led, ...hostRest } = game.host
   const deadline = validDeadline(rawDeadline)
-  return { ...game, host: { ...hostRest, ...(led === true ? { led: true as const } : {}), ...(deadline ? { deadline } : {}), ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
+  // Зіпсована точка відкату гри не псує: просто відкотити до неї не можна
+  const checkpoints = Array.isArray(hostRest.checkpoints) ? hostRest.checkpoints.filter((s) => isGameState(s)) : []
+  return { ...game, host: { ...hostRest, checkpoints, ...(led === true ? { led: true as const } : {}), ...(deadline ? { deadline } : {}), ...(customMap.custom ? { customMap: customMap.custom } : {}) }, label: label.ok ? label.label : undefined }
 }
 
 /** Дедлайн зі збереження: зіпсований просто відкидаємо, гра від цього не псується */
@@ -235,7 +243,7 @@ export class NetSession {
       onChat: (m) => this.emit('net:chat', m),
       onPapers: (m) => this.emit('net:papers', m),
       onError: (_code, message) => this.emit('net:error', message),
-      onReconnecting: () => this.emit('net:error', 'Зв’язок із грою втрачено, перепідключаюся…'),
+      onReconnecting: () => this.emit('net:error', RECONNECTING),
       onClose: () => this.emit('net:view', null)
     })
   }
@@ -409,6 +417,8 @@ export class NetSession {
   async resumeGame(o: { name: string; id: string }): Promise<Result<HostInfo>> {
     const g = isSaveId(o.id) ? this.store.loadGame(o.id) : null
     if (!g) return { ok: false, error: 'Збереження не знайдено' }
+    const hm = this.hostMap(g.host.mapId, g.host)
+    if (hm && !isGameState(g.host.state, hm.map)) return { ok: false, error: 'Збереження пошкоджено' }
     return this.hostGame({ name: o.name, password: g.host.password, port: g.port, mapId: g.host.mapId, relay: g.relay?.url, lang: g.lang }, g)
   }
 

@@ -21,7 +21,6 @@ const BASE: readonly { kind: PatternKind; angle: number }[] = [
   { kind: 'waves', angle: 0 },
   { kind: 'zigzag', angle: 0 }
 ]
-export const PATTERN_BASE_COUNT = BASE.length
 const BASE_SIZE = 18
 /** Кожне наступне коло форм змінює густину й нахил: державі з номером i + 8 дістається інший вигляд */
 const ROUND_SCALE = [1, 0.6, 1.6]
@@ -79,9 +78,4 @@ export function patternGeometry(spec: PatternSpec): PatternGeometry {
       break
   }
   return out
-}
-
-/** Порядок держав карти = номер візерунка */
-export function patternIndexes(powerIds: readonly string[]): Record<string, number> {
-  return Object.fromEntries(powerIds.map((id, i) => [id, i]))
 }

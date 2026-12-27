@@ -137,5 +137,3 @@ export function createVersionsService(d: ServiceDeps) {
       )
   }
 }
-
-export type VersionsService = ReturnType<typeof createVersionsService>

@@ -1,6 +1,6 @@
 /** «Знайти межі»: темні лінії, світлі лінії на темному тлі та межі кольорів без лінії, але не написи й фішки */
 import { findBlobs } from './blobs'
-import { findCircles } from './circles'
+import { findCircles, type Circle } from './circles'
 import { findClutter } from './clutter'
 import { brightness, colorGradient, morph, smoothChannels, spread } from './imageOps'
 import { bridgeTokens } from './tokens'
@@ -76,20 +76,50 @@ function dropSpecks(wall: Uint8Array, w: number, h: number): void {
   for (let i = 0; i < wall.length; i++) if (labels[i] && speck[labels[i]! - 1]) wall[i] = 0
 }
 
+/** Усе, що від чутливості не залежить */
+interface Layers {
+  channels: Float32Array[]
+  light: Float32Array
+  grad: Float32Array
+  closed: Float32Array
+  low: Float32Array
+  opened: Float32Array
+  contrast: Float32Array
+  ink: Uint8Array
+  circles: Circle[]
+}
+
+/** Шари займають більшу частину пошуку, тож рахуються раз на картинку, а не на кожен рух повзунка чутливості */
+const known = new WeakMap<Pixels, Layers>()
+
+function layersOf(px: Pixels): Layers {
+  const ready = known.get(px)
+  if (ready) return ready
+  const { width: w, height: h } = px
+  const channels = smoothChannels(px)
+  const light = brightness(channels)
+  // закриття стирає темні тонкі лінії, відкриття світлі: різниця з картинкою і є лініями
+  const closed = morph(morph(light, w, true), w, false)
+  const low = morph(light, w, false)
+  const layers: Layers = {
+    channels, light, closed, low,
+    opened: morph(low, w, true),
+    contrast: closed.map((v, i) => v - light[i]!),
+    grad: colorGradient(channels, w, h),
+    ink: inkLines(channels, w),
+    circles: findCircles(light, w)
+  }
+  known.set(px, layers)
+  return layers
+}
+
 export function detectWalls(px: Pixels, sensitivity: number): Uint8Array {
   const { width: w, height: h } = px
   const threshold = wallThreshold(sensitivity)
   const step = Math.max(MIN_COLOR_STEP, threshold)
-  const channels = smoothChannels(px)
-  const light = brightness(channels)
-  const grad = colorGradient(channels, w, h)
-  // закриття стирає темні тонкі лінії, відкриття світлі: різниця з картинкою і є лініями
-  const closed = morph(morph(light, w, true), w, false)
-  const low = morph(light, w, false)
-  const opened = morph(low, w, true)
-  const contrast = closed.map((v, i) => v - light[i]!)
+  const { channels, light, grad, closed, low, opened, contrast, ink, circles } = layersOf(px)
 
-  const wall = inkLines(channels, w)
+  const wall = ink.slice()
   const strokes = new Uint8Array(w * h)
   for (let i = 0; i < wall.length; i++) {
     const lightLine = opened[i]! < DARK_GROUND && light[i]! - opened[i]! > threshold
@@ -98,7 +128,6 @@ export function detectWalls(px: Pixels, sensitivity: number): Uint8Array {
     if (contrast[i]! > threshold && contrast[i]! > (closed[i]! - low[i]!) / 2) strokes[i] = 1
   }
 
-  const circles = findCircles(light, w)
   const clutter = findClutter(strokes, contrast, channels, w, threshold, circles)
   const halo = spread(clutter.junk, w, HALO)
   const soft = softEdges(channels, strokes, w, SOFT_STEP * step)

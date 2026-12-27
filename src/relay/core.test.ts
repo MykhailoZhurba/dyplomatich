@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLOSE_HOST_OFFLINE, CLOSE_ROOM_FULL, MAX_FRAME, MAX_GUESTS, guestClosed, guestMessage, guestOpened, hostClosed, hostMessage, type Peers, type Sock } from './core'
+import { CLOSE_HOST_OFFLINE, CLOSE_ROOM_FULL, MAX_FRAME, MAX_GUESTS, guestClosed, guestMessage, guestOpened, hostClosed, hostMessage, hostOpened, type Peers, type Sock } from './core'
 
 class FakeSock implements Sock {
   sent: string[] = []
@@ -73,6 +73,14 @@ describe('реле: хост', () => {
     }
     expect(g.sent).toEqual([])
     expect(g.closed).toBeUndefined()
+  })
+
+  it('хост підключився знову: старе з’єднання витіснено, а гравців, яких він не знає, відключено', () => {
+    const old = new FakeSock()
+    const a = new FakeSock()
+    hostOpened([old], [a])
+    expect(old.closed).toBe(1012)
+    expect(a.closed).toBe(CLOSE_HOST_OFFLINE)
   })
 
   it('хост пішов: усіх гравців відключено', () => {

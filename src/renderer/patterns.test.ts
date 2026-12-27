@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { patternGeometry, patternIndexes, patternKey, patternSpec } from './patterns'
+import { patternGeometry, patternKey, patternSpec } from './patterns'
 
 describe('візерунки держав', () => {
   it('унікальні для перших 12 держав і далі (до 60)', () => {
@@ -30,8 +30,5 @@ describe('візерунки держав', () => {
   it('некоректний номер не ламає', () => {
     expect(patternSpec(-3)).toEqual(patternSpec(0))
     expect(patternSpec(2.7)).toEqual(patternSpec(2))
-  })
-  it('номер візерунка за порядком держав', () => {
-    expect(patternIndexes(['a', 'b', 'c'])).toEqual({ a: 0, b: 1, c: 2 })
   })
 })

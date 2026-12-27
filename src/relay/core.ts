@@ -69,6 +69,15 @@ export function hostMessage(peers: Peers, text: string): void {
   else if (typeof o['m'] === 'string') guest.send(o['m'])
 }
 
+/**
+ * Хост підключився (можливо, знову). Старе з'єднання могло тихо зависнути, тож його витісняємо, а гравців, які зайшли
+ * через нього, відключаємо: новий хост про них не знає. Вони самі повернуться за токеном.
+ */
+export function hostOpened(old: Sock[], guests: Sock[]): void {
+  for (const h of old) h.close(1012, 'replaced')
+  hostClosed(guests)
+}
+
 /** Хост пішов: усіх гравців відключаємо, вони перепідключаться за токеном, коли хост повернеться */
 export function hostClosed(guests: Sock[]): void {
   for (const g of guests) g.close(CLOSE_HOST_OFFLINE, 'host_offline')

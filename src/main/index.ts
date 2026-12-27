@@ -209,6 +209,13 @@ function createWindow(): void {
 }
 
 app.whenReady().then(createWindow)
-app.on('window-all-closed', () => {
-  void session?.leave().finally(() => app.quit())
+// Cmd+Q на Mac закриває програму без події `window-all-closed`, тож із грою прощаємось тут:
+// дописати збереження, відпустити гравців, закрити порт на роутері
+let left = false
+app.on('will-quit', (e) => {
+  if (left) return
+  left = true
+  e.preventDefault()
+  // Через setImmediate, бо доки триває сама подія, Electron повторний quit() пропускає і програма лишається висіти
+  void (session?.leave() ?? Promise.resolve()).finally(() => setImmediate(() => app.quit()))
 })

@@ -1,4 +1,4 @@
-import type { GameMap, GameState, Node, Order, PowerId, ProvinceId, SummaryEvent, Unit } from '../core'
+import type { GameState, Node, Order, PowerId, ProvinceId, SummaryEvent, Unit } from '../core'
 import { eventProvinces, provOf } from '../core'
 
 /** Ефект юніта на кінці перегляду: удар (наказ не вдався), зникнення, вибивання (удар і зникнення) або поява */
@@ -48,7 +48,7 @@ function arrowsFor(own: Order[], plain: [string, ProvinceId][], present: Set<str
  * рухається тільки вона. `ownOrders`: накази глядача (у грі на одному ПК усі); чужі накази сюди не передають,
  * для чужих юнітів малюється лише рух. Події без провінцій (союзи, вибування, перемога) на карті не показуються.
  */
-export function eventStage(map: GameMap, base: GameState | null, now: GameState, e: SummaryEvent, ownOrders: Order[]): EventStage | null {
+export function eventStage(base: GameState | null, now: GameState, e: SummaryEvent, ownOrders: Order[]): EventStage | null {
   const provinces = eventProvinces(e)
   if (provinces.length === 0) return null
   const still = (units: Unit[]): GameState => ({ ...now, units })

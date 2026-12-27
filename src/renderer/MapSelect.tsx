@@ -8,19 +8,17 @@ interface Props {
   value: string
   onChange: (id: string) => void
   ariaLabel?: string
-  /** Лише вбудовані карти (мережева гра приймає власні з PR 2) */
-  builtinOnly?: boolean
 }
 
 const IMPORT = '__import__'
 
 /** Вибір карти: вбудовані, «Мої карти», «Додати карту з файлу…» і видалення вибраної власної карти (з підтвердженням) */
-export function MapSelect({ value, onChange, ariaLabel, builtinOnly }: Props) {
+export function MapSelect({ value, onChange, ariaLabel }: Props) {
   useLang()
   const custom = useCustomMaps()
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
-  const library = hasMapLibrary() && !builtinOnly
+  const library = hasMapLibrary()
   const extra = library && isCustomMapId(value) && !custom.some((m) => m.id === value) // карта зі збереженої партії
   const pick = async (id: string) => {
     setError('')

@@ -9,7 +9,7 @@ const find = (state: GameState, x: PowerId, y: PowerId) => {
 
 export const areAllied = (state: GameState, x: PowerId, y: PowerId): boolean => x !== y && find(state, x, y) !== undefined
 
-/** Свій юніт чи союзник: лише між ними працює ланцюг */
+/** Свій юніт чи союзник: йому можна дати сапмув, а до його провінції зайти без атаки */
 export const areFriends = (state: GameState, x: PowerId, y: PowerId): boolean => x === y || areAllied(state, x, y)
 
 const alive = (state: GameState, p: PowerId) => !state.eliminated.includes(p)
