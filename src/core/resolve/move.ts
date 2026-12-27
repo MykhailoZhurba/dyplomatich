@@ -155,64 +155,34 @@ export function resolveMoves(
   const attack = new Map(moves.map((m) => [m.unit.id, supportsFor(m)]))
   const strength = (m: Attempt) => attack.get(m.unit.id) as number
 
-  const partnerOf = (m: Attempt): Attempt | undefined => {
-    for (const occ of targetsOf(m)) {
-      const b = moveOf(occ.id)
-      if (b && headToHead(m, b)) return b
-    }
-    return undefined
-  }
+  const rivalsOf = (m: Attempt): Attempt[] => moves.filter((r) => r !== m && provOf(r.order.to) === provOf(m.order.to))
+  // Хто з цілі мува йде назустріч (решту там цей мув збив). Зі спільної провінції союзників їх буває кілька.
+  const oncoming = (m: Attempt): Attempt[] => targetsOf(m).flatMap((occ) => moveOf(occ.id) ?? [])
   // Сила, з якою юніт блокує чужий вхід. Програш зустрічної атаки блокувати не дає.
-  const prevent = (r: Attempt): number => {
-    if (isRelocate(r)) return 0
-    const p = partnerOf(r)
-    return p && strength(r) < strength(p) ? 0 : strength(r)
-  }
+  const prevent = (r: Attempt): number =>
+    isRelocate(r) || oncoming(r).some((p) => strength(r) < strength(p)) ? 0 : strength(r)
 
-  const memo = new Map<string, boolean>()
-  const resolving = new Set<string>()
-  /**
-   * Переміщення заходить, лише якщо туди більше ніхто не йде і кожен свій юніт у цілі сам звідти йде (ланцюг).
-   * Юніт, що стоїть, чи чужий не союзний юніт у цілі: переміщення не відбувається, юніт стоїть.
-   */
-  const relocates = (m: Attempt): boolean => {
-    const target = provOf(m.order.to)
-    if (moves.some((r) => r !== m && provOf(r.order.to) === target)) return false
-    return targetsOf(m).every((occ) => {
+  /** Мув заходить, якщо він строго сильніший за кожну іншу атаку туди і за кожен юніт у цілі: зустрічний міряється атакою, решта захистом */
+  const enters = (m: Attempt): boolean =>
+    rivalsOf(m).every((r) => strength(m) > prevent(r)) &&
+    targetsOf(m).every((occ) => {
       const om = moveOf(occ.id)
-      return occ.owner === m.unit.owner && !!om && succeeds(om)
+      return strength(m) > (om ? strength(om) : defenceOf(occ))
     })
-  }
-  const succeeds = (m: Attempt): boolean => {
-    const id = m.unit.id
-    if (memo.has(id)) return memo.get(id) as boolean
-    if (resolving.has(id)) return true // коло ланцюга: усі разом рухаються
-    resolving.add(id)
-    if (isRelocate(m)) {
-      const ok = relocates(m)
-      resolving.delete(id)
-      memo.set(id, ok)
-      return ok
-    }
-    let ok = true
-    const target = provOf(m.order.to)
-    for (const r of moves) {
-      if (r !== m && provOf(r.order.to) === target && strength(m) <= prevent(r)) ok = false
-    }
-    const partner = partnerOf(m)
-    for (const occ of ok ? targetsOf(m) : []) {
-      const om = moveOf(occ.id)
-      if (partner && om === partner) ok = ok && strength(m) > strength(partner)
-      else if (om) ok = ok && succeeds(om) // ланцюг: заходимо, лише якщо юніт попереду справді пішов, інакше все позаду анулюється
-      else ok = ok && strength(m) > defenceOf(occ)
-    }
-    resolving.delete(id)
-    memo.set(id, ok)
-    return ok
-  }
 
   const movedTo = new Map<string, Node>()
-  for (const m of moves) if (succeeds(m)) movedTo.set(m.unit.id, m.order.to)
+  // Мув від переміщень не залежить. Переміщенню треба, щоб туди більше ніхто не йшов.
+  for (const m of moves) if (isRelocate(m) ? rivalsOf(m).length === 0 : enters(m)) movedTo.set(m.unit.id, m.order.to)
+
+  // Ланцюг: переміщення відбувається, лише якщо з цілі пішли всі, а стояли там тільки свої й союзники. Хто не може зайти,
+  // зупиняє того, хто за ним, тож повторюємо, доки є кого зупиняти. Замкнене коло не зупиняє ніхто, і воно рухається разом.
+  const isStuck = (m: Attempt): boolean =>
+    (occupants.get(provOf(m.order.to)) ?? []).some((occ) => !friends(m.unit.owner, occ.owner) || !movedTo.has(occ.id))
+  let stuck: Attempt[]
+  do {
+    stuck = moves.filter((m) => isRelocate(m) && movedTo.has(m.unit.id) && isStuck(m))
+    for (const m of stuck) movedTo.delete(m.unit.id)
+  } while (stuck.length)
 
   const dislodged: Dislodged[] = []
   for (const m of moves) {

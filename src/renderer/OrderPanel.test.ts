@@ -37,6 +37,18 @@ describe('OrderPanel labels', () => {
     expect(english).toContain('move without attacking')
   })
 
+  it('says what a relocation into an ally’s province depends on', () => {
+    const game = createGame(map)
+    const unit = game.units.find((u) => u.type === 'army')!
+    const to = map.armyAdj[unit.at]!.find((p) => game.units.every((u) => u.at !== p))!
+    const ally = { ...game.units.find((u) => u.owner !== unit.owner)!, at: to }
+    const render = (units: typeof game.units) => renderToStaticMarkup(createElement(OrderPanel, {
+      map, units, unit, order: { type: 'relocate', unit: unit.id, to }, onChange: () => {}, friends: () => true
+    }))
+    expect(render([unit, ally])).toContain('Стати поруч із ним можна лише мувом')
+    expect(render([unit])).not.toContain('Стати поруч із ним можна лише мувом')
+  })
+
   it('shows the hotkey letter on every order button', () => {
     const html = renderPanel()
     for (const key of ['M', 'R', 'S', 'D', 'H']) expect(html).toContain(`<kbd aria-hidden="true">${key}</kbd>`)
